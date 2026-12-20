@@ -63,6 +63,19 @@ for dependencies and acceptance criteria.
 | [0.2 · Property DSL](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/2) | Check the refund implication above from a PHP test. |
 | [0.3 · PHP conformance](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/3) | Replay model scenarios against PHP and catch an intentional boundary error. |
 | [Research · PHP semantics](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/4) | Decide which PHP operations can be translated with defensible guarantees. |
+| [0.4 · Counterexamples](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/5) | Find, minimize and replay a failing assignment. |
+| [0.5 · PHP source contracts](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/6) | Report the evidence available for a method contract and its source location. |
+| [0.6 · Integer semantics](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/7) | Detect unsafe intermediate arithmetic and compare boundary cases with PHP. |
+| [0.7 · Domain types](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/8) | Check a Money contract with enums, immutable fields and optional PHPStan diagnostics. |
+| [0.8 · Stateful properties](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/9) | Prove replay and snapshot equivalence for the model and reproduce failing PHP histories. |
+| [0.9 · CI and release candidate](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/10) | Freeze the API after testing the candidate in clean consumer projects. |
+| [1.0 · Stable release](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/11) | Audit proof claims, publish the support policy and verify the distributed package. |
+
+The research issues decide whether to ship
+[PHP source translation](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/11)
+and [Z3 integration](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/12).
+If either is deferred, the roadmap continues with explicit model adapters and
+bounded counterexample search.
 
 ## Design constraints
 
