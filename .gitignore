@@ -1,0 +1,14 @@
+vendor/
+.phpunit.cache/
+.phpunit.result.cache
+.lake/
+.formal-cache/
+build/
+*.phar
+.DS_Store
+/tests/Fixtures/consumer/vendor/
+/tests/Fixtures/consumer/composer.lock
+/tests/Fixtures/consumer/.lake/
+/tests/Fixtures/quickstart/*/vendor/
+/tests/Fixtures/quickstart/*/composer.lock
+/tests/Fixtures/quickstart/*/lean/.lake/

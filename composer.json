@@ -1,0 +1,57 @@
+{
+    "name": "sanchous98/pest-plugin-formal",
+    "description": "Formal specifications and PHP conformance testing with Pest and Lean 4",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "php",
+        "pest",
+        "testing",
+        "formal",
+        "lean"
+    ],
+    "require": {
+        "php": "^8.4",
+        "nikic/php-parser": "^5.6",
+        "pestphp/pest": "^5.4",
+        "pestphp/pest-plugin": "^5.0",
+        "symfony/process": "^8.2"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Pest\\Formal\\": "src/"
+        },
+        "files": [
+            "src/Autoload.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Pest\\Formal\\Tests\\": "tests/"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "pest --colors=always",
+        "test:unit": "pest --colors=always --exclude-group=lean",
+        "analyse": "phpstan analyse --memory-limit=1G"
+    },
+    "extra": {
+        "pest": {
+            "plugins": [
+                "Pest\\Formal\\Plugin"
+            ]
+        }
+    }
+}

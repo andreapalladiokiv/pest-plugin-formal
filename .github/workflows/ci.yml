@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  php-and-lean:
+    name: PHP 8.4 + Lean smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build pinned Lean library
+        run: lake build Formal
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run Pest suite
+        run: vendor/bin/pest --colors=always
+
+  clean-consumer:
+    name: Clean Pest 5 consumer fixture
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install fixture dependencies via path repository
+        working-directory: tests/Fixtures/consumer
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Verify plugin registration in Pest
+        working-directory: tests/Fixtures/consumer
+        run: vendor/bin/pest --colors=always

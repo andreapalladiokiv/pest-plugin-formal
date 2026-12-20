@@ -1,0 +1,27 @@
+{
+    "name": "pest-formal/consumer-fixture",
+    "description": "Clean PHP 8.4 / Pest 5 project installing pest-plugin-formal from a path repository",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "pestphp/pest": "^5.4",
+        "sanchous98/pest-plugin-formal": "*@dev"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../../",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}

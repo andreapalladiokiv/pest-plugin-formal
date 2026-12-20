@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Tests\Support;
+
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
+
+final class Tools
+{
+    public static function root(): string
+    {
+        return dirname(__DIR__, 2);
+    }
+
+    public static function buildDirectory(string $name): string
+    {
+        $directory = self::root().'/build/tests/'.$name;
+
+        self::removeDirectory($directory);
+        self::ensureDirectory($directory);
+
+        return $directory;
+    }
+
+    public static function ensureDirectory(string $directory): void
+    {
+        if (! is_dir($directory) && ! mkdir($directory, 0o777, true) && ! is_dir($directory)) {
+            throw new RuntimeException("Unable to create directory: {$directory}");
+        }
+    }
+
+    public static function removeDirectory(string $directory): void
+    {
+        if (! is_dir($directory)) {
+            return;
+        }
+
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+
+        foreach ($items as $item) {
+            $path = $item->getPathname();
+
+            if ($item->isDir() && ! $item->isLink()) {
+                rmdir($path);
+            } else {
+                unlink($path);
+            }
+        }
+
+        rmdir($directory);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function composerCommand(): array
+    {
+        $configured = getenv('FORMAL_COMPOSER');
+
+        if (is_string($configured) && $configured !== '') {
+            return [$configured];
+        }
+
+        $localPhar = '/home/dev/composer.phar';
+
+        if (is_file($localPhar)) {
+            return [PHP_BINARY, $localPhar];
+        }
+
+        $composer = new ExecutableFinder()->find('composer');
+
+        if ($composer !== null) {
+            return [$composer];
+        }
+
+        return ['composer'];
+    }
+
+    /**
+     * @param  list<string>  $command
+     * @param  array<string, string|false>|null  $environment
+     */
+    public static function run(array $command, string $cwd, ?int $timeout = 300, ?array $environment = null): Process
+    {
+        $process = new Process($command, $cwd, $environment, null, $timeout);
+        $process->run();
+
+        return $process;
+    }
+}
