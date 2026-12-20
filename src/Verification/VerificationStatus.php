@@ -14,6 +14,8 @@ enum VerificationStatus: string
     case NotATheorem = 'not_a_theorem';
     case InvalidStatement = 'invalid_statement';
     case StatementMismatch = 'statement_mismatch';
+    case ProofFailed = 'proof_failed';
+    case ContradictoryAssumptions = 'contradictory_assumptions';
     case DisallowedAxiom = 'disallowed_axiom';
     case ProcessFailure = 'process_failure';
 }

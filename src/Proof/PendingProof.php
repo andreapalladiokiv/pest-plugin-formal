@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Proof;
 
+use Closure;
+use Pest\Formal\Dsl\VariableDeclaration;
 use Pest\PendingCalls\TestCall;
 
 final class PendingProof
@@ -37,6 +39,30 @@ final class PendingProof
     public function timeout(float $seconds): self
     {
         $this->definition->timeout($seconds);
+
+        return $this;
+    }
+
+    /**
+     * Declares named mathematical variables for a property theorem.
+     */
+    public function forAll(VariableDeclaration ...$bindings): self
+    {
+        $this->definition->forAll(...$bindings);
+
+        return $this;
+    }
+
+    public function assuming(Closure $assumption): self
+    {
+        $this->definition->assuming($assumption);
+
+        return $this;
+    }
+
+    public function that(Closure $conclusion): self
+    {
+        $this->definition->that($conclusion);
 
         return $this;
     }

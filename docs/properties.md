@@ -1,0 +1,58 @@
+# Property proofs
+
+The Pest API supports the typed property DSL shown in the README:
+
+```php
+use function Pest\Formal\integer;
+use function Pest\Formal\prove;
+
+prove('an accepted refund preserves the captured amount limit')
+    ->forAll(
+        captured: integer(),
+        refunded: integer(),
+        amount: integer(),
+    )
+    ->assuming(fn ($captured, $refunded, $amount) =>
+        0 <= $refunded && $refunded <= $captured
+        && 0 < $amount && $amount <= $captured - $refunded
+    )
+    ->that(fn ($captured, $refunded, $amount) =>
+        $refunded + $amount <= $captured
+    );
+```
+
+`assuming()` and `that()` closures are parsed from their source file with
+`nikic/php-parser`; the closures are never called. Each closure must live on a
+distinct source span (put one closure per line), otherwise parsing fails with an
+ambiguous closure location diagnostic. Calls, mutations, casts, loose
+comparisons, string/float literals and other implicit coercions are rejected with
+a `file:line:column` diagnostic.
+
+## Lean obligation generation
+
+`Pest\Formal\Obligation\LeanObligationGenerator` compiles a parsed property into
+a deterministic Lean 4 theorem. Integer variables become Lean `Int` binders
+(unbounded mathematical integers) and Boolean variables become `Bool` binders.
+User variable names are never emitted verbatim as Lean identifiers: each gets a
+deterministic index-prefixed, sanitized binder such as `v0_captured`, preventing
+collisions with Lean keywords or user names that look like generated names.
+
+The theorem proposition is fully parenthesized and deterministically formatted;
+the proof script introduces the variables and closes the linear integer goal
+with `omega`. Reviewed fixture output lives under `tests/Fixtures/obligations/`.
+
+Generated property proofs use a temporary Lean project pinned to the package's
+`lean-toolchain`. Passing `->in($directory)` on a property proof selects the base
+directory for that temporary project; it does not modify an existing project.
+
+## Outcomes
+
+- `verified`: Lean checked the implication and the axiom policy passed.
+- `contradictory_assumptions`: a separate Lean contradiction probe proved that
+  no assignment satisfies the assumptions. The implication is vacuously true,
+  so it is flagged instead of being reported as a useful verified property.
+- `proof_failed`: Lean's tactic could not prove the obligation. This is only a
+  failed proof attempt; no counterexample or refuting assignment is produced.
+
+The existing `TheoremVerifier` and axiom policy are used unchanged for both the
+main obligation and the contradiction probe.

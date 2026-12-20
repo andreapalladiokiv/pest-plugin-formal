@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Proof;
 
+use Closure;
 use InvalidArgumentException;
+use Pest\Formal\Dsl\PropertyParser;
+use Pest\Formal\Dsl\VariableDeclaration;
+use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Lean\LeanProject;
+use Pest\Formal\Property\PropertyVerifier;
 use Pest\Formal\Verification\AxiomPolicy;
 use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationResult;
@@ -15,9 +20,18 @@ final class ProofDefinition
 {
     private string $projectDirectory;
 
+    private ?string $explicitProjectDirectory = null;
+
     private ?string $module = null;
 
     private float $timeoutSeconds = 120.0;
+
+    /** @var list<VariableBinding>|null */
+    private ?array $variableBindings = null;
+
+    private ?Closure $assumptionClosure = null;
+
+    private ?Closure $conclusionClosure = null;
 
     public function __construct(
         private readonly string $declaration,
@@ -34,6 +48,7 @@ final class ProofDefinition
         }
 
         $this->projectDirectory = $projectDirectory;
+        $this->explicitProjectDirectory = $projectDirectory;
 
         return $this;
     }
@@ -67,8 +82,93 @@ final class ProofDefinition
         return $this;
     }
 
+    /**
+     * Declares named mathematical variables for a property theorem. Named
+     * arguments become the DSL variable names, for example
+     * `->forAll(captured: integer(), amount: integer())`.
+     */
+    public function forAll(VariableDeclaration ...$bindings): self
+    {
+        $resolved = [];
+
+        foreach ($bindings as $name => $declaration) {
+            if (! is_string($name) || trim($name) === '') {
+                throw new InvalidArgumentException('forAll() variables must be named, for example captured: integer().');
+            }
+
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+                throw new InvalidArgumentException("Invalid property variable name: {$name}");
+            }
+
+            $resolved[] = $declaration->bind($name);
+        }
+
+        if ($resolved === []) {
+            throw new InvalidArgumentException('forAll() requires at least one named variable.');
+        }
+
+        $this->variableBindings = $resolved;
+
+        return $this;
+    }
+
+    public function assuming(Closure $assumption): self
+    {
+        $this->assumptionClosure = $assumption;
+
+        return $this;
+    }
+
+    public function that(Closure $conclusion): self
+    {
+        $this->conclusionClosure = $conclusion;
+
+        return $this;
+    }
+
+    public function isProperty(): bool
+    {
+        return $this->variableBindings !== null
+            || $this->assumptionClosure !== null
+            || $this->conclusionClosure !== null;
+    }
+
+    public function property(): \Pest\Formal\Dsl\PropertySpecification
+    {
+        if ($this->variableBindings === null) {
+            throw new InvalidArgumentException('Property proof requires forAll(...) variable declarations.');
+        }
+
+        if ($this->assumptionClosure === null) {
+            throw new InvalidArgumentException('Property proof requires assuming(fn (...) => ...).');
+        }
+
+        if ($this->conclusionClosure === null) {
+            throw new InvalidArgumentException('Property proof requires that(fn (...) => ...).');
+        }
+
+        if ($this->expectedProposition !== null) {
+            throw new InvalidArgumentException('Property proofs use assuming() and that(); do not combine them with expect().');
+        }
+
+        return (new PropertyParser)->parse(
+            $this->declaration,
+            $this->variableBindings,
+            $this->assumptionClosure,
+            $this->conclusionClosure,
+        );
+    }
+
     public function verify(): VerificationResult
     {
+        if ($this->isProperty()) {
+            return (new PropertyVerifier)->verify(
+                property: $this->property(),
+                timeoutSeconds: $this->timeoutSeconds,
+                temporaryBaseDirectory: $this->explicitProjectDirectory,
+            );
+        }
+
         $project = new LeanProject(
             directory: $this->projectDirectory,
             module: $this->resolvedModule(),

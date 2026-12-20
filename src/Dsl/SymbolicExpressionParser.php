@@ -95,7 +95,7 @@ final class SymbolicExpressionParser
         $matches = [];
 
         foreach ($this->closureCache[$cacheKey] as $candidate) {
-            if ($candidate->getStartLine() === $startLine && $candidate->getEndLine() === $endLine) {
+            if ($candidate->getStartLine() === $startLine) {
                 $matches[] = $candidate;
             }
         }
