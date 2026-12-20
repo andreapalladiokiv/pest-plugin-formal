@@ -1,0 +1,80 @@
+# Pest Formal
+
+Pest Formal is a planned Pest plugin for checking mathematical properties with
+Lean 4 and comparing PHP implementations against executable specifications.
+
+**Status: design stage.** This repository currently contains the proposal and
+[implementation issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues).
+There is no installable package yet. The API below is a design sketch.
+
+## A refund example
+
+Suppose a payment has 1,000 units captured and 400 already refunded. A request
+for 600 should succeed; a request for 601 should fail. The general rule is that
+accepting any positive request within the remaining balance preserves the cap.
+
+```php
+use function Pest\Formal\integer;
+use function Pest\Formal\prove;
+
+prove('an accepted refund preserves the captured amount limit')
+    ->forAll(
+        captured: integer(),
+        refunded: integer(),
+        amount: integer(),
+    )
+    ->assuming(fn ($captured, $refunded, $amount) =>
+        0 <= $refunded && $refunded <= $captured
+        && 0 < $amount && $amount <= $captured - $refunded
+    )
+    ->that(fn ($captured, $refunded, $amount) =>
+        $refunded + $amount <= $captured
+    );
+```
+
+The proposed DSL reads the closures as symbolic expressions over mathematical
+integers. Lean would check the implication for every assignment satisfying the
+assumptions. The implication alone says nothing about which requests a PHP
+method actually accepts. A method that rejects every request could still obey
+the cap. That is why the example also needs a successful boundary case.
+
+## What a result means
+
+| Check | Evidence | Limit |
+| --- | --- | --- |
+| Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
+| PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
+| Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
+
+The runner should report timeouts, unsupported expressions and unfinished
+proofs separately. None of these outcomes establishes a counterexample.
+Required checks should fail CI when their evidence is missing.
+
+## Roadmap
+
+Each milestone groups work by the first capability a user can try.
+Follow the [milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
+for progress and the [open issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues)
+for dependencies and acceptance criteria.
+
+| Milestone | Exit criterion |
+| --- | --- |
+| [0.1 · Lean runner](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/1) | Run a named Lean theorem from Pest and reject unfinished proofs. |
+| [0.2 · Property DSL](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/2) | Check the refund implication above from a PHP test. |
+| [0.3 · PHP conformance](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/3) | Replay model scenarios against PHP and catch an intentional boundary error. |
+| [Research · PHP semantics](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/4) | Decide which PHP operations can be translated with defensible guarantees. |
+
+## Design constraints
+
+- Start with PHP 8.4, Pest 5 and a pinned Lean 4 toolchain in development and CI.
+- Keep the Lean runner independent of the Pest adapter.
+- Reject unsupported syntax with a source location. Never silently weaken a property.
+- Treat Lean projects and PHP tests as executable code. Run untrusted contributions
+  in isolated CI jobs without secrets.
+
+## Contributing
+
+Pick an issue with satisfied dependencies. For a new proof rule, include a
+property that should pass and a closely related one that must fail. For a
+conformance failure, include the seed or minimal replayable input, the expected
+model outcome and the observed PHP outcome.
