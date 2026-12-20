@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use Pest\Formal\Lean\LeanProject;
+use Pest\Formal\Tests\Support\Tools;
+use Pest\Formal\Verification\AxiomPolicy;
+use Pest\Formal\Verification\TheoremVerifier;
+use Pest\Formal\Verification\VerificationStatus;
+
+function verifierProject(string $name = 'verification-project'): LeanProject
+{
+    $directory = Tools::buildDirectory($name);
+    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/verify', $directory);
+
+    return new LeanProject($directory, 'VerificationCases');
+}
+
+it('accepts a complete theorem with the expected proposition', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject(),
+        'VerificationCases.complete',
+        '2 + 2 = 4',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+    expect($result->inspection?->kind->value)->toBe('theorem');
+    expect($result->inspection?->statementMatches)->toBeTrue();
+    expect($result->disallowedAxioms)->toBe([]);
+});
+
+it('rejects a missing declaration name', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-missing'),
+        'VerificationCases.doesNotExist',
+        '2 + 2 = 4',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::DeclarationNotFound);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->describe())->toContain('VerificationCases.doesNotExist');
+});
+
+it('rejects a declaration that is not a theorem', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-not-theorem'),
+        'VerificationCases.notATheorem',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::NotATheorem);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->message)->toContain('definition');
+});
+
+it('rejects direct and indirect sorry', function (string $declaration): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-'.strtolower($declaration)),
+        "VerificationCases.{$declaration}",
+        '1 + 1 = 2',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::DisallowedAxiom);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->disallowedAxioms)->toContain('sorryAx');
+    expect($result->message)->toContain('sorry');
+})->with(['directSorry', 'indirectSorry']);
+
+it('rejects custom axioms directly and transitively', function (string $declaration): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-'.strtolower($declaration)),
+        "VerificationCases.{$declaration}",
+        '2 + 2 = 4',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::DisallowedAxiom);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->disallowedAxioms)->toContain('VerificationCases.customBlackBox');
+})->with(['customAxiom', 'indirectCustom']);
+
+it('rejects a mismatched expected statement', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-mismatch'),
+        'VerificationCases.complete',
+        '2 + 2 = 5',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::StatementMismatch);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->message)->toContain('2 + 2 = 5');
+    expect($result->message)->toContain('2 + 2 = 4');
+});
+
+it('rejects an unelaboratable expected statement', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-invalid-statement'),
+        'VerificationCases.complete',
+        'not a term !!!',
+    );
+
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->message)->toContain('could not be elaborated');
+});
+
+it('accepts a custom axiom only when the explicit allowlist includes it', function (): void {
+    $policy = new AxiomPolicy([
+        ...AxiomPolicy::STANDARD_AXIOMS,
+        'VerificationCases.customBlackBox',
+    ]);
+
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-allowlist'),
+        'VerificationCases.customAxiom',
+        '2 + 2 = 4',
+        $policy,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->inspection?->axioms)->toContain('VerificationCases.customBlackBox');
+});
+
+it('never allows sorryAx through an explicit allowlist', function (): void {
+    $policy = new AxiomPolicy(['sorryAx', ...AxiomPolicy::STANDARD_AXIOMS]);
+
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-sorry-allowlist'),
+        'VerificationCases.directSorry',
+        '1 + 1 = 2',
+        $policy,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::DisallowedAxiom);
+    expect($result->disallowedAxioms)->toContain('sorryAx');
+});
+
+it('maps a missing toolchain into a failed verification result', function (): void {
+    $project = verifierProject('verifier-missing-toolchain');
+    $missing = new LeanProject($project->directory, 'VerificationCases', lakeBinary: '/nonexistent/lake');
+
+    $result = (new TheoremVerifier)->verify($missing, 'VerificationCases.complete');
+
+    expect($result->status)->toBe(VerificationStatus::MissingToolchain);
+    expect($result->isVerified())->toBeFalse();
+});

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Verification;
+
+use Pest\Formal\Lean\DeclarationInspection;
+use Pest\Formal\Lean\Diagnostic;
+
+final readonly class VerificationResult
+{
+    /**
+     * @param  list<Diagnostic>  $diagnostics
+     * @param  list<string>  $disallowedAxioms
+     */
+    public function __construct(
+        public VerificationStatus $status,
+        public string $module,
+        public string $declaration,
+        public ?string $expectedProposition = null,
+        public ?DeclarationInspection $inspection = null,
+        public array $diagnostics = [],
+        public array $disallowedAxioms = [],
+        public ?string $message = null,
+    ) {}
+
+    public function isVerified(): bool
+    {
+        return $this->status === VerificationStatus::Verified && $this->inspection !== null;
+    }
+
+    public function describe(): string
+    {
+        $lines = [
+            "Theorem: {$this->declaration}",
+            "Module: {$this->module}",
+            "Status: {$this->status->value}",
+        ];
+
+        if ($this->message !== null) {
+            $lines[] = "Message: {$this->message}";
+        }
+
+        if ($this->expectedProposition !== null) {
+            $lines[] = "Expected proposition: {$this->expectedProposition}";
+        }
+
+        if ($this->inspection !== null) {
+            $lines[] = "Kind: {$this->inspection->kind->value}";
+            $lines[] = "Proposition: {$this->inspection->proposition}";
+            $lines[] = 'Axioms: '.($this->inspection->axioms === [] ? '(none)' : implode(', ', $this->inspection->axioms));
+        }
+
+        if ($this->disallowedAxioms !== []) {
+            $lines[] = 'Disallowed axioms: '.implode(', ', $this->disallowedAxioms);
+        }
+
+        if ($this->diagnostics !== []) {
+            $lines[] = 'Diagnostics:';
+
+            foreach ($this->diagnostics as $diagnostic) {
+                $lines[] = "  - {$diagnostic->format()}";
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+}

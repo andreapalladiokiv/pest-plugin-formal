@@ -21,7 +21,9 @@ vendor/bin/pest
 
 The clean consumer fixture under `fixtures/consumer` installs the plugin
 through a Composer path repository and verifies Pest plugin registration. Full
-commands and CI details are in [docs/quickstart.md](docs/quickstart.md).
+commands and CI details are in [docs/quickstart.md](docs/quickstart.md). The
+axiom allowlist and rejection rules are documented in
+[docs/axioms.md](docs/axioms.md).
 
 ## A refund example
 

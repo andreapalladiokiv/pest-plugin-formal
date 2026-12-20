@@ -1,0 +1,7 @@
+name = "verificationcases"
+version = "0.1.0"
+defaultTargets = ["VerificationCases"]
+
+[[lean_lib]]
+name = "VerificationCases"
+srcDir = "lean"
