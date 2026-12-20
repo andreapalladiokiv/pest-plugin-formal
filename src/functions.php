@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal;
 
+use Pest\Formal\Dsl\VariableDeclaration;
 use Pest\Formal\Proof\PendingProof;
 use Pest\Formal\Proof\ProofDefinition;
 use Pest\PendingCalls\TestCall;
@@ -29,5 +30,25 @@ if (! function_exists(__NAMESPACE__.'\prove')) {
         }
 
         return new PendingProof($test, $definition);
+    }
+}
+
+if (! function_exists(__NAMESPACE__.'\integer')) {
+    /**
+     * Declares an unbounded mathematical integer variable for forAll().
+     */
+    function integer(): VariableDeclaration
+    {
+        return VariableDeclaration::integer();
+    }
+}
+
+if (! function_exists(__NAMESPACE__.'\boolean')) {
+    /**
+     * Declares a Boolean variable for forAll().
+     */
+    function boolean(): VariableDeclaration
+    {
+        return VariableDeclaration::boolean();
     }
 }
