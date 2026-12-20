@@ -6,9 +6,9 @@ vendor/
 build/
 *.phar
 .DS_Store
-/tests/Fixtures/consumer/vendor/
-/tests/Fixtures/consumer/composer.lock
-/tests/Fixtures/consumer/.lake/
-/tests/Fixtures/quickstart/*/vendor/
-/tests/Fixtures/quickstart/*/composer.lock
-/tests/Fixtures/quickstart/*/lean/.lake/
+/fixtures/consumer/vendor/
+/fixtures/consumer/composer.lock
+/fixtures/consumer/.lake/
+/fixtures/quickstart/*/vendor/
+/fixtures/quickstart/*/composer.lock
+/fixtures/quickstart/*/lean/.lake/

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Pest\Formal\Tests\Support\Tools;
 
 it('installs the plugin from a path repository in a clean Pest 5 project', function (): void {
-    $fixture = Tools::root().'/tests/Fixtures/consumer';
+    $fixture = Tools::root().'/fixtures/consumer';
 
     Tools::removeDirectory($fixture.'/vendor');
     Tools::removeDirectory($fixture.'/.lake');

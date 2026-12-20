@@ -35,6 +35,30 @@ final class Tools
         }
     }
 
+
+    public static function copyDirectory(string $source, string $destination): void
+    {
+        self::ensureDirectory($destination);
+
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST,
+        );
+
+        foreach ($items as $item) {
+            $relative = substr($item->getPathname(), strlen(rtrim($source, DIRECTORY_SEPARATOR)) + 1);
+            $target = rtrim($destination, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$relative;
+
+            if ($item->isDir()) {
+                self::ensureDirectory($target);
+            } else {
+                self::ensureDirectory(dirname($target));
+                copy($item->getPathname(), $target);
+                chmod($target, $item->getPerms() & 0o777);
+            }
+        }
+    }
+
     public static function removeDirectory(string $directory): void
     {
         if (! is_dir($directory)) {

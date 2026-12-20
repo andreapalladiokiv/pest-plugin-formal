@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+use Pest\Formal\Lean\DeclarationKind;
+use Pest\Formal\Lean\DiagnosticSeverity;
+use Pest\Formal\Lean\LeanProject;
+use Pest\Formal\Lean\LeanRunner;
+use Pest\Formal\Lean\LeanRunStatus;
+use Pest\Formal\Tests\Support\Tools;
+
+function runnerFixture(string $name): string
+{
+    return Tools::root().'/tests/Fixtures/lean-runner/'.$name;
+}
+
+function copyRunnerFixture(string $name, string $destination): string
+{
+    Tools::copyDirectory(runnerFixture($name), $destination);
+
+    return $destination;
+}
+
+it('builds a declaration in a project path containing spaces', function (): void {
+    $base = Tools::buildDirectory('runner-spaces');
+    $projectDirectory = copyRunnerFixture('ok', $base.'/project with spaces');
+    $tempDirectory = $base.'/temporary files';
+    Tools::ensureDirectory($tempDirectory);
+
+    $runner = new LeanRunner;
+    $result = $runner->run(
+        new LeanProject($projectDirectory, 'RunnerOk', timeoutSeconds: 120, tempDirectory: $tempDirectory),
+        'RunnerOk.complete',
+        '2 + 2 = 4',
+    );
+
+    expect($result->status)->toBe(LeanRunStatus::Success, $result->message ?? $result->output());
+    expect($result->isSuccess())->toBeTrue();
+    expect($result->inspection)->not->toBeNull();
+    expect($result->inspection?->kind)->toBe(DeclarationKind::Theorem);
+    expect($result->inspection?->proposition)->toContain('2 + 2 = 4');
+    expect($result->inspection?->statementMatches)->toBeTrue();
+    expect($result->inspection?->expectedError)->toBeNull();
+    expect($result->diagnostics)->toBe([]);
+});
+
+it('captures source locations from elaboration failures', function (): void {
+    $base = Tools::buildDirectory('runner-broken');
+    $projectDirectory = copyRunnerFixture('broken', $base.'/broken');
+
+    $result = (new LeanRunner)->run(new LeanProject($projectDirectory, 'RunnerBroken'), 'RunnerBroken.complete');
+
+    expect($result->status)->toBe(LeanRunStatus::ElaborationFailure);
+    expect($result->diagnostics)->not->toBeEmpty();
+
+    $diagnostic = $result->diagnostics[0];
+    expect($diagnostic->severity)->toBe(DiagnosticSeverity::Error);
+    expect($diagnostic->location->file)->toEndWith('RunnerBroken.lean');
+    expect($diagnostic->location->line)->toBe(7);
+    expect($diagnostic->location->column)->toBeGreaterThan(0);
+    expect($diagnostic->format())->toContain('RunnerBroken.lean:7:');
+});
+
+it('distinguishes a missing toolchain from elaboration failure', function (): void {
+    $base = Tools::buildDirectory('runner-missing-toolchain');
+    $projectDirectory = copyRunnerFixture('ok', $base.'/project');
+
+    $missingBinary = (new LeanRunner)->run(
+        new LeanProject($projectDirectory, 'RunnerOk', lakeBinary: '/nonexistent/lean/lake'),
+        'RunnerOk.complete',
+    );
+
+    expect($missingBinary->status)->toBe(LeanRunStatus::MissingToolchain);
+    expect($missingBinary->message)->toContain('not found');
+
+    unlink($projectDirectory.'/lean-toolchain');
+    $missingToolchainFile = (new LeanRunner)->run(
+        new LeanProject($projectDirectory, 'RunnerOk'),
+        'RunnerOk.complete',
+    );
+
+    expect($missingToolchainFile->status)->toBe(LeanRunStatus::MissingToolchain);
+    expect($missingToolchainFile->message)->toContain('lean-toolchain');
+});
+
+it('times out boundedly and kills child processes', function (): void {
+    $base = Tools::buildDirectory('runner-timeout');
+    $pidFile = $base.'/child.pid';
+    $fixture = Tools::root().'/tests/Fixtures/fake-toolchain';
+
+    $started = microtime(true);
+    $result = (new LeanRunner)->run(
+        new LeanProject(
+            directory: $fixture.'/project',
+            module: 'Hang',
+            leanBinary: $fixture.'/fake-lean',
+            lakeBinary: $fixture.'/hang-lake',
+            timeoutSeconds: 0.4,
+            environment: ['PEST_FORMAL_HANG_PID_FILE' => $pidFile],
+        ),
+        'Hang.loop',
+    );
+    $elapsed = microtime(true) - $started;
+
+    expect($result->status)->toBe(LeanRunStatus::Timeout);
+    expect($elapsed)->toBeLessThan(5.0);
+    expect(file_exists($pidFile))->toBeTrue();
+
+    $childPid = (int) trim((string) file_get_contents($pidFile));
+    expect($childPid)->toBeGreaterThan(0);
+
+    $deadline = microtime(true) + 2.0;
+
+    while (runnerProcessIsAlive($childPid) && microtime(true) < $deadline) {
+        usleep(20_000);
+    }
+
+    expect(runnerProcessIsAlive($childPid))->toBeFalse();
+});
+
+it('isolates two projects that use identical module and declaration names', function (): void {
+    $base = Tools::buildDirectory('runner-isolation');
+    $projectA = copyRunnerFixture('isolation-a', $base.'/project-a');
+    $projectB = copyRunnerFixture('isolation-b', $base.'/project-b');
+    $runner = new LeanRunner;
+
+    $resultA = $runner->run(new LeanProject($projectA, 'Isolation'), 'Isolation.fact', '2 + 2 = 4');
+    $resultBMismatch = $runner->run(new LeanProject($projectB, 'Isolation'), 'Isolation.fact', '2 + 2 = 4');
+    $resultB = $runner->run(new LeanProject($projectB, 'Isolation'), 'Isolation.fact', '3 + 3 = 6');
+
+    expect($resultA->status)->toBe(LeanRunStatus::Success, $resultA->message ?? $resultA->output());
+    expect($resultA->inspection?->proposition)->toContain('2 + 2 = 4');
+    expect($resultA->inspection?->statementMatches)->toBeTrue();
+
+    expect($resultBMismatch->status)->toBe(LeanRunStatus::Success, $resultBMismatch->message ?? $resultBMismatch->output());
+    expect($resultBMismatch->inspection?->proposition)->toContain('3 + 3 = 6');
+    expect($resultBMismatch->inspection?->statementMatches)->toBeFalse();
+
+    expect($resultB->status)->toBe(LeanRunStatus::Success, $resultB->message ?? $resultB->output());
+    expect($resultB->inspection?->statementMatches)->toBeTrue();
+});
+
+function runnerProcessIsAlive(int $pid): bool
+{
+    $proc = "/proc/{$pid}/stat";
+
+    if (is_file($proc)) {
+        $stat = (string) file_get_contents($proc);
+
+        if (preg_match('/\)\s+Z\s/', $stat) === 1) {
+            return false;
+        }
+    }
+
+    if (function_exists('posix_kill')) {
+        return @posix_kill($pid, 0);
+    }
+
+    return file_exists($proc);
+}

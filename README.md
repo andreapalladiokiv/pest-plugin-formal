@@ -3,9 +3,25 @@
 Pest Formal is a planned Pest plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: design stage.** This repository currently contains the proposal and
-[implementation issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues).
-There is no installable package yet. The API below is a design sketch.
+**Status: bootstrap (v0.1).** The package is installable as a Pest 5 plugin and
+contains a pinned Lean 4 project. The planned `prove()` API below is still a
+design sketch until the proof runner milestone lands; see
+[docs/quickstart.md](docs/quickstart.md) for the working bootstrap commands.
+
+## Quickstart
+
+Requirements are PHP 8.4, Composer 2, and Lean 4 installed through elan (the
+pinned `lean-toolchain` is `v4.37.1`). From the repository root:
+
+```bash
+composer install
+lake build Formal
+vendor/bin/pest
+```
+
+The clean consumer fixture under `fixtures/consumer` installs the plugin
+through a Composer path repository and verifies Pest plugin registration. Full
+commands and CI details are in [docs/quickstart.md](docs/quickstart.md).
 
 ## A refund example
 

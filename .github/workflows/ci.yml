@@ -48,9 +48,9 @@ jobs:
           coverage: none
 
       - name: Install fixture dependencies via path repository
-        working-directory: tests/Fixtures/consumer
+        working-directory: fixtures/consumer
         run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: Verify plugin registration in Pest
-        working-directory: tests/Fixtures/consumer
+        working-directory: fixtures/consumer
         run: vendor/bin/pest --colors=always

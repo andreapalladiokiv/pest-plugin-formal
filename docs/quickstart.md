@@ -29,7 +29,7 @@ The consumer fixture is a standalone Pest 5 project that installs this package
 through a Composer path repository:
 
 ```bash
-cd tests/Fixtures/consumer
+cd fixtures/consumer
 composer install --no-interaction --prefer-dist
 vendor/bin/pest
 ```
