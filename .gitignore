@@ -12,3 +12,6 @@ build/
 /fixtures/quickstart/*/vendor/
 /fixtures/quickstart/*/composer.lock
 /fixtures/quickstart/*/lean/.lake/
+/fixtures/quickstart/*/lean/lake-manifest.json
+/fixtures/quickstart/red/broken-lean/.lake/
+/fixtures/quickstart/red/broken-lean/lake-manifest.json

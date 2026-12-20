@@ -3,10 +3,10 @@
 Pest Formal is a planned Pest plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: bootstrap (v0.1).** The package is installable as a Pest 5 plugin and
-contains a pinned Lean 4 project. The planned `prove()` API below is still a
-design sketch until the proof runner milestone lands; see
-[docs/quickstart.md](docs/quickstart.md) for the working bootstrap commands.
+**Status: v0.1.** The package is installable as a Pest 5 plugin, runs a pinned
+Lean 4 project as a bounded process, verifies named theorems with an explicit
+axiom policy, and exposes `Pest\Formal\prove()` to verify named proofs from
+Pest tests. The property DSL sketch below is still planned.
 
 ## Quickstart
 
@@ -19,11 +19,24 @@ lake build Formal
 vendor/bin/pest
 ```
 
-The clean consumer fixture under `fixtures/consumer` installs the plugin
-through a Composer path repository and verifies Pest plugin registration. Full
-commands and CI details are in [docs/quickstart.md](docs/quickstart.md). The
-axiom allowlist and rejection rules are documented in
-[docs/axioms.md](docs/axioms.md).
+Verify a named Lean theorem from a Pest test:
+
+```php
+use function Pest\Formal\prove;
+
+prove('Demo.cap')
+    ->in(__DIR__.'/../lean')
+    ->expect('2 + 2 = 4');
+```
+
+Each `prove()` call registers a normal Pest test named after the theorem, so
+ordinary tests are unaffected and Pest `--filter` works as usual. A rejected
+proof fails its test with the theorem name, status and diagnostics, producing a
+failing Pest exit code. Green and red fixtures live under
+`fixtures/quickstart/`; a clean consumer fixture under `fixtures/consumer`
+verifies Composer path-repository installation. Full commands and CI details
+are in [docs/quickstart.md](docs/quickstart.md). The axiom allowlist and
+rejection rules are documented in [docs/axioms.md](docs/axioms.md).
 
 ## A refund example
 

@@ -1,18 +1,52 @@
 # Quickstart
 
 Pest Formal is a Pest 5 plugin for checking named Lean 4 theorems from PHP tests.
-The current bootstrap exposes the plugin registration and pinned Lean project;
-the `Pest\Formal\prove()` proof API is introduced in the next milestone.
+The Lean runner is independent of Pest; the Pest API registers one normal Pest
+test per named proof.
 
 ## Requirements
 
 - PHP 8.4
 - Composer 2
 - Lean 4 through [elan](https://github.com/leanprover/elan). The repository pins
-  Lean `v4.37.1` in `lean-toolchain`; run the commands below from the repository
-  root so elan selects the pinned toolchain.
+  Lean `v4.37.1` in `lean-toolchain`; run commands from the project directory so
+  elan selects the pinned toolchain.
+
+## Verify a named Lean theorem
+
+In a Pest test file:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use function Pest\Formal\prove;
+
+prove('Demo.cap')
+    ->in(__DIR__.'/../lean')
+    ->expect('2 + 2 = 4')
+    ->timeout(120);
+```
+
+`prove()` registers a Pest test named `Lean proof Demo.cap`.
+
+- `in()` selects the directory containing `lakefile.toml` and `lean-toolchain`.
+- The declaration must be fully qualified. The module defaults to the prefix
+  before the final dot (`Demo` for `Demo.cap`); use `->module('Demo.Basic')` when
+  the theorem is imported from another module or the module name differs.
+- `expect()` is optional. When supplied, Lean elaborates the proposition and
+  checks it definitionally against the theorem's type.
+- `timeout()` is optional and defaults to 120 seconds per Lean process.
+- `prove('Demo.cap', '2 + 2 = 4')` is shorthand for the expected proposition.
+
+The verifier rejects missing declarations, non-theorems, direct or indirect
+`sorry`, custom axioms not on the allowlist, and mismatched statements. See
+[docs/axioms.md](axioms.md) for the explicit axiom policy.
 
 ## Local development commands
+
+From the repository root:
 
 ```bash
 composer install
@@ -20,13 +54,56 @@ lake build Formal
 vendor/bin/pest
 ```
 
-`lake build Formal` compiles the pinned Lean library and its minimal smoke
-theorem `Formal.smoke : 2 + 2 = 4`.
+`lake build Formal` compiles the pinned Lean library and smoke theorem
+`Formal.smoke : 2 + 2 = 4`.
 
-## Verify a clean consumer installation
+## Green quickstart fixture
 
-The consumer fixture is a standalone Pest 5 project that installs this package
-through a Composer path repository:
+`fixtures/quickstart/green` is a standalone Pest 5 project that installs this
+package through a Composer path repository and runs named proofs plus an
+ordinary Pest test:
+
+```bash
+cd fixtures/quickstart/green
+composer install --no-interaction --prefer-dist
+vendor/bin/pest
+```
+
+It exits `0` and prints `Lean proof Demo.cap`, `Lean proof Demo.addZero`, and
+the ordinary test.
+
+Pest's standard filtering also selects proofs or ordinary tests because each
+proof is a normal test whose name contains the theorem:
+
+```bash
+vendor/bin/pest --filter=Demo.cap
+vendor/bin/pest --filter="ordinary Pest tests"
+```
+
+## Red quickstart fixture
+
+`fixtures/quickstart/red` demonstrates failure reporting. It contains a
+verified proof, a `sorry` proof, a missing declaration, a statement mismatch,
+and an elaboration failure:
+
+```bash
+cd fixtures/quickstart/red
+composer install --no-interaction --prefer-dist
+vendor/bin/pest
+```
+
+Expect exit code `1`. The output lists every rejected proof with its theorem
+name, verification status, and diagnostics (including source locations such as
+`Broken.lean:4:`). An ordinary Pest test in the same file still passes. Every
+proof registered with `prove()` is required, so a full run returns a failing
+exit code if any selected proof is unverified; `--filter` runs only the selected
+subset.
+
+## Clean consumer installation fixture
+
+`fixtures/consumer` is a minimal Pest 5 project that installs this package from
+the path repository and checks that Composer registered `Pest\Formal\Plugin` in
+`vendor/pest-plugins.json`:
 
 ```bash
 cd fixtures/consumer
@@ -34,13 +111,17 @@ composer install --no-interaction --prefer-dist
 vendor/bin/pest
 ```
 
-The fixture's `vendor/` and `composer.lock` are generated locally and ignored by
-git. The smoke test asserts that Composer registered `Pest\Formal\Plugin` in
-`vendor/pest-plugins.json` and that Pest loads it.
+Generated `vendor/`, `composer.lock`, and Lean `.lake/` directories are ignored
+by git in every fixture.
 
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on a clean Ubuntu runner. It installs PHP 8.4,
-Composer and Lean via elan, builds `Formal`, runs the repository Pest suite
-(including the Lean smoke test and clean consumer installation test), and runs
-the consumer fixture directly.
+Composer and Lean via elan, then:
+
+- builds `Formal` and runs the repository Pest suite (including the Lean smoke
+  test and clean consumer installation test);
+- installs and runs the clean consumer fixture directly;
+- installs and runs the green quickstart fixture expecting exit code `0`;
+- installs and runs the red quickstart fixture expecting a failing exit code and
+  checks the reported theorem diagnostics.

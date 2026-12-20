@@ -54,3 +54,53 @@ jobs:
       - name: Verify plugin registration in Pest
         working-directory: fixtures/consumer
         run: vendor/bin/pest --colors=always
+
+  quickstart-fixtures:
+    name: Green and red quickstart fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install green fixture dependencies
+        working-directory: fixtures/quickstart/green
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run green fixture (must pass)
+        working-directory: fixtures/quickstart/green
+        run: vendor/bin/pest --colors=always
+
+      - name: Filter green fixture to one proof
+        working-directory: fixtures/quickstart/green
+        run: vendor/bin/pest --colors=always --filter=Demo.cap
+
+      - name: Install red fixture dependencies
+        working-directory: fixtures/quickstart/red
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run red fixture (must fail with diagnostics)
+        working-directory: fixtures/quickstart/red
+        run: |
+          set +e
+          vendor/bin/pest --colors=always > "$RUNNER_TEMP/red-pest.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/red-pest.log"
+          test "$status" -ne 0
+          grep -q "Theorem: Demo.unfinished" "$RUNNER_TEMP/red-pest.log"
+          grep -q "Disallowed axioms: sorryAx" "$RUNNER_TEMP/red-pest.log"
+          grep -q "Theorem: Broken.failed" "$RUNNER_TEMP/red-pest.log"
+          grep -q "Broken.lean:4:" "$RUNNER_TEMP/red-pest.log"
+          grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red-pest.log"
