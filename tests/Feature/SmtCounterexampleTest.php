@@ -49,9 +49,7 @@ function pinnedZ3Binary(): ?string
 
 it('benchmarks true, false, contradictory and timed-out properties with pinned Z3', function (): void {
     if (pinnedZ3Binary() === null) {
-        expect(true)->toBeTrue();
-
-        return;
+        $this->markTestSkipped('Pinned Z3 '.Z3Solver::PINNED_VERSION.' is not installed or not on the pinned path; set FORMAL_Z3_BINARY or install it.');
     }
 
     $process = Tools::run([PHP_BINARY, Tools::root().'/fixtures/smt/benchmark.php'], Tools::root(), 60);
@@ -95,6 +93,23 @@ it('benchmarks true, false, contradictory and timed-out properties with pinned Z
     expect($cases['timeout']['solverVersion'])->toBe('4.13.4');
     expect($cases['timeout']['hasCounterexample'])->toBeFalse();
     expect($cases['timeout']['isProof'])->toBeFalse();
+});
+
+it('reports unavailable without a proof when pinned Z3 is absent from the benchmark', function (): void {
+    $process = Tools::run(
+        [PHP_BINARY, Tools::root().'/fixtures/smt/benchmark.php'],
+        Tools::root(),
+        60,
+        ['FORMAL_Z3_BINARY' => '/nonexistent/pest-formal/z3'],
+    );
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(0, $output);
+    $benchmark = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    expect($benchmark['solver']['available'])->toBeFalse();
+    expect($benchmark['solver']['version'])->toBeNull();
+    expect($benchmark['solver']['pinnedVersion'])->toBe(Z3Solver::PINNED_VERSION);
+    expect($benchmark['cases'])->toBe([]);
 });
 
 it('replays candidate inputs against declared semantics and distinguishes PHP divergence and failure', function (): void {
@@ -205,7 +220,7 @@ it('keeps Lean verification usable when the solver is absent', function (): void
 
     expect($lean->status)->toBe(VerificationStatus::Verified, $lean->describe());
     expect($lean->isVerified())->toBeTrue();
-});
+})->group('lean');
 
 it('replays declared enum assignments as actual PHP enum cases in typed predicates', function (): void {
     require_once __DIR__.'/../../fixtures/domain/PaymentState.php';

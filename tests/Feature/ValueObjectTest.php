@@ -262,7 +262,7 @@ it('orders nested value-object declarations before their dependents and verifies
     expect($report->isVerified())->toBeTrue($report->describe());
     expect($report->resultsByType()['NestedInner']->status)->toBe(VerificationStatus::Verified);
     expect($report->resultsByType()['NestedOuter']->status)->toBe(VerificationStatus::Verified);
-});
+})->group('lean');
 
 it('rejects cyclic nested value-object mappings before generating Lean', function (): void {
     $registry = new ValueObjectMappingRegistry;
@@ -301,7 +301,7 @@ it('generates and Lean-verifies field-wise structural equality from the Money ma
     expect($report->describe())->toContain('Money')->toContain('Model-only')->toContain('verified');
     expect($report->resultsByType()['Money']->status)->toBe(VerificationStatus::Verified);
     expect(FiniteEnum::fromClass(Currency::class)->caseNames())->toBe(['USD', 'EUR']);
-});
+})->group('lean');
 
 it('proves same-currency subtraction, mismatch outcomes and structural equality in Lean', function (): void {
     $project = new LeanProject(Tools::root(), 'Formal.Money');
@@ -321,7 +321,7 @@ it('proves same-currency subtraction, mismatch outcomes and structural equality 
         expect($result->isVerified())->toBeTrue($declaration);
         expect($result->disallowedAxioms)->toBe([], $declaration);
     }
-});
+})->group('lean');
 
 it('documents immutable value objects, explicit mappings and structural equality', function (): void {
     $documentation = (string) file_get_contents(Tools::root().'/docs/domain-types.md');

@@ -87,7 +87,7 @@ it('reports a model proof with method, contract, source location and assumptions
     expect($report->evidenceOf(ContractEvidenceKind::ModelProof))->toBe([$evidence]);
     expect($report->describe())->toContain('Contract report')->toContain('Evidence: model_proof');
     $report->assertPassed();
-});
+})->group('lean');
 
 function verifiedResultForProperty(PropertySpecification $property): VerificationResult
 {

@@ -112,4 +112,4 @@ it('validates the exact 1.0.0 candidate from path repository and dist archive cl
     expect($output)->toMatch('/Dist archive: .+ \(\d+ bytes, sha256 [0-9a-f]{64}\)/');
     expect(is_file($workDirectory.'/path/project/vendor/bin/pest-formal'))->toBeTrue();
     expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
-});
+})->group('lean');

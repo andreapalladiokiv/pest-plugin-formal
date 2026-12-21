@@ -101,7 +101,7 @@ it('proves the README refund property with omega through the DSL', function (): 
     expect($result->inspection?->kind->value)->toBe('theorem');
     expect($result->inspection?->statementMatches)->toBeTrue();
     expect($result->expectedProposition)->toContain('v0_captured');
-});
+})->group('lean');
 
 it('fails verification when the upper bound is removed and never calls it a counterexample', function (): void {
     $assumption = fn ($captured, $refunded, $amount) =>
@@ -117,7 +117,7 @@ it('fails verification when the upper bound is removed and never calls it a coun
     expect($result->status)->toBe(VerificationStatus::ProofFailed);
     expect($result->status->value)->not->toContain('counterexample');
     expect((string) $result->message)->not->toContain('counterexample');
-});
+})->group('lean');
 
 it('flags contradictory assumptions in the supported linear fragment', function (): void {
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
@@ -131,7 +131,7 @@ it('flags contradictory assumptions in the supported linear fragment', function 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($result->message)->toContain('contradictory');
-});
+})->group('lean');
 
 it('proves and probes Boolean obligation shapes with simp_all and omega', function (): void {
     $boolBindings = [
@@ -200,4 +200,4 @@ it('proves and probes Boolean obligation shapes with simp_all and omega', functi
     expect($invalidResult->status)->toBe(VerificationStatus::ProofFailed);
     expect($invalidResult->isVerified())->toBeFalse();
     expect($invalidResult->status)->not->toBe(VerificationStatus::ContradictoryAssumptions);
-});
+})->group('lean');

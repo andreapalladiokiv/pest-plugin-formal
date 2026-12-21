@@ -168,4 +168,4 @@ it('proves PHP integer bounds and exceptional outcomes in Lean', function (): vo
         expect($result->isVerified())->toBeTrue($declaration);
         expect($result->disallowedAxioms)->toBe([], $declaration);
     }
-});
+})->group('lean');

@@ -7,6 +7,8 @@ use Pest\Formal\Tests\Support\Tools;
 /**
  * @param  list<string>  $arguments
  */
+uses()->group('lean');
+
 function runFormalCli(array $arguments, int $timeout = 120): Symfony\Component\Process\Process
 {
     return Tools::run([

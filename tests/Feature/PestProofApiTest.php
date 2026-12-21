@@ -6,6 +6,8 @@ use Pest\Formal\Proof\ProofDefinition;
 use Pest\Formal\Tests\Support\Tools;
 use Symfony\Component\Process\Process;
 
+uses()->group('lean');
+
 function quickstartFixture(string $variant): string
 {
     return Tools::root().'/fixtures/quickstart/'.$variant;

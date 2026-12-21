@@ -11,6 +11,8 @@ use Pest\Formal\Lean\ProcessRunner;
 use Symfony\Component\Process\ExecutableFinder;
 use Pest\Formal\Tests\Support\Tools;
 
+uses()->group('lean');
+
 function runnerFixture(string $name): string
 {
     return Tools::root().'/tests/Fixtures/lean-runner/'.$name;

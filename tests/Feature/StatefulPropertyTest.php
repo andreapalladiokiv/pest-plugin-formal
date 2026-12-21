@@ -113,7 +113,7 @@ it('generates and verifies base and preservation obligations with real Lean proo
         ->toBe(VerificationStatus::Verified);
     expect($report->resultFor('cap_preserved', StatefulObligationKind::Preservation)?->status)
         ->toBe(VerificationStatus::Verified);
-});
+})->group('lean');
 
 it('distinguishes bounded exploration from induction and reaches a successful refund', function (): void {
     $specification = statefulRefundSpecification();
@@ -208,7 +208,7 @@ it('demonstrates a failing transition mutation in bounded exploration and Lean p
         ->not->toContain('4/4 verified');
     $preservation = $report->resultFor('refunded_equals_sum_processed', StatefulObligationKind::Preservation);
     expect($preservation?->status)->not->toBe(VerificationStatus::Verified);
-});
+})->group('lean');
 
 function statefulRefundSpecificationWithInitials(string $name, array $initials): StatefulSpecification
 {
@@ -291,7 +291,7 @@ it('verifies real Lean base obligations for every declared initial state and rej
     );
     expect($validReport->isVerified())->toBeTrue($validReport->describe());
     expect($validReport->summary())->toContain('6/6 verified');
-});
+})->group('lean');
 
 it('rejects declared initial states that violate the model binder assumption', function (): void {
     $negativeSpec = statefulRefundSpecificationWithInitials('refund-negative-captured', [
@@ -305,4 +305,4 @@ it('rejects declared initial states that violate the model binder assumption', f
         RefundMachine::leanModel(),
         temporaryBaseDirectory: Tools::buildDirectory('stateful-negative-captured-lean'),
     ))->toThrow(InvalidArgumentException::class, 'violates the model binder assumption 0 ≤ captured');
-});
+})->group('lean');

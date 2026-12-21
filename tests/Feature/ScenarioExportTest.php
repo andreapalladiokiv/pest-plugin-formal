@@ -27,7 +27,7 @@ it('exports identical deterministic JSON for the same seed and matches reviewed 
     expect($zero)->toBe((string) file_get_contents(fixtureSeedPath(0)));
     expect(ScenarioExporter::DEFAULT_STEPS)->toBe(8);
     expect(ScenarioExporter::MAX_STEPS)->toBe(64);
-});
+})->group('lean');
 
 it('produces versioned fixtures with the required shape and ordered replay steps', function (): void {
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(fixtureSeedPath(42)));
@@ -159,7 +159,7 @@ it('validates exporter bounds and round-trips seeded scenarios', function (): vo
         expect($step->request->id)->toBeLessThanOrEqual(8);
         expect($step->expectedState->refunded)->toBeLessThanOrEqual($step->expectedState->captured);
     }
-});
+})->group('lean');
 
 it('builds package Lean models before exporting from a clean project without prebuilt .lake output', function (): void {
     $project = Tools::buildDirectory('scenario-export-clean').'/package';

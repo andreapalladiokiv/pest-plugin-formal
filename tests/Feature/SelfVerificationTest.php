@@ -16,6 +16,8 @@ use PestFormalFixture\SelfVerification\SampleContract;
 
 require_once __DIR__.'/../../fixtures/self-verification/SampleContract.php';
 
+uses()->group('lean');
+
 function selfVerificationRoot(): string
 {
     return Tools::root();

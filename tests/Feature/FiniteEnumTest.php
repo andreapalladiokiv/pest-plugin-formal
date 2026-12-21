@@ -66,7 +66,8 @@ it('maps enum cases to distinct Lean constructors with strict case identity', fu
     expect($parsed->assumption)->toBeInstanceOf(\Pest\Formal\Expression\BinaryExpression::class);
     expect($parsed->bindings[0]->type)->toBe(ExpressionType::Enum);
     expect($parsed->bindings[0]->enumClass)->toBe(PaymentState::class);
-    expect(DeclaredSemantics::class)->toBeString();
+    expect(DeclaredSemantics::NAME)->toBe('pest-formal.unbounded-integers');
+    expect(DeclaredSemantics::VERSION)->toBe(1);
 
     $semantics = new DeclaredSemantics;
     expect($semantics->replay($parsed, ['state' => $pending])->assumptionSatisfied)->toBeTrue();
@@ -289,7 +290,7 @@ it('generates and Lean-checks exhaustive match properties for the payment state 
     $enumCase = new EnumCaseReference(PaymentState::class, 'Pending');
     expect($enumCase->label())->toBe(PaymentState::class.'::Pending');
     expect(fn () => new VariableReference('state', ExpressionType::Enum))->toThrow(InvalidArgumentException::class);
-});
+})->group('lean');
 
 it('rejects empty finite enum bindings instead of reporting a false contradiction', function (): void {
     $bindings = [VariableDeclaration::finiteEnum(\PestFormalFixture\Domain\EmptyState::class)->bind('n')];

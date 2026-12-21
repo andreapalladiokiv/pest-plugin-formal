@@ -180,7 +180,7 @@ it('requires safe preconditions: safe average obligations pass but unbounded sum
     expect($unsafe->failedResults())->toHaveCount(1);
     expect($unsafe->failedResults()[0]->obligation->kind)->toBe(ArithmeticObligationKind::Range);
     expect($unsafe->status()->value)->not->toBe('verified');
-});
+})->group('lean');
 
 it('demonstrates the naive average can overflow even when its mathematical result fits', function (): void {
     $model = new PhpArithmeticModel;
@@ -246,7 +246,7 @@ it('preserves model-only contract evidence when extraction is unavailable or rej
     expect($failed->failureLocation?->file)->toBe($contract->source->file);
     expect($failed->details['obligations'])->toHaveCount(2);
     expect($failed->describe())->toContain('Failure location:');
-});
+})->group('lean');
 
 it('rejects invalid arithmetic safety specifications', function (): void {
     $bindings = averageBindings();

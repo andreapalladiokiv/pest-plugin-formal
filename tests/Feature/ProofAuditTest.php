@@ -34,6 +34,8 @@ use function PestFormalFixture\ProofAudit\vacuousIntegerContradiction;
 require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
 require_once __DIR__.'/../../fixtures/proof-audit/Properties.php';
 
+uses()->group('lean');
+
 function proofAuditProject(string $name): string
 {
     $base = Tools::buildDirectory($name);

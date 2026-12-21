@@ -81,7 +81,7 @@ it('passes the correct PHP fixture and reports conformance counts separately fro
     expect($output)->toContain('Conformance: 8/8 scenarios, 23/23 steps passed, 0 failures');
     expect($output)->toContain('separate from Lean theorem proofs');
     expect($output)->toContain('Conformance refund scenarios');
-});
+})->group('lean');
 
 it('detects an injected off-by-one defect and prints seed, step, expected, observed and replay command', function (): void {
     $process = runRefundFixturePest('off-by-one');
@@ -100,7 +100,7 @@ it('detects an injected off-by-one defect and prints seed, step, expected, obser
     expect($replay->getExitCode())->toBe(1, $replayOutput);
     expect($replayOutput)->toContain('Replay seed=42 variant=off-by-one scenario=one-over step=1');
     expect($replayOutput)->toContain('Divergence reproduced');
-});
+})->group('lean');
 
 it('detects an injected declined-refund accounting defect and replays it', function (): void {
     $process = runRefundFixturePest('declined-accounting');
@@ -119,7 +119,7 @@ it('detects an injected declined-refund accounting defect and replays it', funct
     expect($replay->getExitCode())->toBe(1, $replayOutput);
     expect($replayOutput)->toContain('Replay seed=42 variant=declined-accounting scenario=decline step=0');
     expect($replayOutput)->toContain('Divergence reproduced');
-});
+})->group('lean');
 
 it('runs scenarios through the Pest-independent conformance runner and reports counts', function (): void {
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));
@@ -173,7 +173,7 @@ it('keeps generated scenario fixtures valid when exported with the Pest adapter'
     $report = (new ScenarioConformanceRunner)->run($exported, new FixtureRefundImplementation(new RefundService), refundFixtureScenarioPath());
     expect($report->isSuccessful())->toBeTrue();
     expect($report->summary())->toContain('Conformance: 8/8 scenarios, 23/23 steps passed, 0 failures');
-});
+})->group('lean');
 
 it('reports implementation exceptions as structured conformance failures with seed, step, expected and replay', function (): void {
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));

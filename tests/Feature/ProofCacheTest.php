@@ -11,6 +11,8 @@ use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationStatus;
 use Symfony\Component\Process\Process;
 
+uses()->group('lean');
+
 function proofCacheFixture(): string
 {
     return Tools::root().'/tests/Fixtures/proof-cache';

@@ -23,7 +23,7 @@ it('validates installation, first proof, counterexample replay and conformance i
     expect(is_file($workDirectory.'/project/vendor/pest-plugins.json'))->toBeTrue();
     expect(is_file($workDirectory.'/dist/project/vendor/bin/pest'))->toBeTrue();
     expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
-});
+})->group('lean');
 
 it('builds and proves the literal manual first-proof layout from a clean project', function (): void {
     $root = Tools::root();

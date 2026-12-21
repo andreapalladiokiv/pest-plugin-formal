@@ -10,6 +10,8 @@ use Pest\Formal\Verification\VerificationStatus;
 /**
  * @return list<string>
  */
+uses()->group('lean');
+
 function refundModelTheorems(): array
 {
     return [

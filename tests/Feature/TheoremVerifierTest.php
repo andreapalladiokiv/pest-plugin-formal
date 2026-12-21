@@ -8,6 +8,8 @@ use Pest\Formal\Verification\AxiomPolicy;
 use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationStatus;
 
+uses()->group('lean');
+
 function verifierProject(string $name = 'verification-project'): LeanProject
 {
     $directory = Tools::buildDirectory($name);

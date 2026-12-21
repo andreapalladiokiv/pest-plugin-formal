@@ -108,7 +108,7 @@ it('verifies Lean event, snapshot, optimized replay and mixed-stream equivalence
         ->toContain('replayHistory')
         ->toContain('pre ++ suffix');
     expect($optimized->inspection?->proposition)->toContain('optimizedHistory');
-});
+})->group('lean');
 
 it('documents valid-stream assumptions for the replay equivalence', function (): void {
     $docs = (string) file_get_contents(Tools::root().'/docs/stateful.md');

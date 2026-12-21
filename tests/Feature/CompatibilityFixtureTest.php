@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Pest\Formal\Tests\Support\Tools;
 
+uses()->group('lean');
+
 function installCleanFixture(string $fixture): void
 {
     Tools::removeDirectory($fixture.'/vendor');

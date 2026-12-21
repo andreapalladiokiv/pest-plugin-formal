@@ -117,4 +117,4 @@ it('installs the current 1.0.0 candidate into fresh Composer projects and runs q
     expect($output)->toContain('Failing example: non-zero exit with expected Lean diagnostics.');
     expect(is_file($workDirectory.'/quickstart/vendor/bin/pest-formal'))->toBeTrue();
     expect(is_file($workDirectory.'/failing/vendor/bin/pest'))->toBeTrue();
-});
+})->group('lean');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Pest\Formal\Tests\Support\Tools;
 
+uses()->group('lean');
+
 it('pins the Lean toolchain and builds the minimal smoke theorem', function (): void {
     $root = Tools::root();
 
