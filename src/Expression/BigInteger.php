@@ -101,6 +101,69 @@ final readonly class BigInteger
         return $this->add($other->negate());
     }
 
+    public function multiply(self $other): self
+    {
+        if ($this->isZero() || $other->isZero()) {
+            return self::zero();
+        }
+
+        $left = array_map('intval', array_reverse(str_split($this->absDecimal())));
+        $right = array_map('intval', array_reverse(str_split($other->absDecimal())));
+        $product = array_fill(0, count($left) + count($right), 0);
+
+        foreach ($left as $i => $leftDigit) {
+            foreach ($right as $j => $rightDigit) {
+                $product[$i + $j] += $leftDigit * $rightDigit;
+            }
+        }
+
+        $carry = 0;
+        $digits = [];
+
+        foreach ($product as $value) {
+            $value += $carry;
+            $digits[] = (string) ($value % 10);
+            $carry = intdiv($value, 10);
+        }
+
+        while ($carry !== 0) {
+            $digits[] = (string) ($carry % 10);
+            $carry = intdiv($carry, 10);
+        }
+
+        $magnitude = ltrim(implode('', array_reverse($digits)), '0') ?: '0';
+
+        if ($magnitude === '0') {
+            return self::zero();
+        }
+
+        return new self($this->isNegative() !== $other->isNegative() ? '-'.$magnitude : $magnitude);
+    }
+
+    /**
+     * Truncating integer division toward zero, matching PHP intdiv() for
+     * operands that fit native signed integers. The divisor must not be zero.
+     */
+    public function truncatedQuotient(self $divisor): self
+    {
+        if ($divisor->isZero()) {
+            throw new InvalidArgumentException('Division by zero is not defined.');
+        }
+
+        $magnitude = self::divideMagnitude($this->absDecimal(), $divisor->absDecimal());
+
+        if ($magnitude === '0') {
+            return self::zero();
+        }
+
+        return new self($this->isNegative() !== $divisor->isNegative() ? '-'.$magnitude : $magnitude);
+    }
+
+    public function absDecimal(): string
+    {
+        return $this->isNegative() ? substr($this->decimal, 1) : $this->decimal;
+    }
+
     public function compareTo(self $other): int
     {
         $leftSign = $this->sign();
@@ -148,6 +211,31 @@ final readonly class BigInteger
     public function __toString(): string
     {
         return $this->decimal;
+    }
+
+    private static function divideMagnitude(string $dividend, string $divisor): string
+    {
+        $quotient = '';
+        $remainder = '0';
+
+        for ($index = 0, $length = strlen($dividend); $index < $length; $index++) {
+            $remainder = ltrim($remainder.$dividend[$index], '0');
+
+            if ($remainder === '') {
+                $remainder = '0';
+            }
+
+            $count = 0;
+
+            while (self::compareMagnitude($remainder, $divisor) >= 0) {
+                $remainder = self::subtractMagnitude($remainder, $divisor);
+                $count++;
+            }
+
+            $quotient .= (string) $count;
+        }
+
+        return ltrim($quotient, '0') ?: '0';
     }
 
     private static function compareMagnitude(string $left, string $right): int

@@ -98,7 +98,9 @@ sampled PHP checks) and source-mapped failures are documented in
 [docs/evidence.md](docs/evidence.md).
 
 The boundary between unbounded model integers and PHP 8.4 arithmetic
-(overflow promotion, strict typing and exception paths) is documented in
+(overflow promotion, strict typing and exception paths), including the formal
+Lean outcome model (`Formal.PhpInt`) and its explicit value, overflow,
+zero-divisor and `ArithmeticError` outcomes, is documented in
 [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source
 translation is currently **no-go**; see
 [docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
