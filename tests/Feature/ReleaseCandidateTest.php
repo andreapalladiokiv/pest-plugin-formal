@@ -10,7 +10,7 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
-    expect($composer['version'])->toBe('1.0.0-RC.1');
+    expect($composer['version'])->toBe('1.0.0');
     expect($composer['license'])->toBe('MIT');
     expect($composer['require']['php'])->toBe('^8.4');
     expect($composer['require']['pestphp/pest'])->toBe('^5.4');
@@ -89,7 +89,7 @@ it('marks stable public API entry points with @api and keeps cache internals int
     expect((new ReflectionClass(\Pest\Formal\Smt\Z3Solver::class))->getDocComment() ?? '')->not->toContain('@api');
 });
 
-it('installs 1.0.0-RC.1 into fresh Composer projects and runs quickstart plus failing example', function (): void {
+it('installs the current 1.0.0 candidate into fresh Composer projects and runs quickstart plus failing example', function (): void {
     $workDirectory = Tools::root().'/build/tests/release-candidate';
     $process = Tools::run([
         PHP_BINARY,
@@ -99,7 +99,7 @@ it('installs 1.0.0-RC.1 into fresh Composer projects and runs quickstart plus fa
     $output = $process->getOutput().$process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
-    expect($output)->toContain('Release candidate 1.0.0-RC.1 validated in fresh Composer projects.');
+    expect($output)->toContain('Release candidate 1.0.0 validated in fresh Composer projects.');
     expect($output)->toContain('Quickstart: normal, filtered, parallel and CLI report passed.');
     expect($output)->toContain('Failing example: non-zero exit with expected Lean diagnostics.');
     expect(is_file($workDirectory.'/quickstart/vendor/bin/pest-formal'))->toBeTrue();

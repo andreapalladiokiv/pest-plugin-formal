@@ -1,5 +1,11 @@
 # Release candidate: 1.0.0-RC.1
 
+> **Historical note:** this document records the #30 RC.1 candidate and its
+> validation. Release preparation for 1.0.0 and its blocked publication/tagging
+> decisions are in [release-checklist.md](release-checklist.md); the
+> `fixtures/release-candidate/validate.php` script now validates the current
+> `composer.json` version.
+
 Candidate version: **1.0.0-RC.1**  
 Package: `sanchous98/pest-plugin-formal`  
 License: MIT  
@@ -103,11 +109,11 @@ The same validation runs in the `release-candidate` CI job and through
   published [manual.md](manual.md), [support-policy.md](support-policy.md),
   [troubleshooting.md](troubleshooting.md) and [CONTRIBUTING.md](../CONTRIBUTING.md)
   with metadata/license/ownership review and separate experimental list.
-- [ ] **#33 release authorization and distribution**: confirm maintainer
-  approval, package owner/visibility/registry and final changelog; decide
-  publication channel (Packagist not yet published), run the final release
-  matrix, tag `v1.0.0` and install the exact released version from the approved
-  registry in a clean project.
+- [ ] **#33 release authorization and distribution (BLOCKED)**: 1.0.0
+  preparation, release notes/changelog and path/dist archive validation are in
+  [release-checklist.md](release-checklist.md); maintainer authorization,
+  owner/visibility/registry credentials and the `v1.0.0` tag/publication remain
+  intentionally not performed.
 - [ ] Final review that the 1.0 candidate preserves the stable API and that
   experimental Z3/source-extraction items remain opt-in and clearly labelled.
 

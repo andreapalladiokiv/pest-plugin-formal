@@ -3,11 +3,13 @@
 Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: v1.0.0-RC.1 release candidate.** The candidate freezes the stable
-surface in [docs/api-stability.md](docs/api-stability.md) and is validated in
-fresh Composer projects as described in
-[docs/release-candidate.md](docs/release-candidate.md); see
-[CHANGELOG.md](CHANGELOG.md). Start with the
+**Status: v1.0.0 release candidate prepared — tagging/publication BLOCKED.**
+The 1.0 surface is frozen in [docs/api-stability.md](docs/api-stability.md);
+the exact 1.0.0 candidate is validated from a path repository and dist archive
+in clean fixtures, but no `v1.0.0` git tag or registry publication is performed
+until maintainer authorization and registry decisions are completed (see
+[docs/release-checklist.md](docs/release-checklist.md)). See
+[RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md). Start with the
 [1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
 [diagnostic troubleshooting](docs/troubleshooting.md); contribution policy is
 in [CONTRIBUTING.md](CONTRIBUTING.md). The package runs a pinned Lean 4 project as a

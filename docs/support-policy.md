@@ -86,8 +86,10 @@ Decisions for the 1.0 package:
   authorization and credentials are **not yet confirmed** and block #33
   publication/tagging; see [release-checklist.md](release-checklist.md).
 - **Visibility / distribution:** source checkout is accessible to the
-  development workflow; Packagist/registry publication is **not performed**.
-  No `v1.0.0` tag is created by the preparation commit.
+  development workflow; the `1.0.0` candidate (`composer.json` version `1.0.0`)
+  is validated from path and local dist archive installs. Packagist/registry
+  publication is **not performed** and no `v1.0.0` tag is created by the
+  preparation commit; see [release-checklist.md](release-checklist.md).
 
 ## Experimental features (listed separately)
 

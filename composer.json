@@ -1,7 +1,7 @@
 {
     "name": "sanchous98/pest-plugin-formal",
     "description": "Formal specifications and PHP conformance testing with Pest and Lean 4",
-    "version": "1.0.0-RC.1",
+    "version": "1.0.0",
     "type": "library",
     "license": "MIT",
     "keywords": [

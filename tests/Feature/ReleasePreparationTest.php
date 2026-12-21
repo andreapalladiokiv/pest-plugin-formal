@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+use Pest\Formal\Tests\Support\Tools;
+
+it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist without tagging or publishing', function (): void {
+    $root = Tools::root();
+    $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+
+    expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
+    expect($composer['version'])->toBe('1.0.0');
+    expect($composer['license'])->toBe('MIT');
+
+    $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
+    expect($changelog)->toContain('## [1.0.0]')
+        ->toContain('NOT TAGGED OR PUBLISHED')
+        ->toContain('## [1.0.0-RC.1]')
+        ->toContain('Deferred / Known limitations');
+
+    $notes = (string) file_get_contents($root.'/RELEASE_NOTES.md');
+    foreach ([
+        'Pest Formal 1.0.0',
+        'NOT TAGGED OR PUBLISHED',
+        '## Highlights',
+        '## Changes since 1.0.0-RC.1',
+        '## Install and verify',
+        'php fixtures/release-1.0/validate.php',
+        '## Known limitations',
+        'sanchous98/pest-plugin-formal',
+        'MIT',
+        'no Packagist or any other registry',
+        'Automatic PHP source translation is no-go',
+    ] as $expected) {
+        expect($notes)->toContain($expected);
+    }
+
+    $checklist = (string) file_get_contents($root.'/docs/release-checklist.md');
+    foreach ([
+        'Status: **BLOCKED — DO NOT TAG OR PUBLISH**',
+        '## Confirmed decisions',
+        '## Unresolved blockers',
+        '## Maintainer instructions (ONLY after explicit authorization)',
+        'sanchous98/pest-plugin-formal',
+        'MIT',
+        'No publication to Packagist or any registry',
+        'No `v1.0.0` tag created',
+        'No publication authorization',
+        'No registry/channel decision and no credentials',
+        'git tag -a v1.0.0',
+        'composer require sanchous98/pest-plugin-formal:1.0.0',
+        '#31',
+        '#32',
+        '#34',
+    ] as $expected) {
+        expect($checklist)->toContain($expected);
+    }
+
+    $manual = (string) file_get_contents($root.'/docs/manual.md');
+    expect($manual)->toContain('prepared candidate version is `1.0.0`')
+        ->toContain('release-checklist.md');
+});
+
+it('validates the exact 1.0.0 candidate from path repository and dist archive clean fixtures', function (): void {
+    $workDirectory = Tools::root().'/build/tests/release-1.0';
+    $process = Tools::run([
+        PHP_BINARY,
+        Tools::root().'/fixtures/release-1.0/validate.php',
+        '--work-dir='.$workDirectory,
+    ], Tools::root(), 360);
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(0, $output);
+    expect($output)->toContain('Release 1.0.0 candidate validated from path repository and dist archive in clean fixtures.');
+    expect($output)->toContain('Path repository install: proof, conformance and counterexample smoke tests passed.');
+    expect($output)->toContain('Dist archive install: proof, conformance and counterexample smoke tests passed.');
+    expect($output)->toContain('Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.');
+    expect($output)->toContain('Dist archive:');
+    expect($output)->toContain('sha256');
+    expect(is_file($workDirectory.'/path/project/vendor/bin/pest-formal'))->toBeTrue();
+    expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
+});

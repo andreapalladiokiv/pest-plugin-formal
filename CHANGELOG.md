@@ -6,6 +6,18 @@ and versions follow semantic versioning.
 
 ## [Unreleased]
 
+No unreleased changes after the 1.0.0 preparation; tagging and publication are
+**BLOCKED** pending maintainer authorization (see
+[docs/release-checklist.md](docs/release-checklist.md)).
+
+## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
+
+First stable 1.0 release candidate prepared and verified locally. No `v1.0.0`
+git tag or registry/Packagist publication has been performed; release
+authorization, ownership/visibility/registry and credentials remain blockers
+recorded in [docs/release-checklist.md](docs/release-checklist.md). This entry
+includes the cumulative 1.0.0-RC.1 surface below plus:
+
 ### Added
 
 - 1.0 manual and support policy (#32): published `docs/manual.md`,
@@ -28,6 +40,11 @@ and versions follow semantic versioning.
   comparisons, timeout-as-proven and skipped required theorems, and an
   independent CI manifest check with pinned Lean in a clean build
   ([docs/self-verification.md](docs/self-verification.md)).
+- Release preparation (#33): draft [RELEASE_NOTES.md](RELEASE_NOTES.md),
+  [docs/release-checklist.md](docs/release-checklist.md) with explicit BLOCKED
+  status, Composer version `1.0.0`, and `fixtures/release-1.0/validate.php`
+  verifying the candidate from a path repository and local dist zip archive in
+  clean fixtures with proof, conformance and counterexample smoke tests.
 
 ### Fixed
 
@@ -37,6 +54,28 @@ and versions follow semantic versioning.
   against the current request and axiom policy; unsupported property syntax is
   classified as `invalid_specification` in reports; empty/partial conformance
   counts no longer report success.
+
+### Changed
+
+- Composer package metadata now identifies version `1.0.0`, package
+  `sanchous98/pest-plugin-formal`, MIT license and support/source links; the
+  release-candidate validation script validates the current `composer.json`
+  version.
+- `RELEASE_NOTES.md`, `docs/release-checklist.md` and this changelog record the
+  release decisions and unresolved blockers without creating a tag or
+  publishing.
+
+### Deferred / Known limitations
+
+- Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
+  extraction remains experimental and never produces proof evidence.
+- Z3 support is opt-in experimental and never required by Composer or CI.
+- Packagist/registry publication and `v1.0.0` tagging are **BLOCKED** pending
+  maintainer authorization, owner/visibility/registry decision and credentials
+  ([docs/release-checklist.md](docs/release-checklist.md)).
+- Self-verification model/PHP gaps and trusted-computing-base limits are
+  documented in [docs/self-verification.md](docs/self-verification.md) and
+  [docs/proof-audit.md](docs/proof-audit.md).
 
 ## [1.0.0-RC.1] - 2026-12-21
 

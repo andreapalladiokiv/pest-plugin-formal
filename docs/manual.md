@@ -52,10 +52,12 @@ The package name is `sanchous98/pest-plugin-formal` and the license is MIT.
 }
 ```
 
-During the 1.0 candidate phase before tagging/publication, require the version
-declared in this repository's `composer.json` (currently `1.0.0-RC.1`) or
-`*@dev`; after a future authorized publication pin the released `1.0.0`
-version from the approved registry.
+The prepared candidate version is `1.0.0` in this repository's `composer.json`;
+before tagging/publication, install it from the path repository or a local
+dist archive pinned to `1.0.0`. After a future authorized publication, use the
+approved registry with the same exact `1.0.0` version constraint. The release
+is currently **BLOCKED** pending maintainer authorization; see
+[release-checklist.md](release-checklist.md).
 
 ```bash
 composer install --no-interaction --prefer-dist

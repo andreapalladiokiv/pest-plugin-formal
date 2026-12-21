@@ -7,10 +7,16 @@ use Symfony\Component\Process\Process;
 
 require_once dirname(__DIR__, 2).'/vendor/autoload.php';
 
-const RC_VERSION = '1.0.0-RC.1';
 const RC_PACKAGE = 'sanchous98/pest-plugin-formal';
 
 $root = dirname(__DIR__, 2);
+$package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+$releaseCandidateVersion = is_string($package['version'] ?? null) ? $package['version'] : '';
+if ($releaseCandidateVersion === '') {
+    fwrite(STDERR, "RC validation failed: composer.json version is missing.\n");
+    exit(1);
+}
+define('RC_VERSION', $releaseCandidateVersion);
 $workDirectory = $root.'/build/release-candidate';
 
 foreach ($argv as $argument) {
@@ -137,7 +143,7 @@ function writeFreshComposerJson(string $project, string $root, string $name): vo
 {
     $configuration = [
         'name' => 'pest-formal/rc-'.$name,
-        'description' => 'Release candidate 1.0.0-RC.1 fresh consumer project',
+        'description' => 'Release candidate '.RC_VERSION.' fresh consumer project',
         'type' => 'project',
         'license' => 'MIT',
         'require' => [
