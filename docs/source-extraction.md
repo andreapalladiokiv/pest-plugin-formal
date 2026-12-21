@@ -16,8 +16,9 @@ methods:
 - Unsupported constructs fail closed with `file:line:column`. Rejections cover
   side effects and mutations, dynamic and ordinary calls, unsupported control
   flow (`if`, loops, `match`, `try`/`catch`, `throw`, `goto`), casts, loose
-  comparisons, property access, unsupported operators/types, non-final classes
-  and missing `declare(strict_types=1)`.
+  comparisons, property access, unsupported operators/types, non-final classes,
+  extracted expressions whose inferred type differs from the declared return
+  type (`unsupported_return_type`) and missing `declare(strict_types=1)`.
 - A supported straight-line `return` expression is parsed into the typed model
   for prototype inspection only. Because translation is not approved, the
   result has `isProofEligible() === false`, `isExperimental() === true` and

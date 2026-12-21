@@ -171,6 +171,18 @@ final class StraightLineMethodExtractor
             );
         }
 
+        if ($expression->type() !== $returnType) {
+            return $this->reject(
+                $located,
+                new SourceRejection(
+                    'unsupported_return_type',
+                    $this->nodeSpan($located, $returnExpression),
+                    "Extracted return expression has type {$expression->type()->value} but the method declares return type {$returnType->value}.",
+                ),
+                $change,
+            );
+        }
+
         return new MethodExtraction(
             source: $source,
             status: ExtractionStatus::Extracted,

@@ -123,3 +123,26 @@ class NotFinalClass
         return $a - $b;
     }
 }
+
+enum ExtractedMode
+{
+    case Only;
+}
+
+final class ReturnTypeMismatchMethod
+{
+    public function intReturnsBool(int $a): int
+    {
+        return $a <= 5;
+    }
+
+    public function boolReturnsInt(int $a): bool
+    {
+        return $a + 100;
+    }
+
+    public function intReturnsEnum(int $a): int
+    {
+        return ExtractedMode::Only;
+    }
+}

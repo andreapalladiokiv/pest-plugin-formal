@@ -17,6 +17,7 @@ use PestFormalFixture\Extraction\ControlFlowMethod;
 use PestFormalFixture\Extraction\DynamicCallMethod;
 use PestFormalFixture\Extraction\NotFinalClass;
 use PestFormalFixture\Extraction\PureSubtraction;
+use PestFormalFixture\Extraction\ReturnTypeMismatchMethod;
 use PestFormalFixture\Extraction\SideEffectMethod;
 use PestFormalFixture\Extraction\UnsupportedExpressionMethod;
 use PestFormalFixture\Extraction\UnsupportedSignatureMethod;
@@ -85,6 +86,28 @@ it('extracts a typed straight-line subtraction method as experimental prototype 
     expect($boolean->bindings[0]->type)->toBe(ExpressionType::Integer);
     expect($boolean->expression?->type())->toBe(ExpressionType::Boolean);
     expect(ExpressionFormatter::format($boolean->expression))->toBe('($a <= $b)');
+});
+
+it('rejects extracted expressions whose type does not match the declared return type', function (): void {
+    foreach ([
+        ['intReturnsBool', 'return $a <= 5;', 'boolean', 'integer'],
+        ['boolReturnsInt', 'return $a + 100;', 'integer', 'boolean'],
+        ['intReturnsEnum', 'return ExtractedMode::Only;', 'enum', 'integer'],
+    ] as [$method, $needle, $expressionType, $returnType]) {
+        $extraction = (new StraightLineMethodExtractor)->extract(ReturnTypeMismatchMethod::class, $method);
+
+        expect($extraction->isRejected())->toBeTrue($method);
+        expect($extraction->isExtracted())->toBeFalse($method);
+        expect($extraction->rejection?->code)->toBe('unsupported_return_type', $method);
+        expect($extraction->rejection?->span->file)->toBe(extractionFixtureFile());
+        expect($extraction->rejection?->span->startLine)->toBe(extractionLineContaining($needle));
+        expect($extraction->rejection?->reason)
+            ->toContain("type {$expressionType}")
+            ->toContain("return type {$returnType}");
+    }
+
+    expect((new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'sub')->isExtracted())->toBeTrue();
+    expect((new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'isOrdered')->isExtracted())->toBeTrue();
 });
 
 it('rejects side effects, dynamic calls and control flow with exact source line numbers', function (string $class, string $method, string $code, string $needle): void {
