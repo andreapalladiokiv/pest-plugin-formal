@@ -45,13 +45,20 @@ vendor/bin/pest --filter='finds, replays and minimizes'
   `TypeError`. `PhpArithmeticModel` reports the same overflow.
 - **Buggy rounding implementation:** `BuggyRoundingSplitter` gives both
   installments `intdiv($total, 2)`, losing the odd cent. The declared property
-  `total <= first + second` is refuted by deterministic bounded search with the
-  minimal witness `total=1, first=0, second=0`. `CounterexampleReplay` and the
+  models that equal floor-half splitter relation (`first = second`,
+  `2*first <= total <= 2*first + 1`) and concludes `total <= first + second`,
+  so deterministic bounded search refutes it with the minimal genuine
+  counterexample `total=1, first=0, second=0`. The PHP predicates recompute
+  the splitter output for `total`, compare it with the witness `first`/`second`
+  assignments, and only report a violation when the witness actually matches
+  the implementation output. `CounterexampleReplay` and the
   `counterexample()` helper independently recheck the witness, run the PHP
   predicate against `BuggyRoundingSplitter`, minimize within the budget, and
-  print a reproducible `Replay:` command. The same witness against the correct
-  `PaymentSplitter` is classified as `php_divergence`, demonstrating that model
-  refutation and PHP agreement are reported separately.
+  print a reproducible `Replay:` command. A second witness
+  (`total=3, first=1, second=1`) is also refuted for the buggy splitter and
+  classified as `php_divergence` for the correct `PaymentSplitter`, while the
+  earlier ambiguous assignment (`total=2, first=1, second=0`) is a model
+  failure rather than a false PHP divergence.
 - **Actual PHP outcomes:** samples `0..12` through `PaymentSplitter` satisfy
   `first + second == total`, non-negativity and the one-cent difference bound;
   odd totals through `BuggyRoundingSplitter` always lose one cent; a full

@@ -9,5 +9,9 @@ use Example\Checkout\PaymentSplitter;
 return function (int $total, int $first, int $second): bool {
     [$actualFirst, $actualSecond] = (new PaymentSplitter)->split($total);
 
+    if ($actualFirst !== $first || $actualSecond !== $second) {
+        return true;
+    }
+
     return $total <= $actualFirst + $actualSecond;
 };

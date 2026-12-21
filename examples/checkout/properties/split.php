@@ -16,7 +16,10 @@ return (new PropertyParser)->parse(
     fn ($total, $first, $second) =>
         0 <= $total
         && 0 <= $first && $first <= $total
-        && 0 <= $second && $second <= $total,
+        && 0 <= $second && $second <= $total
+        && $first === $second
+        && $first + $first <= $total
+        && $total <= $first + $first + 1,
     fn ($total, $first, $second) =>
         $total <= $first + $second
 );

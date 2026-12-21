@@ -23,6 +23,8 @@ use Pest\Formal\Counterexample\SearchLimits;
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Source\PhpTargetPlatform;
+use Pest\Formal\Witness\ReproducibilityMetadata;
 use Pest\Formal\Witness\Witness;
 use Symfony\Component\Process\Process;
 
@@ -226,6 +228,36 @@ it('finds, replays and minimizes the buggy splitter counterexample and tests dec
     expect($correct->status)->toBe(CounterexampleReplayStatus::PhpDivergence);
     expect($correct->isRefuted())->toBeFalse();
     expect($correct->replayReport?->phpValue)->toBeTrue();
+
+    $secondWitness = Witness::forProperty(
+        $property,
+        ['total' => 3, 'first' => 1, 'second' => 1],
+        new ReproducibilityMetadata('checkout-test', PhpTargetPlatform::TARGET),
+    );
+    $secondBuggy = $replay->replay($property, $secondWitness, $buggyPredicate, new MinimizationBudget(200), 'replay-second-buggy', minimize: false);
+    expect($secondBuggy->status)->toBe(CounterexampleReplayStatus::Refuted);
+    expect($secondBuggy->minimizedWitness->values())->toBe(['total' => 3, 'first' => 1, 'second' => 1]);
+    expect($secondBuggy->replayReport?->phpValue)->toBeFalse();
+
+    $secondCorrect = $replay->replay($property, $secondWitness, $correctPredicate, new MinimizationBudget(200), 'replay-second-correct', minimize: false);
+    expect($secondCorrect->status)->toBe(CounterexampleReplayStatus::PhpDivergence);
+    expect($secondCorrect->isRefuted())->toBeFalse();
+    expect($secondCorrect->replayReport?->phpValue)->toBeTrue();
+
+    $ambiguous = Witness::forProperty(
+        $property,
+        ['total' => 2, 'first' => 1, 'second' => 0],
+        new ReproducibilityMetadata('checkout-test', PhpTargetPlatform::TARGET),
+    );
+    $ambiguousReplay = $replay->replay($property, $ambiguous, $buggyPredicate, new MinimizationBudget(200), 'replay-ambiguous');
+    expect($ambiguousReplay->status)->toBe(CounterexampleReplayStatus::ModelFailure);
+    expect($ambiguousReplay->replayReport?->phpValue)->toBeNull();
+
+    expect($buggyPredicate(3, 1, 1))->toBeFalse();
+    expect($buggyPredicate(2, 1, 0))->toBeTrue();
+    expect($correctPredicate(1, 1, 0))->toBeTrue();
+    expect($correctPredicate(1, 0, 0))->toBeTrue();
+    expect($correctPredicate(3, 1, 1))->toBeTrue();
 
     foreach (range(0, 12) as $total) {
         [$first, $second] = (new PaymentSplitter)->split($total);
