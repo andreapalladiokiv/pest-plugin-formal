@@ -1,9 +1,12 @@
 # Stateful properties, replay and history shrinking
 
 See [`examples/ledger/`](../examples/ledger/) for a custom ledger stateful
-specification with replay/snapshot equivalence, and
+specification with replay/snapshot equivalence and real Lean base/preservation
+proofs for its zero-sum, unique-id and journal invariants, and
 [`examples/orders/`](../examples/orders/) for a custom order/inventory
-specification with bounded exploration and a terminal-transition mutation.
+specification with bounded exploration, a terminal-transition mutation and
+real Lean base/preservation proofs for its inventory, delivery and reservation
+invariants.
 
 Pest Formal describes the refund transition system once and reuses that
 description for proof obligations, bounded scenario generation, replay checks

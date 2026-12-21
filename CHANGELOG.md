@@ -29,6 +29,17 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Example fixes: the checkout split property now models equal floor-half
+  installments and its PHP predicates compare recomputed splitter output with
+  the witness `first`/`second` assignments (ambiguous witness assignments are
+  model failures, the buggy splitter is still refuted and the correct splitter
+  diverges); ledger `TransferPolicy` preconditions now include positive id and
+  distinct accounts; ledger Lean proofs model validated snapshot encode/decode
+  restoration and real stateful base/preservation invariants; orders stateful
+  invariants are proved over the explicit transition model instead of an
+  unrelated arithmetic identity; standalone example locks were refreshed
+  against root metadata and are validated against package metadata and an
+  ancestor git commit without pinning ephemeral HEAD.
 - Stable API boundaries now normalize associative-key collections to lists
   again: refund replay/optimized step indexes are zero-based and snapshot/state
   JSON always emits `processed`/`declined` arrays, verification report and proof
