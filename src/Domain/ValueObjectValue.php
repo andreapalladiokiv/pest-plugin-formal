@@ -24,7 +24,7 @@ final readonly class ValueObjectValue
     ) {}
 
     /**
-     * @param  array<string, mixed>  $values
+     * @param  array<array-key, mixed>  $values
      */
     public static function of(
         ValueObjectMapping $mapping,
@@ -32,7 +32,7 @@ final readonly class ValueObjectValue
         ?ValueObjectMappingRegistry $registry = null,
     ): self {
         foreach (array_keys($values) as $name) {
-            if (! $mapping->hasField($name)) {
+            if (! $mapping->hasField((string) $name)) {
                 throw new DomainDefinitionException(
                     $mapping->span,
                     "Unknown field {$name} for mapped value object {$mapping->class}; expected fields: "

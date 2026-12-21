@@ -169,6 +169,13 @@ it('rejects mutable fields, unmapped fields and implicit type conversions with l
     }
 });
 
+it('rejects unknown integer-keyed fields with a domain definition error', function (): void {
+    $mapping = moneyMapping();
+
+    expect(fn () => ValueObjectValue::of($mapping, [0 => 1]))
+        ->toThrow(DomainDefinitionException::class, 'Unknown field 0');
+});
+
 it('rejects unmapped nested value objects and cyclic mappings with field locations', function (): void {
     $registry = new ValueObjectMappingRegistry;
     $nodeA = ValueObjectMapping::define(NodeA::class)->valueObject('next', NodeB::class)->build($registry);
