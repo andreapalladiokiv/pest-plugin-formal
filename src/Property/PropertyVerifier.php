@@ -12,6 +12,7 @@ use Pest\Formal\Verification\AxiomPolicy;
 use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -36,7 +37,17 @@ final class PropertyVerifier
         bool $cacheEnabled = true,
         ?AxiomPolicy $policy = null,
     ): VerificationResult {
-        $obligation = $this->generator->generate($property);
+        try {
+            $obligation = $this->generator->generate($property);
+        } catch (InvalidArgumentException $exception) {
+            return new VerificationResult(
+                status: VerificationStatus::InvalidStatement,
+                module: LeanObligationGenerator::DEFAULT_MODULE,
+                declaration: '',
+                message: $exception->getMessage(),
+            );
+        }
+
         $result = $this->runObligation(
             $property,
             $obligation->module,

@@ -18,11 +18,13 @@ use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Property\PropertyVerifier;
 use Pest\Formal\Semantics\DeclaredSemantics;
 use Pest\Formal\Tests\Support\Tools;
+use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Domain\ExtendedPaymentState;
 use PestFormalFixture\Domain\OtherState;
 use PestFormalFixture\Domain\PaymentState;
 
 require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
+require_once __DIR__.'/../../fixtures/domain/EmptyState.php';
 
 it('maps enum cases to distinct Lean constructors with strict case identity', function (): void {
     $enum = FiniteEnum::fromClass(PaymentState::class);
@@ -287,6 +289,31 @@ it('generates and Lean-checks exhaustive match properties for the payment state 
     $enumCase = new EnumCaseReference(PaymentState::class, 'Pending');
     expect($enumCase->label())->toBe(PaymentState::class.'::Pending');
     expect(fn () => new VariableReference('state', ExpressionType::Enum))->toThrow(InvalidArgumentException::class);
+});
+
+it('rejects empty finite enum bindings instead of reporting a false contradiction', function (): void {
+    $bindings = [VariableDeclaration::finiteEnum(\PestFormalFixture\Domain\EmptyState::class)->bind('n')];
+    $property = (new PropertyParser)->parse(
+        'empty enum domain',
+        $bindings,
+        fn ($n) => true,
+        fn ($n) => false,
+    );
+
+    expect(fn () => (new LeanObligationGenerator)->generate($property))
+        ->toThrow(InvalidArgumentException::class, 'has no cases');
+
+    $result = (new PropertyVerifier)->verify(
+        $property,
+        temporaryBaseDirectory: Tools::buildDirectory('finite-enum-empty'),
+    );
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->status)->not->toBe(VerificationStatus::ContradictoryAssumptions);
+    expect($result->message)->toContain('EmptyState')
+        ->toContain('has no cases')
+        ->toContain('vacuous');
 });
 
 it('documents finite enums, exhaustive match checking and strict identity', function (): void {

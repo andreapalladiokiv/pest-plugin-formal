@@ -141,6 +141,13 @@ final class LeanObligationGenerator
 
         foreach (array_values(array_unique($classes)) as $class) {
             $enum = FiniteEnum::fromClass($class);
+
+            if ($enum->caseNames() === []) {
+                throw new InvalidArgumentException(
+                    "Finite enum {$enum->class} has no cases; empty finite enum domains are unsupported in property obligations because universal quantification over an uninhabited type is vacuous.",
+                );
+            }
+
             $leanName = $enum->leanTypeName();
 
             if (isset($leanNames[$leanName]) && $leanNames[$leanName] !== $class) {
