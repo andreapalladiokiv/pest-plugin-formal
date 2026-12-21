@@ -9,12 +9,13 @@ Prepared state: branch pushed to the fork for review; no `v1.0.0` git tag and
 no Packagist/registry publication.
 
 This checklist records the release decisions and blockers for #33. Local
-preparation and packaging validation are complete, and the review branch
-`agent/pest-formal-1.0` has been pushed to the fork
-`Sanchous98/pest-plugin-formal`. Tagging and publication are intentionally
-stopped at the decision boundary: do not create or push a `v1.0.0` tag,
-publish, or announce a registry release until a maintainer has explicitly
-authorized each step below.
+preparation and packaging validation are complete for the latest local
+review-fix state, while the review branch `agent/pest-formal-1.0` has been
+pushed to the fork `Sanchous98/pest-plugin-formal` only at the earlier review
+head (the latest local fix commits are unpushed). Tagging and publication are
+intentionally stopped at the decision boundary: do not create or push a
+`v1.0.0` tag, publish, or announce a registry release until a maintainer has
+explicitly authorized each step below.
 
 ## Confirmed decisions
 
@@ -89,23 +90,41 @@ authorized each step below.
    matrix, which must be observed green on the reviewed commit before
    tagging/publishing.
 
-## Final local release matrix results (PHP 8.4, prepared branch)
+## Local validation snapshot (PHP 8.4, post-review-fix local branch)
 
-Recorded on the final local preparation commit in this environment (PHP 8.4
-only; branch pushed for review, no tag or publication):
+Recorded during the latest code-review fix pass on branch
+`agent/pest-formal-1.0` in this environment (**PHP 8.4 only**). This is a
+**point-in-time local snapshot, not a release sign-off**: the branch is pushed
+to the fork for review only at the earlier review head, the latest local
+review-fix commits are unpushed, `git tag --list v1.0.0` is empty and no
+registry publication was performed. Re-run the complete matrix on the final
+reviewed/tagged commit before any tag or publication.
 
 - `lake build Formal`: `Build completed successfully (21 jobs).`
-- `vendor/bin/pest --colors=never`: `Tests: 252 passed (3853 assertions).`
-  Includes Lean tests, self-verification, proof-audit adversarials, clean
-  manual fixture path/dist validation, literal manual first-proof layout,
-  compatibility fixtures, domain contracts, refund/stateful/arithmetic/
-  counterexample tests, toolchain checks and release preparation/
-  release-candidate validation.
-- `composer validate --strict`: `./composer.json is valid` (no warnings; no
-  explicit `version` field).
-- `composer test:unit` (`--exclude-group=lean`): `Tests: 149 passed
-  (2775 assertions).` Verified the non-Lean subset skips `lean`-grouped tests
-  and passes.
+- `vendor/bin/pest --colors=never`: `Tests: 289 passed (4401 assertions).`
+  Duration 365.64s. Includes Lean tests, self-verification, proof-audit
+  adversarials, clean manual fixture path/dist validation, literal manual
+  first-proof layout, compatibility fixtures, domain contracts,
+  refund/stateful/arithmetic/counterexample tests, toolchain checks, release
+  preparation/release-candidate validation and the new example-validator
+  tests.
+- `composer test:unit` (`--exclude-group=lean`): `Tests: 181 passed
+  (3276 assertions).` Duration 38.08s. Verified the non-Lean subset skips
+  `lean`-grouped tests and passes.
+- `composer validate --strict --no-interaction`: `./composer.json is valid`
+  (no warnings; no explicit `version` field; root dev constraint is
+  `phpstan/phpstan ^2.4` + `phpstan/phpstan-strict-rules ^2.1`).
+- `vendor/bin/phpstan analyse --memory-limit=1G --no-progress` (PHPStan 2.4.0 +
+  strict-rules 2.1.3, level 8 over `src`, `bin/pest-formal` and `scripts`):
+  `[OK] No errors` (exit `0`).
+- `composer validate:examples` and standalone
+  `FORMAL_COMPOSER=/home/dev/composer.phar php scripts/verify-examples.php
+  --run --clean`: metadata OK for `manual`, `refund`, `ledger`, `checkout` and
+  `orders`; manual skipped as covered by `validate:manual`; all PASS lines for
+  refund (pest + replay variants), ledger (pest, filtered/parallel, PHPStan
+  pass/fail fixture, CLI report, replay/mutation), checkout (pest,
+  filtered/parallel, replay CLI) and orders (pest, filtered/parallel, scenario
+  conformance/mutation); both ended `All selected examples passed.` (exit `0`).
 - `php scripts/check-toolchain.php`: `Resolved Pest: v5.4.0 (tested 5.4.x)`,
   `Pinned Lean: leanprover/lean4:v4.37.1 (verified 4.37.1)`.
 - `php scripts/verify-self-theorems.php --manifest=lean/self-verification-manifest.json --project=.`:
@@ -115,44 +134,47 @@ only; branch pushed for review, no tag or publication):
   `4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples
   matched`. Red mutations all exited `1` with the expected diagnostics:
   `reversed-comparison` (`Kind: translation`, `Sample: refund-cap`),
-  `timeout-as-proven` (`Expected: timeout`, `Observed: proven`) and
-  `skipped-theorem` (`Missing required theorem: Skipped.required`).
+  `timeout-as-proven` (`Kind: reporting`, `Sample: timeout`,
+  `Expected: timeout`, `Observed: proven`) and `skipped-theorem`
+  (`Missing required theorem: Skipped.required`).
 - `php fixtures/proof-audit/audit.php`:
   `Proof audit adversarial fixtures passed: vacuous assumptions, mismatched
   declarations, stale artifacts and unsupported syntax fail closed.`
-- `php fixtures/manual/validate.php`:
-  `1.0 manual clean fixture validated for 1.0.0 (path repository): installation,
-  first proof, counterexample replay and conformance passed.` and
-  `1.0 manual clean fixture validated for 1.0.0 (dist archive): installation,
-  first proof, counterexample replay and conformance passed.`
-- `php fixtures/release-candidate/validate.php`:
-  `Release candidate 1.0.0 validated in fresh Composer projects.` Quickstart
-  normal/filtered/parallel/CLI report and failing example diagnostics passed.
+- `php fixtures/manual/validate.php`: both path repository and dist archive
+  clean fixtures printed `1.0 manual clean fixture validated for 1.0.0
+  (...): installation, first proof, counterexample replay and conformance
+  passed.`
 - `php fixtures/release-1.0/validate.php`: path repository and real
   `composer archive` dist archive installs in clean fixtures passed proof,
-  conformance, replay and default-path stable API smoke tests; archive size is
-  small (about 1.2 MB) with no vendor/build/tests/scratch entries; script
-  printed the dist archive size/SHA-256 and `Release 1.0.0 candidate validated
-  from path repository and real composer dist archive in clean fixtures.`
+  conformance, replay and default-path stable API smoke tests; installed dist
+  `scripts/verify-examples.php` and `composer validate:examples` both reported
+  `repository-only validation skipped for installed distribution` cleanly
+  (exit `0`); archive was about 1.3 MB (checked bounds and required runtime
+  entries; repository-only examples/vendor/build/tests/scratch excluded);
+  fixture printed final archive size/SHA-256 and `Release 1.0.0 candidate
+  validated from path repository and real composer dist archive in clean
+  fixtures.` (Archive size/hash change when docs are edited: re-run before tag.)
+- `php fixtures/release-candidate/validate.php` behavior is covered by the full
+  Pest suite's release-candidate validation test (not separately invoked in
+  this snapshot).
 - `php fixtures/php-semantics/differential.php`: `324 cases, 324 matched,
   0 discrepancies`.
-- `php fixtures/smt/benchmark.php` with pinned Z3 4.13.4 via
-  `FORMAL_Z3_BINARY`: benchmark and adapter tests exercised; solver-absent
-  behavior returns `unavailable` without claiming proof and Lean remains
-  usable.
-- `examples/refund/replay-history.php --history=histories/duplicate-failing.json --variant=correct`:
-  `History equivalence: live, replay and snapshot restoration agree at 4
-  generated split point(s) 0..3`, `No divergence`.
-- Domain PHPStan fixtures: passing config `[OK] No errors`; invalid config
-  exits `1` with the expected `Unknown field minorUnit`, unknown enum case and
-  incompatible operand diagnostics.
+- `php fixtures/smt/benchmark.php`: with pinned Z3 4.13.4 reported `available:
+  true` and exercised unsat/sat/contradictory/timeout cases with `isProof:
+  false`; with `FORMAL_Z3_BINARY=/nonexistent/pest-formal/z3` reported
+  `available: false`, `cases: []` without claiming proof.
+- Domain PHPStan fixtures: passing config `[OK] No errors` (exit `0`); invalid
+  config exited `1` with `file_errors: 5` including stale enum case
+  `Currency::JPY`, `Unknown field minorUnit`, `incompatible_operands`,
+  `unknown_variable $missing` and `empty_match`.
 - Tag/publication check: `git tag --list v1.0.0` is empty; branch
   `agent/pest-formal-1.0` is pushed to the fork for review at the earlier
-  review head; no tag or registry publication was performed.
+  review head, while the latest local review-fix commits are unpushed; no tag
+  or registry publication was performed.
 - **Not run locally:** PHP 8.5 compatibility matrix and remote GitHub Actions
   jobs (`self-verification-independent`, compatibility matrix, release-1.0,
   Z3-enabled main job, etc.). They are defined in `.github/workflows/ci.yml`
-  and must be observed green in CI before tagging/publishing.
+  and must be observed green on the reviewed commit before tagging/publishing.
 
 ## Maintainer instructions (ONLY after explicit authorization)
 
