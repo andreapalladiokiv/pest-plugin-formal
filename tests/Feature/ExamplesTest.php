@@ -138,7 +138,17 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
     $manual = (string) file_get_contents($root.'/docs/manual.md');
     expect($manual)->toContain('examples/ledger')
         ->toContain('scripts/verify-examples.php')
-        ->toContain('examples/manual');
+        ->toContain('examples/manual')
+        ->toContain('repository-only');
+
+    $script = (string) file_get_contents($root.'/scripts/verify-examples.php');
+    expect($script)
+        ->not->toContain('/home/dev/composer.phar')
+        ->toContain("getenv('COMPOSER_BINARY')")
+        ->toContain('function sanitizedEnvironment')
+        ->toContain("case 'orders':")
+        ->toContain('reached --run without an explicit handler')
+        ->toContain('repository-only validation skipped for installed distribution');
 });
 
 it('keeps standalone example replay scripts from falling back to the repository autoloader', function (): void {
@@ -208,4 +218,206 @@ it('ships the documented example proof and mutation files', function (): void {
         ['name' => 'first', 'type' => 'integer', 'value' => '0'],
         ['name' => 'second', 'type' => 'integer', 'value' => '0'],
     ]);
+});
+
+it('skips repository-only example validation cleanly in an installed distribution layout', function (): void {
+    $fixture = Tools::buildDirectory('examples-dist-layout');
+    Tools::ensureDirectory($fixture.'/scripts');
+    copy(Tools::root().'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
+
+    $process = Tools::run([
+        PHP_BINARY,
+        $fixture.'/scripts/verify-examples.php',
+        '--run',
+        '--clean',
+    ], $fixture, 60);
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(0, $output);
+    expect($output)->toContain('repository-only validation skipped for installed distribution');
+});
+
+it('fails explicitly when git ls-files cannot verify tracked example artifacts', function (): void {
+    $root = Tools::root();
+    $bin = Tools::buildDirectory('examples-fake-git');
+    file_put_contents($bin.'/git', "#!/bin/sh\necho 'fatal: not a git repository' >&2\nexit 128\n");
+    chmod($bin.'/git', 0o755);
+
+    $process = Tools::run([
+        PHP_BINARY,
+        $root.'/scripts/verify-examples.php',
+        '--only=manual',
+    ], $root, 60, ['PATH' => $bin]);
+
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(1, $output);
+    expect($output)->toContain('Unable to verify tracked artifacts for examples/manual with git ls-files (exit 128)')
+        ->toContain('fatal: not a git repository');
+});
+
+it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for examples', function (): void {
+    $root = Tools::root();
+    $fixture = Tools::buildDirectory('examples-env-fixture');
+    $example = $fixture.'/examples/refund';
+    Tools::ensureDirectory($example.'/tests');
+    Tools::ensureDirectory($example.'/histories');
+    Tools::ensureDirectory($example.'/vendor/bin');
+    Tools::ensureDirectory($fixture.'/fake-bin');
+    Tools::ensureDirectory($fixture.'/tmp');
+
+    symlink($root.'/vendor', $fixture.'/vendor');
+
+    $composerJson = [
+        'name' => 'pest-formal/refund-example',
+        'require' => [
+            'php' => '^8.4',
+            'pestphp/pest' => '~5.4.0',
+            'sanchous98/pest-plugin-formal' => '1.0.0',
+        ],
+        'repositories' => [[
+            'type' => 'path',
+            'url' => '../../',
+            'options' => [
+                'symlink' => true,
+                'versions' => ['sanchous98/pest-plugin-formal' => '1.0.0'],
+            ],
+        ]],
+    ];
+    file_put_contents($example.'/composer.json', json_encode($composerJson, JSON_THROW_ON_ERROR));
+    file_put_contents($example.'/composer.lock', json_encode([
+        'packages' => [[
+            'name' => 'sanchous98/pest-plugin-formal',
+            'version' => '1.0.0',
+        ]],
+        'packages-dev' => [],
+    ], JSON_THROW_ON_ERROR));
+    file_put_contents($example.'/README.md', "Run composer install then vendor/bin/pest.\n");
+    file_put_contents($example.'/tests/RefundTest.php', "<?php\n");
+    file_put_contents($example.'/histories/duplicate-failing.json', "{}\n");
+    file_put_contents($example.'/replay-history.php', <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+$variant = '';
+
+foreach ($argv as $argument) {
+    if (str_starts_with($argument, '--variant=')) {
+        $variant = substr($argument, strlen('--variant='));
+    }
+}
+
+if ($variant === 'correct') {
+    echo "No divergence\n";
+    exit(0);
+}
+
+echo "Divergence reproduced\n";
+exit(1);
+
+PHP);
+    file_put_contents($example.'/vendor/bin/pest', "<?php echo \"Tests: 1 passed\\n\";\n");
+    file_put_contents($example.'/vendor/bin/pest-formal', "<?php exit(0);\n");
+    file_put_contents($example.'/vendor/pest-plugins.json', json_encode([\Pest\Formal\Plugin::class], JSON_THROW_ON_ERROR));
+
+    file_put_contents($fixture.'/fake-bin/git', "#!/bin/sh\nexit 0\n");
+    chmod($fixture.'/fake-bin/git', 0o755);
+
+    $observedEnvironment = $fixture.'/observed-environment.json';
+    $fakeComposer = $fixture.'/fake-composer.php';
+    file_put_contents($fakeComposer, '#!'.PHP_BINARY."\n<?php\nfile_put_contents(".var_export($observedEnvironment, true).", json_encode(getenv(), JSON_THROW_ON_ERROR));\n");
+    chmod($fakeComposer, 0o755);
+
+    $testPath = $fixture.'/fake-bin:'.(getenv('PATH') ?: '/usr/bin:/bin');
+    $testHome = $fixture.'/home';
+    Tools::ensureDirectory($testHome);
+
+    $process = Tools::run([
+        PHP_BINARY,
+        $root.'/scripts/verify-examples.php',
+        '--run',
+        '--only=refund',
+    ], $root, 60, [
+        'COMPOSER_BINARY' => $fakeComposer,
+        'FORMAL_COMPOSER' => false,
+        'PEST_FORMAL_CACHE_DIR' => '/stale/example-cache',
+        'PEST_FORMAL_DISABLE_CACHE' => '1',
+        'FORMAL_Z3_BINARY' => '/nonexistent/z3',
+        'COMPOSER_HOME' => '/stale/composer-home',
+        'PATH' => $testPath,
+        'HOME' => $testHome,
+        'TMPDIR' => $fixture.'/tmp',
+    ]);
+
+    $output = $process->getOutput().$process->getErrorOutput();
+    expect($process->getExitCode())->toBe(0, $output);
+    expect($output)->toContain('PASS examples/refund: replay variants')
+        ->toContain('All selected examples passed.');
+
+    $observed = json_decode((string) file_get_contents($observedEnvironment), true, 512, JSON_THROW_ON_ERROR);
+    expect($observed)->toBeArray()
+        ->toHaveKey('PATH', $testPath)
+        ->toHaveKey('HOME', $testHome)
+        ->toHaveKey('TMPDIR', $fixture.'/tmp')
+        ->not->toHaveKey('FORMAL_COMPOSER')
+        ->not->toHaveKey('COMPOSER_BINARY')
+        ->not->toHaveKey('COMPOSER_HOME')
+        ->not->toHaveKey('FORMAL_Z3_BINARY')
+        ->not->toHaveKey('PEST_FORMAL_CACHE_DIR')
+        ->not->toHaveKey('PEST_FORMAL_DISABLE_CACHE');
+});
+
+it('fails clearly when no Composer executable can be resolved', function (): void {
+    $root = Tools::root();
+    $fixture = Tools::buildDirectory('examples-no-composer');
+    $example = $fixture.'/examples/refund';
+    Tools::ensureDirectory($example.'/tests');
+    Tools::ensureDirectory($example.'/histories');
+    Tools::ensureDirectory($fixture.'/fake-bin');
+    symlink($root.'/vendor', $fixture.'/vendor');
+
+    file_put_contents($example.'/composer.json', json_encode([
+        'name' => 'pest-formal/refund-example',
+        'require' => [
+            'php' => '^8.4',
+            'pestphp/pest' => '~5.4.0',
+            'sanchous98/pest-plugin-formal' => '1.0.0',
+        ],
+        'repositories' => [[
+            'type' => 'path',
+            'url' => '../../',
+            'options' => [
+                'symlink' => true,
+                'versions' => ['sanchous98/pest-plugin-formal' => '1.0.0'],
+            ],
+        ]],
+    ], JSON_THROW_ON_ERROR));
+    file_put_contents($example.'/composer.lock', json_encode([
+        'packages' => [['name' => 'sanchous98/pest-plugin-formal', 'version' => '1.0.0']],
+        'packages-dev' => [],
+    ], JSON_THROW_ON_ERROR));
+    file_put_contents($example.'/README.md', "composer install\nvendor/bin/pest\n");
+    file_put_contents($example.'/tests/RefundTest.php', "<?php\n");
+    file_put_contents($example.'/histories/duplicate-failing.json', "{}\n");
+    file_put_contents($example.'/replay-history.php', "<?php\n");
+    file_put_contents($fixture.'/fake-bin/git', "#!/bin/sh\nexit 0\n");
+    chmod($fixture.'/fake-bin/git', 0o755);
+
+    $process = Tools::run([
+        PHP_BINARY,
+        $root.'/scripts/verify-examples.php',
+        '--run',
+        '--only=refund',
+    ], $root, 60, [
+        'PATH' => $fixture.'/fake-bin',
+        'FORMAL_COMPOSER' => false,
+        'COMPOSER_BINARY' => false,
+    ]);
+
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(1, $output);
+    expect($output)->toContain('Example validation failed: Composer executable was not found.')
+        ->toContain('FORMAL_COMPOSER');
 });

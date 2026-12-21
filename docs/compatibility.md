@@ -40,7 +40,8 @@ combinations as unsupported; do not approximate them.
 - `examples/ledger`, `examples/checkout`, `examples/orders`: repository-only
   realistic examples (value objects/contracts/PHPStan, arithmetic safety/
   counterexamples, enum FSM/conformance/stateful) validated from clean installs
-  by `scripts/verify-examples.php` and the CI `examples` job.
+  by repository-only `scripts/verify-examples.php` / `composer validate:examples`
+  and the CI `examples` job; installed dist packages skip that validator cleanly.
 
 - `fixtures/manual`: self-contained 1.0 manual clean fixture (installation,
   first proof, typed property, counterexample replay and conformance); validate

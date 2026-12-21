@@ -106,10 +106,13 @@ it('validates the exact 1.0.0 candidate from path repository and dist archive cl
     expect($output)->toContain('Release 1.0.0 candidate validated from path repository and real composer dist archive in clean fixtures.');
     expect($output)->toContain('Path repository install: proof, conformance, replay and default-path stable API smoke tests passed.');
     expect($output)->toContain('Dist archive install: proof, conformance, replay and default-path stable API smoke tests passed.');
+    expect($output)->toContain('Installed dist: repository-only validate:examples skipped cleanly.');
     expect($output)->toContain('Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.');
     expect($output)->toContain('Dist archive:');
     expect($output)->toContain('sha256');
     expect($output)->toMatch('/Dist archive: .+ \(\d+ bytes, sha256 [0-9a-f]{64}\)/');
+    expect(preg_match('/Dist archive: .+ \((\d+) bytes, sha256 [0-9a-f]{64}\)/', $output, $archiveMatch))->toBe(1);
+    expect((int) $archiveMatch[1])->toBeLessThan(2 * 1024 * 1024);
     expect(is_file($workDirectory.'/path/project/vendor/bin/pest-formal'))->toBeTrue();
     expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
 })->group('lean');

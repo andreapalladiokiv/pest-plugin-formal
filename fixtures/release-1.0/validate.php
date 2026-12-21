@@ -239,7 +239,9 @@ function inspectArchive(string $archive): void
         'CHANGELOG.md',
         'RELEASE_NOTES.md',
         'docs/manual.md',
+        'docs/support-policy.md',
         'scripts/verify-self-theorems.php',
+        'scripts/verify-examples.php',
         'bin/pest-formal',
         'src/Plugin.php',
         'src/Arithmetic/PhpArithmeticProbe.php',
@@ -432,6 +434,32 @@ function installAndVerify(string $channel, string $project): void
 
     if (! str_contains($replay, 'Status: refuted')) {
         releaseFail("{$channel} counterexample replay smoke failed:\n{$replay}");
+    }
+
+    if ($channel === 'dist archive') {
+        $packageRoot = $project.'/vendor/'.RELEASE_PACKAGE;
+
+        $direct = requireSuccess([
+            PHP_BINARY,
+            $packageRoot.'/scripts/verify-examples.php',
+            '--run',
+            '--clean',
+        ], $packageRoot, 60);
+
+        if (! str_contains($direct, 'repository-only validation skipped for installed distribution')) {
+            releaseFail("Installed dist script did not report repository-only skip cleanly:\n{$direct}");
+        }
+
+        $viaComposer = requireSuccess([
+            ...composerCommand(),
+            'validate:examples',
+        ], $packageRoot, 60);
+
+        if (! str_contains($viaComposer, 'repository-only validation skipped for installed distribution')) {
+            releaseFail("Installed dist composer validate:examples did not report repository-only skip cleanly:\n{$viaComposer}");
+        }
+
+        echo "Installed dist: repository-only validate:examples skipped cleanly.\n";
     }
 
     echo ucfirst($channel)." install: proof, conformance, replay and default-path stable API smoke tests passed.\n";

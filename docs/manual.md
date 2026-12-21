@@ -346,9 +346,15 @@ history shrinking (repository-only example; it is not shipped in the dist
 archive). Additional repository-only examples `examples/ledger`,
 `examples/checkout` and `examples/orders` demonstrate value objects/contracts
 with PHPStan, arithmetic safety with counterexample replay, and an exhaustive
-enum state machine with scenario conformance; validate them with
-`php scripts/verify-examples.php --run --clean` (see the [README examples
-index](../README.md#examples)).
+enum state machine with scenario conformance; validate them from a source
+checkout with `php scripts/verify-examples.php --run --clean` or
+`composer validate:examples` (see the [README examples
+index](../README.md#examples)). That validator is repository-only: in an
+installed dist package it detects that the repository-only examples and
+development vendor are absent, prints a clear notice and exits `0` without
+running examples. It resolves Composer from `FORMAL_COMPOSER`, the active
+Composer script's `COMPOSER_BINARY`, or `composer`/`composer.phar` on `PATH`,
+and runs child installs/tests with a sanitized environment.
 
 ## 5. Reports, manifests and CI
 

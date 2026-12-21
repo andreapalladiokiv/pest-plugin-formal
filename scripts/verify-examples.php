@@ -6,8 +6,6 @@ declare(strict_types=1);
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
-require_once dirname(__DIR__).'/vendor/autoload.php';
-
 const EXAMPLES_PACKAGE = 'sanchous98/pest-plugin-formal';
 const EXAMPLES_VERSION = '1.0.0';
 
@@ -19,6 +17,7 @@ $only = null;
 foreach (array_slice($argv, 1) as $argument) {
     if ($argument === '--help' || $argument === '-h') {
         echo "Usage: php scripts/verify-examples.php [--run] [--clean] [--only=<name>]\n";
+        echo "Repository-only validation for examples in a source checkout with development vendor.\n";
         echo "Without --run only metadata, files, locks and git hygiene are validated.\n";
         echo "--clean removes generated vendor/build/.lake/.formal-cache directories before --run.\n";
         exit(0);
@@ -34,6 +33,31 @@ foreach (array_slice($argv, 1) as $argument) {
         exit(2);
     }
 }
+
+$repositoryExampleDirectories = ['examples/refund', 'examples/ledger', 'examples/checkout', 'examples/orders'];
+$hasRepositoryExamples = false;
+
+foreach ($repositoryExampleDirectories as $repositoryExampleDirectory) {
+    if (is_dir($root.'/'.$repositoryExampleDirectory)) {
+        $hasRepositoryExamples = true;
+        break;
+    }
+}
+
+$hasDevelopmentVendor = is_file($root.'/vendor/autoload.php');
+$hasGitMetadata = file_exists($root.'/.git');
+
+if (! $hasRepositoryExamples && ! $hasDevelopmentVendor && ! $hasGitMetadata) {
+    echo "verify-examples: repository-only validation skipped for installed distribution (repository examples and development vendor are absent).\n";
+    exit(0);
+}
+
+if (! $hasDevelopmentVendor) {
+    fwrite(STDERR, "Example validation failed: repository checkout is missing vendor/autoload.php; run composer install first.\n");
+    exit(1);
+}
+
+require_once $root.'/vendor/autoload.php';
 
 function examplesFail(string $message): never
 {
@@ -62,25 +86,94 @@ function removeTree(string $directory): void
 /**
  * @return list<string>
  */
+function composerExecutable(string $path): array
+{
+    return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
+}
+
+/**
+ * @return list<string>
+ */
 function composerCommand(): array
 {
     $configured = getenv('FORMAL_COMPOSER');
 
-    if (is_string($configured) && $configured !== '') {
-        return str_ends_with($configured, '.phar') ? [PHP_BINARY, $configured] : [$configured];
+    if (is_string($configured) && trim($configured) !== '') {
+        return composerExecutable($configured);
     }
 
-    if (is_file('/home/dev/composer.phar')) {
-        return [PHP_BINARY, '/home/dev/composer.phar'];
+    $composerBinary = getenv('COMPOSER_BINARY');
+
+    if (is_string($composerBinary) && trim($composerBinary) !== '') {
+        return composerExecutable($composerBinary);
     }
 
-    $composer = new ExecutableFinder()->find('composer');
+    foreach (['composer', 'composer.phar'] as $candidate) {
+        $found = new ExecutableFinder()->find($candidate);
 
-    if ($composer === null) {
-        examplesFail('Composer executable was not found.');
+        if ($found !== null) {
+            return composerExecutable($found);
+        }
     }
 
-    return [$composer];
+    examplesFail('Composer executable was not found. Set FORMAL_COMPOSER=/path/to/composer (or composer.phar), run via a Composer script so COMPOSER_BINARY is available, or add composer/composer.phar to PATH.');
+}
+
+/**
+ * @param  array<string, string|false>  $overrides
+ * @return array<string, string|false>
+ */
+function sanitizedEnvironment(array $overrides = []): array
+{
+    $allowed = [
+        'PATH',
+        'HOME',
+        'TMPDIR',
+        'TMP',
+        'TEMP',
+        'USER',
+        'LOGNAME',
+        'SHELL',
+        'LANG',
+        'LC_ALL',
+        'LC_CTYPE',
+        'TERM',
+        'TZ',
+        'XDG_CACHE_HOME',
+        'XDG_CONFIG_HOME',
+        'XDG_DATA_HOME',
+    ];
+
+    $environment = [];
+
+    foreach ([getenv(), $_ENV, $_SERVER] as $source) {
+        foreach (array_keys($source) as $key) {
+            if (is_string($key) && $key !== '') {
+                $environment[$key] = false;
+            }
+        }
+    }
+
+    foreach ($allowed as $key) {
+        $value = getenv($key);
+
+        if (is_string($value)) {
+            $environment[$key] = $value;
+            continue;
+        }
+
+        $serverValue = $_SERVER[$key] ?? null;
+
+        if (is_string($serverValue)) {
+            $environment[$key] = $serverValue;
+        }
+    }
+
+    foreach ($overrides as $key => $value) {
+        $environment[$key] = $value;
+    }
+
+    return $environment;
 }
 
 /**
@@ -89,7 +182,7 @@ function composerCommand(): array
  */
 function runCommand(array $command, string $cwd, int $timeout = 300, ?array $environment = null): Process
 {
-    $process = new Process($command, $cwd, $environment, null, $timeout);
+    $process = new Process($command, $cwd, sanitizedEnvironment($environment ?? []), null, $timeout);
     $process->run();
 
     return $process;
@@ -239,25 +332,32 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
         examplesFail("examples/{$name} has no tests/*Test.php files.");
     }
 
-    $git = runCommand(['git', 'ls-files', '--', 'examples/'.$name], $root, 30);
+    try {
+        $git = runCommand(['git', 'ls-files', '--', 'examples/'.$name], $root, 30);
+    } catch (Throwable $exception) {
+        examplesFail("Unable to run git ls-files for examples/{$name}: {$exception->getMessage()}");
+    }
 
-    if ($git->getExitCode() === 0) {
-        $trackedLines = preg_split('/\R/', trim($git->getOutput()));
+    if ($git->getExitCode() !== 0) {
+        $gitOutput = trim($git->getOutput().$git->getErrorOutput());
+        examplesFail("Unable to verify tracked artifacts for examples/{$name} with git ls-files (exit {$git->getExitCode()}): {$gitOutput}");
+    }
 
-        if ($trackedLines === false) {
-            $trackedLines = [];
+    $trackedLines = preg_split('/\R/', trim($git->getOutput()));
+
+    if ($trackedLines === false) {
+        $trackedLines = [];
+    }
+
+    foreach ($trackedLines as $tracked) {
+        if ($tracked === '') {
+            continue;
         }
 
-        foreach ($trackedLines as $tracked) {
-            if ($tracked === '') {
-                continue;
-            }
-
-            if (preg_match('#(^|/)(vendor|build|\.lake|\.formal-cache|\.phpunit\.cache)(/|$)#', $tracked) === 1
-                || str_ends_with($tracked, '.result.cache')
-                || str_ends_with($tracked, '/lake-manifest.json')) {
-                examplesFail("Generated artifact is tracked in git: {$tracked}");
-            }
+        if (preg_match('#(^|/)(vendor|build|\.lake|\.formal-cache|\.phpunit\.cache)(/|$)#', $tracked) === 1
+            || str_ends_with($tracked, '.result.cache')
+            || str_ends_with($tracked, '/lake-manifest.json')) {
+            examplesFail("Generated artifact is tracked in git: {$tracked}");
         }
     }
 }
@@ -309,6 +409,155 @@ function installExample(string $example, string $name, bool $clean): void
 function pestCommand(string $example, array $arguments = []): array
 {
     return [PHP_BINARY, $example.'/vendor/bin/pest', '--colors=never', ...$arguments];
+}
+
+function runExample(string $name, string $example, bool $clean): void
+{
+    installExample($example, $name, $clean);
+
+    requireSuccess(pestCommand($example), $example, 300);
+    echo "PASS examples/{$name}: pest\n";
+
+    switch ($name) {
+        case 'refund':
+            requireSuccess([
+                PHP_BINARY,
+                $example.'/replay-history.php',
+                '--history=histories/duplicate-failing.json',
+                '--variant=correct',
+            ], $example, 120);
+            foreach (['duplicate-id', 'counter', 'snapshot'] as $variant) {
+                $output = requireFailure([
+                    PHP_BINARY,
+                    $example.'/replay-history.php',
+                    '--history=histories/duplicate-failing.json',
+                    '--variant='.$variant,
+                ], $example, 120);
+                requireOutputContains($output, ['Divergence reproduced'], "examples/refund {$variant}");
+            }
+            echo "PASS examples/refund: replay variants\n";
+            return;
+
+        case 'ledger':
+            $filtered = requireSuccess(
+                pestCommand($example, ['--filter=Ledger.replaySplit_eq_full']),
+                $example,
+                240,
+            );
+            requireOutputContains($filtered, ['Lean proof Ledger.replaySplit_eq_full'], 'examples/ledger filtered');
+            $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
+            requireOutputContains($parallel, ['Tests:'], 'examples/ledger parallel');
+            echo "PASS examples/ledger: filtered and parallel pest\n";
+
+            requireSuccess([
+                PHP_BINARY,
+                $example.'/vendor/bin/phpstan',
+                'analyse',
+                '-c',
+                'phpstan.neon',
+                '--no-progress',
+            ], $example, 180);
+            $invalid = requireFailure([
+                PHP_BINARY,
+                $example.'/vendor/bin/phpstan',
+                'analyse',
+                '-c',
+                'phpstan-invalid.neon',
+                '--no-progress',
+                '--error-format=json',
+            ], $example, 180);
+            requireOutputContains($invalid, ['Currency::JPY', 'Unknown field minorUnit', 'incompatible operand types'], 'examples/ledger invalid PHPStan');
+            echo "PASS examples/ledger: phpstan pass and fail fixture\n";
+
+            $report = requireSuccess([
+                PHP_BINARY,
+                $example.'/vendor/bin/pest-formal',
+                'verify',
+                '--manifest=checks.json',
+                '--json',
+                '--cache-dir='.$example.'/build/verification-cache',
+            ], $example, 180);
+            $decoded = json_decode($report, true, 512, JSON_THROW_ON_ERROR);
+
+            if (($decoded['schema'] ?? null) !== 'pest-formal-report'
+                || ($decoded['status'] ?? null) !== 'passed'
+                || ($decoded['summary']['total'] ?? null) !== 3) {
+                examplesFail("examples/ledger report CLI output is unexpected:\n{$report}");
+            }
+            echo "PASS examples/ledger: CLI report\n";
+
+            $correct = requireSuccess([
+                PHP_BINARY,
+                $example.'/replay-ledger.php',
+                '--history=histories/posting-lifecycle.json',
+                '--variant=correct',
+            ], $example, 60);
+            requireOutputContains($correct, ['No divergence'], 'examples/ledger correct replay');
+            $duplicate = requireFailure([
+                PHP_BINARY,
+                $example.'/replay-ledger.php',
+                '--history=histories/posting-lifecycle.json',
+                '--variant=duplicate',
+            ], $example, 60);
+            requireOutputContains($duplicate, ['Divergence reproduced', 'observed status=posted'], 'examples/ledger duplicate replay');
+            echo "PASS examples/ledger: replay and mutation\n";
+            return;
+
+        case 'checkout':
+            $filtered = requireSuccess(
+                pestCommand($example, ['--filter=Counterexample split rounding witness']),
+                $example,
+                240,
+            );
+            requireOutputContains($filtered, ['Counterexample split rounding witness', 'Status: refuted'], 'examples/checkout filtered');
+            $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
+            requireOutputContains($parallel, ['Tests:'], 'examples/checkout parallel');
+            echo "PASS examples/checkout: filtered and parallel pest\n";
+
+            $replay = requireSuccess([
+                PHP_BINARY,
+                $example.'/vendor/bin/pest-formal',
+                'replay',
+                '--spec=properties/split.php',
+                '--witness=witness.json',
+                '--php=predicates/split.php',
+                '--budget=200',
+            ], $example, 120);
+            requireOutputContains($replay, ['Status: refuted', 'Minimized: {"total":1,"first":0,"second":0}', 'Replay classification: model_violation'], 'examples/checkout replay CLI');
+            echo "PASS examples/checkout: replay CLI\n";
+            return;
+
+        case 'orders':
+            $filtered = requireSuccess(
+                pestCommand($example, ['--filter=Lean proof an order follows only the allowed status transitions']),
+                $example,
+                240,
+            );
+            requireOutputContains($filtered, ['Lean proof an order follows only the allowed status transitions'], 'examples/orders filtered');
+            $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
+            requireOutputContains($parallel, ['Tests:'], 'examples/orders parallel');
+            echo "PASS examples/orders: filtered and parallel pest\n";
+
+            $correct = requireSuccess([
+                PHP_BINARY,
+                $example.'/replay-orders.php',
+                '--fixture=scenarios/order-lifecycle.json',
+                '--variant=correct',
+            ], $example, 60);
+            requireOutputContains($correct, ['No divergence', 'Order conformance: 4/4 scenarios, 19/19 steps passed'], 'examples/orders correct replay');
+            $mutated = requireFailure([
+                PHP_BINARY,
+                $example.'/replay-orders.php',
+                '--fixture=scenarios/order-lifecycle.json',
+                '--variant=terminal-mutation',
+            ], $example, 60);
+            requireOutputContains($mutated, ['Divergence reproduced', 'Expected: event=order.rejected', 'Observed: event=order.paid'], 'examples/orders terminal mutation replay');
+            echo "PASS examples/orders: scenario conformance and mutation\n";
+            return;
+
+        default:
+            examplesFail("Example examples/{$name} reached --run without an explicit handler.");
+    }
 }
 
 $examples = [
@@ -394,148 +643,7 @@ foreach (array_keys($examples) as $name) {
         continue;
     }
 
-    $example = $root.'/examples/'.$name;
-    installExample($example, $name, $clean);
-
-    $pestOutput = requireSuccess(pestCommand($example), $example, 300);
-    echo "PASS examples/{$name}: pest\n";
-
-    if ($name === 'refund') {
-        requireSuccess([
-            PHP_BINARY,
-            $example.'/replay-history.php',
-            '--history=histories/duplicate-failing.json',
-            '--variant=correct',
-        ], $example, 120);
-        foreach (['duplicate-id', 'counter', 'snapshot'] as $variant) {
-            $output = requireFailure([
-                PHP_BINARY,
-                $example.'/replay-history.php',
-                '--history=histories/duplicate-failing.json',
-                '--variant='.$variant,
-            ], $example, 120);
-            requireOutputContains($output, ['Divergence reproduced'], "examples/refund {$variant}");
-        }
-        echo "PASS examples/refund: replay variants\n";
-        continue;
-    }
-
-    if ($name === 'ledger') {
-        $filtered = requireSuccess(
-            pestCommand($example, ['--filter=Ledger.replaySplit_eq_full']),
-            $example,
-            240,
-        );
-        requireOutputContains($filtered, ['Lean proof Ledger.replaySplit_eq_full'], 'examples/ledger filtered');
-        $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
-        requireOutputContains($parallel, ['Tests:'], 'examples/ledger parallel');
-        echo "PASS examples/ledger: filtered and parallel pest\n";
-
-        requireSuccess([
-            PHP_BINARY,
-            $example.'/vendor/bin/phpstan',
-            'analyse',
-            '-c',
-            'phpstan.neon',
-            '--no-progress',
-        ], $example, 180);
-        $invalid = requireFailure([
-            PHP_BINARY,
-            $example.'/vendor/bin/phpstan',
-            'analyse',
-            '-c',
-            'phpstan-invalid.neon',
-            '--no-progress',
-            '--error-format=json',
-        ], $example, 180);
-        requireOutputContains($invalid, ['Currency::JPY', 'Unknown field minorUnit', 'incompatible operand types'], 'examples/ledger invalid PHPStan');
-        echo "PASS examples/ledger: phpstan pass and fail fixture\n";
-
-        $report = requireSuccess([
-            PHP_BINARY,
-            $example.'/vendor/bin/pest-formal',
-            'verify',
-            '--manifest=checks.json',
-            '--json',
-            '--cache-dir='.$example.'/build/verification-cache',
-        ], $example, 180);
-        $decoded = json_decode($report, true, 512, JSON_THROW_ON_ERROR);
-
-        if (($decoded['schema'] ?? null) !== 'pest-formal-report'
-            || ($decoded['status'] ?? null) !== 'passed'
-            || ($decoded['summary']['total'] ?? null) !== 3) {
-            examplesFail("examples/ledger report CLI output is unexpected:\n{$report}");
-        }
-        echo "PASS examples/ledger: CLI report\n";
-
-        $correct = requireSuccess([
-            PHP_BINARY,
-            $example.'/replay-ledger.php',
-            '--history=histories/posting-lifecycle.json',
-            '--variant=correct',
-        ], $example, 60);
-        requireOutputContains($correct, ['No divergence'], 'examples/ledger correct replay');
-        $duplicate = requireFailure([
-            PHP_BINARY,
-            $example.'/replay-ledger.php',
-            '--history=histories/posting-lifecycle.json',
-            '--variant=duplicate',
-        ], $example, 60);
-        requireOutputContains($duplicate, ['Divergence reproduced', 'observed status=posted'], 'examples/ledger duplicate replay');
-        echo "PASS examples/ledger: replay and mutation\n";
-        continue;
-    }
-
-    if ($name === 'checkout') {
-        $filtered = requireSuccess(
-            pestCommand($example, ['--filter=Counterexample split rounding witness']),
-            $example,
-            240,
-        );
-        requireOutputContains($filtered, ['Counterexample split rounding witness', 'Status: refuted'], 'examples/checkout filtered');
-        $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
-        requireOutputContains($parallel, ['Tests:'], 'examples/checkout parallel');
-        echo "PASS examples/checkout: filtered and parallel pest\n";
-
-        $replay = requireSuccess([
-            PHP_BINARY,
-            $example.'/vendor/bin/pest-formal',
-            'replay',
-            '--spec=properties/split.php',
-            '--witness=witness.json',
-            '--php=predicates/split.php',
-            '--budget=200',
-        ], $example, 120);
-        requireOutputContains($replay, ['Status: refuted', 'Minimized: {"total":1,"first":0,"second":0}', 'Replay classification: model_violation'], 'examples/checkout replay CLI');
-        echo "PASS examples/checkout: replay CLI\n";
-        continue;
-    }
-
-    $filtered = requireSuccess(
-        pestCommand($example, ['--filter=Lean proof an order follows only the allowed status transitions']),
-        $example,
-        240,
-    );
-    requireOutputContains($filtered, ['Lean proof an order follows only the allowed status transitions'], 'examples/orders filtered');
-    $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
-    requireOutputContains($parallel, ['Tests:'], 'examples/orders parallel');
-    echo "PASS examples/orders: filtered and parallel pest\n";
-
-    $correct = requireSuccess([
-        PHP_BINARY,
-        $example.'/replay-orders.php',
-        '--fixture=scenarios/order-lifecycle.json',
-        '--variant=correct',
-    ], $example, 60);
-    requireOutputContains($correct, ['No divergence', 'Order conformance: 4/4 scenarios, 19/19 steps passed'], 'examples/orders correct replay');
-    $mutated = requireFailure([
-        PHP_BINARY,
-        $example.'/replay-orders.php',
-        '--fixture=scenarios/order-lifecycle.json',
-        '--variant=terminal-mutation',
-    ], $example, 60);
-    requireOutputContains($mutated, ['Divergence reproduced', 'Expected: event=order.rejected', 'Observed: event=order.paid'], 'examples/orders terminal mutation replay');
-    echo "PASS examples/orders: scenario conformance and mutation\n";
+    runExample($name, $root.'/examples/'.$name, $clean);
 }
 
 echo "All selected examples passed.\n";

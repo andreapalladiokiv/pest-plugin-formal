@@ -219,6 +219,17 @@ php scripts/verify-examples.php --run --clean
 composer validate:examples
 ```
 
+`scripts/verify-examples.php` / `composer validate:examples` is
+**repository-only**: it requires the repository-only examples and development
+vendor from a source checkout. In an installed dist package (which excludes
+those examples and dev dependencies) it detects the installed distribution,
+prints a clear repository-only notice and exits `0` without running examples.
+It resolves Composer from `FORMAL_COMPOSER`, Composer's `COMPOSER_BINARY` when
+invoked through a Composer script, or `composer`/`composer.phar` on `PATH`, and
+runs child installs/tests with a sanitized environment (no ambient `FORMAL_*`,
+`PEST_FORMAL_*` or `COMPOSER_*` leakage). For a standalone run without
+`composer` on `PATH`, set `FORMAL_COMPOSER` to the Composer executable/phar.
+
 The `examples` CI job runs the clean example installs and mutation checks; the
 shipped manual is validated separately from path and dist installs by
 `composer validate:manual`.
