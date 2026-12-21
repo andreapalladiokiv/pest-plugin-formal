@@ -96,12 +96,12 @@ final readonly class RefundHistory
             throw new InvalidArgumentException("Invalid refund history in {$field}.");
         }
 
-        if (isset($data['format']) && $data['format'] !== self::FORMAT) {
-            throw new InvalidArgumentException("Unsupported refund history format in {$field}.");
+        if (! array_key_exists('format', $data) || ! is_string($data['format']) || $data['format'] !== self::FORMAT) {
+            throw new InvalidArgumentException("Missing or unsupported refund history format in {$field}.");
         }
 
-        if (isset($data['version']) && (! is_int($data['version']) || $data['version'] !== self::VERSION)) {
-            throw new InvalidArgumentException("Unsupported refund history version in {$field}.");
+        if (! array_key_exists('version', $data) || ! is_int($data['version']) || $data['version'] !== self::VERSION) {
+            throw new InvalidArgumentException("Missing or unsupported refund history version in {$field}.");
         }
 
         $commands = [];

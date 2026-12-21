@@ -109,6 +109,50 @@ it('shrinks a failing history while maintaining valid command dependencies and r
     expect($correct->getExitCode())->toBe(0, $correct->getOutput().$correct->getErrorOutput());
 });
 
+it('requires exact refund history format and version fields', function (): void {
+    $valid = [
+        'format' => RefundHistory::FORMAT,
+        'version' => RefundHistory::VERSION,
+        'captured' => '1000',
+        'commands' => [],
+    ];
+    expect(RefundHistory::fromArray($valid)->toArray())->toMatchArray([
+        'format' => RefundHistory::FORMAT,
+        'version' => RefundHistory::VERSION,
+    ]);
+
+    $missingFormat = $valid;
+    unset($missingFormat['format']);
+    $missingVersion = $valid;
+    unset($missingVersion['version']);
+
+    $invalidFormats = [
+        $missingFormat,
+        [...$valid, 'format' => null],
+        [...$valid, 'format' => 1],
+        [...$valid, 'format' => ['pest-formal-refund-history']],
+        [...$valid, 'format' => 'other-format'],
+    ];
+
+    foreach ($invalidFormats as $data) {
+        expect(fn () => RefundHistory::fromArray($data))
+            ->toThrow(InvalidArgumentException::class, 'refund history format');
+    }
+
+    $invalidVersions = [
+        $missingVersion,
+        [...$valid, 'version' => null],
+        [...$valid, 'version' => '1'],
+        [...$valid, 'version' => 1.0],
+        [...$valid, 'version' => 2],
+    ];
+
+    foreach ($invalidVersions as $data) {
+        expect(fn () => RefundHistory::fromArray($data))
+            ->toThrow(InvalidArgumentException::class, 'refund history version');
+    }
+});
+
 it('rejects invalid dependency declarations and preserves dependencies during candidate shrinking', function (): void {
     expect(fn () => RefundHistory::fromArray([
         'format' => RefundHistory::FORMAT,

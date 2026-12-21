@@ -152,9 +152,11 @@ assumptions:
 ## History comparison, shrinking and the standalone example
 
 `RefundHistory` is the versioned JSON history format
-(`pest-formal-refund-history`). Each recorded command has a stable `key`,
-`command`, `outcome` and `dependencies` naming earlier keys. Validation rejects
-duplicate keys, unknown commands and missing or forward dependencies.
+(`pest-formal-refund-history`). Files must include `format` and `version` with
+their exact expected types and values. Each recorded command has a stable
+`key`, `command`, `outcome` and `dependencies` naming earlier keys. Validation
+rejects missing or mismatched format/version fields, duplicate keys, unknown
+commands and missing or forward dependencies.
 
 `RefundHistoryComparator::compare()` runs live event application, full replay
 through an independent `RefundImplementation`, and snapshot capture/restore

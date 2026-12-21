@@ -29,6 +29,8 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `RefundHistory::fromArray()` now requires the exact `format` and `version`
+  fields instead of accepting histories with either field omitted.
 - `RefundHistoryConformance` now compares each executed step against the
   canonical path immediately, reporting the earliest divergence instead of a
   later step's exception.
