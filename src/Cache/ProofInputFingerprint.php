@@ -22,7 +22,9 @@ use Pest\Formal\Verification\AxiomPolicy;
  */
 final readonly class ProofInputFingerprint
 {
-    public const int SCHEMA_VERSION = 1;
+    public const int SCHEMA_VERSION = 2;
+
+    private const int VERIFIER_SCHEMA_VERSION = 2;
 
     /**
      * Imports supplied by the pinned Lean toolchain rather than this project.
@@ -74,6 +76,17 @@ final readonly class ProofInputFingerprint
             ],
         ];
 
+        $driverContents = @file_get_contents(__DIR__.'/../Lean/driver.lean');
+
+        if (! is_string($driverContents) || $driverContents === '') {
+            return self::incomplete($baseComponents, 'Lean verifier driver source is missing or unreadable.');
+        }
+
+        $baseComponents['verifier'] = [
+            'schemaVersion' => self::VERIFIER_SCHEMA_VERSION,
+            'driverSha256' => hash('sha256', $driverContents),
+        ];
+
         $directory = realpath($project->directory);
 
         if ($directory === false || ! is_dir($directory)) {
@@ -120,6 +133,12 @@ final readonly class ProofInputFingerprint
         }
 
         $roots = self::sourceRoots($directory);
+        $workspaceSources = self::workspaceSources($directory, $roots);
+
+        if (is_string($workspaceSources)) {
+            return self::incomplete($baseComponents, $workspaceSources);
+        }
+
         $sources = [];
         $externalImports = [];
         $visited = [];
@@ -165,6 +184,13 @@ final readonly class ProofInputFingerprint
             ];
 
             $imports = self::imports($contents);
+
+            if ($imports === null) {
+                $unresolved ??= "Source file for module {$module} contains an unparseable or unsupported import declaration: {$file}";
+
+                break;
+            }
+
             sort($imports, SORT_STRING);
 
             foreach ($imports as $import) {
@@ -208,6 +234,7 @@ final readonly class ProofInputFingerprint
             ],
             'configuration' => $configuration,
             'sources' => array_values($sources),
+            'workspaceSources' => $workspaceSources,
             'toolchainImports' => $externalImports,
         ];
 
@@ -344,21 +371,213 @@ final readonly class ProofInputFingerprint
     }
 
     /**
-     * @return list<string>
+     * Conservatively hashes every .lean file under the project and dependency
+     * roots, so a missed or unusual import can never leave a stale cache key.
+     *
+     * @param  list<string>  $roots
+     * @return list<array{path: string, sha256: string}>|string
      */
-    private static function imports(string $contents): array
+    private static function workspaceSources(string $directory, array $roots): array|string
     {
-        if (preg_match_all('/^\s*(?:public\s+|private\s+|meta\s+)?import\s+([A-Za-z_][A-Za-z0-9_\']*(?:\.[A-Za-z_][A-Za-z0-9_\']*)*)/m', $contents, $matches) < 1) {
-            return [];
+        $skippedDirectories = [
+            '.lake',
+            '.git',
+            'build',
+            'vendor',
+            'node_modules',
+            '.formal-cache',
+            '.phpunit.cache',
+        ];
+        $files = [];
+
+        foreach ($roots as $root) {
+            if (! is_dir($root)) {
+                continue;
+            }
+
+            try {
+                $iterator = new \RecursiveIteratorIterator(
+                    new \RecursiveCallbackFilterIterator(
+                        new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+                        static function (\SplFileInfo $current) use ($skippedDirectories): bool {
+                            if ($current->isDir()) {
+                                return ! in_array($current->getFilename(), $skippedDirectories, true);
+                            }
+
+                            return true;
+                        },
+                    ),
+                    \RecursiveIteratorIterator::LEAVES_ONLY,
+                );
+
+                foreach ($iterator as $item) {
+                    if (! $item instanceof \SplFileInfo || ! $item->isFile()) {
+                        continue;
+                    }
+
+                    $path = $item->getPathname();
+
+                    if (! str_ends_with(strtolower($path), '.lean')) {
+                        continue;
+                    }
+
+                    $real = realpath($path);
+
+                    if ($real === false) {
+                        return "Lean source file could not be resolved: {$path}";
+                    }
+
+                    if (isset($files[$real])) {
+                        continue;
+                    }
+
+                    $contents = @file_get_contents($real);
+
+                    if (! is_string($contents)) {
+                        return "Lean source file is unreadable: {$real}";
+                    }
+
+                    $hash = @hash('sha256', $contents);
+
+                    if (! is_string($hash)) {
+                        return "Unable to hash Lean source file: {$real}";
+                    }
+
+                    $files[$real] = [
+                        'path' => self::relativePath($real, $directory),
+                        'sha256' => $hash,
+                    ];
+                }
+            } catch (\Throwable $exception) {
+                return "Unable to enumerate Lean source files under {$root}: {$exception->getMessage()}";
+            }
+        }
+
+        ksort($files, SORT_STRING);
+
+        return array_values($files);
+    }
+
+    /**
+     * @return list<string>|null Null means an import declaration could not be
+     *                           parsed safely, so callers must fail closed.
+     */
+    private static function imports(string $contents): ?array
+    {
+        $clean = self::stripComments($contents);
+
+        if ($clean === null) {
+            return null;
         }
 
         $imports = [];
+        $lines = preg_split('/\R/', $clean);
 
-        foreach ($matches[1] as $import) {
-            $imports[] = $import;
+        if ($lines === false) {
+            return null;
+        }
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+
+            if ($trimmed === '') {
+                continue;
+            }
+
+            if (preg_match('/^(?:(?:public|private|meta|all)\s+)*import(?:\s|$)/', $trimmed) !== 1) {
+                continue;
+            }
+
+            if (preg_match('/^(?:(?:public|meta)\s+)*import(?:\s+all)?\s+([A-Za-z_][A-Za-z0-9_\']*(?:\.[A-Za-z_][A-Za-z0-9_\']*)*)\s*$/', $trimmed, $matches) !== 1) {
+                return null;
+            }
+
+            $imports[] = $matches[1];
         }
 
         return array_values(array_unique($imports));
+    }
+
+    private static function stripComments(string $contents): ?string
+    {
+        $clean = '';
+        $length = strlen($contents);
+        $index = 0;
+        $blockDepth = 0;
+        $inLineComment = false;
+        $inString = false;
+
+        while ($index < $length) {
+            $char = $contents[$index];
+            $next = $contents[$index + 1] ?? '';
+
+            if ($inLineComment) {
+                if ($char === "\n" || $char === "\r") {
+                    $inLineComment = false;
+                    $clean .= $char;
+                }
+
+                $index++;
+                continue;
+            }
+
+            if ($blockDepth > 0) {
+                if ($char === '/' && $next === '-') {
+                    $blockDepth++;
+                    $index += 2;
+                    continue;
+                }
+
+                if ($char === '-' && $next === '/') {
+                    $blockDepth--;
+                    $index += 2;
+                    continue;
+                }
+
+                $clean .= ($char === "\n" || $char === "\r") ? $char : ' ';
+                $index++;
+                continue;
+            }
+
+            if ($inString) {
+                $clean .= $char;
+
+                if ($char === '\\' && $index + 1 < $length) {
+                    $clean .= $contents[$index + 1];
+                    $index += 2;
+                    continue;
+                }
+
+                if ($char === '"') {
+                    $inString = false;
+                }
+
+                $index++;
+                continue;
+            }
+
+            if ($char === '-' && $next === '-') {
+                $inLineComment = true;
+                $index += 2;
+                continue;
+            }
+
+            if ($char === '/' && $next === '-') {
+                $blockDepth = 1;
+                $clean .= ' ';
+                $index += 2;
+                continue;
+            }
+
+            if ($char === '"') {
+                $inString = true;
+            }
+
+            $clean .= $char;
+            $index++;
+        }
+
+        return $blockDepth > 0 ? null : $clean;
     }
 
     private static function isToolchainImport(string $module): bool

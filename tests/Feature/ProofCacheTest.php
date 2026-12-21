@@ -452,3 +452,93 @@ it('rejects corrupt cache artifacts, ignores partial temporary files and does no
     }))->toThrow(RuntimeException::class);
     expect($cache->get('test', $otherKey))->toBeNull();
 });
+
+it('includes multi-modifier imports, all workspace Lean sources and verifier schema in fingerprints', function (): void {
+    $base = Tools::buildDirectory('proof-cache-imports');
+    $project = proofCacheFakeProject($base);
+    $binaries = [
+        'lean' => proofCacheFixture().'/fake/lean',
+        'lake' => proofCacheFixture().'/fake/lake',
+    ];
+    $leanProject = new LeanProject($project, 'CacheRoot', leanBinary: $binaries['lean'], lakeBinary: $binaries['lake']);
+    $policy = AxiomPolicy::standard();
+    $main = $project.'/lean/CacheRoot.lean';
+    $originalMain = (string) file_get_contents($main);
+
+    file_put_contents($main, str_replace(
+        'import CacheRoot.CacheMiddle',
+        'public meta import CacheRoot.CacheMiddle',
+        $originalMain,
+    ));
+    $fingerprint = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
+
+    expect($fingerprint->isComplete())->toBeTrue($fingerprint->incompleteReason ?? '');
+    expect($fingerprint->components)->toHaveKey('verifier');
+    expect($fingerprint->components['verifier']['driverSha256'])->toMatch('/^[0-9a-f]{64}$/');
+    expect(array_column($fingerprint->components['sources'], 'path'))
+        ->toContain('lean/CacheRoot.lean', 'lean/CacheRoot/CacheMiddle.lean', 'lean/CacheRoot/CacheLeaf.lean');
+    expect(array_column($fingerprint->components['workspaceSources'], 'path'))
+        ->toContain('lean/CacheRoot.lean', 'lean/CacheRoot/CacheMiddle.lean', 'lean/CacheRoot/CacheLeaf.lean');
+
+    file_put_contents($main, str_replace(
+        'import CacheRoot.CacheMiddle',
+        'import all CacheRoot.CacheMiddle',
+        $originalMain,
+    ));
+    $importAll = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
+    expect($importAll->isComplete())->toBeTrue($importAll->incompleteReason ?? '');
+    expect($importAll->components['sources'])->toHaveCount(3);
+
+    $leaf = $project.'/lean/CacheRoot/CacheLeaf.lean';
+    $originalLeaf = (string) file_get_contents($leaf);
+
+    file_put_contents($leaf, $originalLeaf."\n-- changed workspace leaf\n");
+    $changedLeaf = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
+    expect($changedLeaf->fingerprint)->not->toBe($importAll->fingerprint);
+
+    file_put_contents($leaf, $originalLeaf);
+    file_put_contents($main, "private import CacheRoot.CacheMiddle\n\nnamespace CacheRoot\n");
+    $unparseable = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
+    expect($unparseable->isComplete())->toBeFalse();
+    expect($unparseable->incompleteReason)->toContain('unparseable or unsupported import');
+
+    file_put_contents($main, $originalMain);
+});
+
+it('invalidates the cache when Dep changes to sorry through a multi-modifier import', function (): void {
+    $base = Tools::buildDirectory('proof-cache-multi-modifier-real');
+    $project = $base.'/project';
+    Tools::ensureDirectory($project.'/lean');
+    file_put_contents($project.'/lakefile.toml', "name = \"cachemod\"\nversion = \"0.1.0\"\ndefaultTargets = [\"Main\"]\n\n[[lean_lib]]\nname = \"Main\"\nsrcDir = \"lean\"\nroots = [\"Dep\", \"Main\"]\n");
+    file_put_contents($project.'/lean-toolchain', "leanprover/lean4:v4.37.1\n");
+    file_put_contents($project.'/lean/Main.lean', "module\npublic meta import Dep\npublic theorem Main.main : 1 + 1 = 2 := dep\n");
+    $depPath = $project.'/lean/Dep.lean';
+    file_put_contents($depPath, "module\npublic theorem dep : 1 + 1 = 2 := by decide\n");
+    $cacheDirectory = $base.'/cache';
+    $leanProject = new LeanProject($project, 'Main', timeoutSeconds: 120.0);
+    $verifier = new TheoremVerifier;
+
+    $fingerprint = ProofInputFingerprint::compute(
+        $leanProject,
+        'Main.main',
+        '1 + 1 = 2',
+        120.0,
+        AxiomPolicy::standard(),
+        (new \Pest\Formal\Lean\LeanRunner)->resolveToolchainPaths($leanProject),
+    );
+    expect($fingerprint->isComplete())->toBeTrue($fingerprint->incompleteReason ?? '');
+    expect(array_column($fingerprint->components['sources'], 'path'))->toContain('lean/Dep.lean');
+
+    $first = $verifier->verify($leanProject, 'Main.main', '1 + 1 = 2', cacheDirectory: $cacheDirectory);
+    expect($first->status)->toBe(VerificationStatus::Verified, $first->describe());
+    expect($first->isCacheHit())->toBeFalse();
+
+    file_put_contents($depPath, "module\npublic theorem dep : 1 + 1 = 2 := by sorry\n");
+    $second = $verifier->verify($leanProject, 'Main.main', '1 + 1 = 2', cacheDirectory: $cacheDirectory);
+
+    expect($second->status)->toBe(VerificationStatus::DisallowedAxiom, $second->describe());
+    expect($second->isVerified())->toBeFalse();
+    expect($second->isCacheHit())->toBeFalse();
+    expect($second->disallowedAxioms)->toContain('sorryAx');
+    expect($second->cacheKey)->not->toBe($first->cacheKey);
+});
