@@ -235,19 +235,35 @@ inductive EvidenceStatus where
   | searchOnly
   deriving Repr, DecidableEq, BEq
 
+/-- Outcome of the bounded counterexample search that produces search-only
+evidence. Bounded search can refute a violating property, time out, exhaust
+its bounds (unknown), or reject an invalid specification. -/
+inductive SearchOutcome where
+  | unknown
+  | refuted
+  | timeout
+  | invalidSpecification
+  deriving Repr, DecidableEq, BEq
+
 /-- Evidence supplied to the reporting policy. It separately records the
-declaration name, proposition, completion status, freshness and transitive
-axiom dependencies so that a verdict cannot be reused for another request. -/
+declaration name, proposition, generated property obligation identity,
+completion status, freshness, bounded-search outcome and transitive axiom
+dependencies so that a verdict cannot be reused for another request or
+property. -/
 structure Evidence where
   declaration : String
   proposition : String
+  propertyDeclaration : String
+  propertyProposition : String
   status : EvidenceStatus
   fresh : Bool
   axioms : List String
+  searchOutcome : SearchOutcome
   deriving Repr, DecidableEq, BEq
 
 inductive ReportStatus where
   | proven
+  | refuted
   | timeout
   | unknown
   | unsupported
@@ -262,14 +278,21 @@ def axiomsAccepted (request : Request) (evidence : Evidence) : Bool :=
   evidence.axioms.all (axiomAllowed request)
 
 /-- Reporting policy matching the PHP outcome vocabulary:
-`timeout`, `unknown` (search-only / incomplete), `unsupported` (stale),
-`invalidSpecification` (mismatched request or rejected axioms) and `proven`
-only when complete, fresh evidence matches the requested declaration and
-proposition and every transitive axiom is allowed. -/
+`timeout`, `refuted` / `unknown` / `timeout` / `invalidSpecification` for
+search-only evidence, `unknown` (incomplete), `unsupported` (stale),
+`invalidSpecification` (mismatched request, mismatched generated property
+obligation or rejected axioms) and `proven` only when complete, fresh evidence
+matches the requested declaration and proposition, the generated property
+obligation identity, and every transitive axiom is allowed. -/
 def reportPolicy (request : Request) (evidence : Evidence) : ReportStatus :=
   match evidence.status with
   | .timeout => .timeout
-  | .searchOnly => .unknown
+  | .searchOnly =>
+      match evidence.searchOutcome with
+      | .unknown => .unknown
+      | .refuted => .refuted
+      | .timeout => .timeout
+      | .invalidSpecification => .invalidSpecification
   | .incomplete => .unknown
   | .complete =>
       if evidence.declaration ≠ request.declaration then
@@ -280,6 +303,10 @@ def reportPolicy (request : Request) (evidence : Evidence) : ReportStatus :=
         .unsupported
       else if axiomsAccepted request evidence = false then
         .invalidSpecification
+      else if evidence.propertyDeclaration ≠ request.declaration then
+        .invalidSpecification
+      else if evidence.propertyProposition ≠ request.proposition then
+        .invalidSpecification
       else
         .proven
 
@@ -289,17 +316,29 @@ theorem reportPolicy_proven_iff (request : Request) (evidence : Evidence) :
       evidence.declaration = request.declaration ∧
       evidence.proposition = request.proposition ∧
       evidence.fresh = true ∧
-      axiomsAccepted request evidence = true := by
-  cases hstatus : evidence.status <;> simp [reportPolicy, hstatus]
-  by_cases hdeclaration : evidence.declaration = request.declaration
-  · by_cases hproposition : evidence.proposition = request.proposition
-    · by_cases hfresh : evidence.fresh = true
-      · by_cases haxioms : axiomsAccepted request evidence = true
-        · simp [hdeclaration, hproposition, hfresh, haxioms]
-        · simp [hdeclaration, hproposition, hfresh, haxioms]
-      · simp [hdeclaration, hproposition, hfresh]
-    · simp [hdeclaration, hproposition]
-  · simp [hdeclaration]
+      axiomsAccepted request evidence = true ∧
+      evidence.propertyDeclaration = request.declaration ∧
+      evidence.propertyProposition = request.proposition := by
+  cases hstatus : evidence.status with
+  | complete =>
+      simp only [reportPolicy, hstatus]
+      by_cases hdeclaration : evidence.declaration = request.declaration
+      · by_cases hproposition : evidence.proposition = request.proposition
+        · by_cases hfresh : evidence.fresh = true
+          · by_cases haxioms : axiomsAccepted request evidence = true
+            · by_cases hpropertyDeclaration : evidence.propertyDeclaration = request.declaration
+              · by_cases hpropertyProposition : evidence.propertyProposition = request.proposition
+                · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration, hpropertyProposition]
+                · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration, hpropertyProposition]
+              · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration]
+            · simp [hdeclaration, hproposition, hfresh, haxioms]
+          · simp [hdeclaration, hproposition, hfresh]
+        · simp [hdeclaration, hproposition]
+      · simp [hdeclaration]
+  | incomplete => simp [reportPolicy, hstatus]
+  | timeout => simp [reportPolicy, hstatus]
+  | searchOnly =>
+      cases hsearch : evidence.searchOutcome <;> simp [reportPolicy, hstatus, hsearch]
 
 /-- The universal safety property of the reporting model: `proven` is emitted
 only for complete, fresh evidence about the exact requested declaration and
@@ -311,8 +350,9 @@ theorem reportPolicy_proven_implies_complete_requested_evidence
       evidence.declaration = request.declaration ∧
       evidence.proposition = request.proposition ∧
       evidence.fresh = true ∧
-      axiomsAccepted request evidence = true :=
-  (reportPolicy_proven_iff request evidence).mp hproven
+      axiomsAccepted request evidence = true := by
+  have h := (reportPolicy_proven_iff request evidence).mp hproven
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
 
 theorem mismatched_declaration_not_proven (request : Request) (evidence : Evidence)
     (hmismatch : evidence.declaration ≠ request.declaration) :
@@ -325,6 +365,18 @@ theorem mismatched_proposition_not_proven (request : Request) (evidence : Eviden
     reportPolicy request evidence ≠ .proven := by
   intro hproven
   exact hmismatch ((reportPolicy_proven_iff request evidence).mp hproven).2.2.1
+
+theorem mismatched_property_declaration_not_proven (request : Request) (evidence : Evidence)
+    (hmismatch : evidence.propertyDeclaration ≠ request.declaration) :
+    reportPolicy request evidence ≠ .proven := by
+  intro hproven
+  exact hmismatch ((reportPolicy_proven_iff request evidence).mp hproven).2.2.2.2.2.1
+
+theorem mismatched_property_proposition_not_proven (request : Request) (evidence : Evidence)
+    (hmismatch : evidence.propertyProposition ≠ request.proposition) :
+    reportPolicy request evidence ≠ .proven := by
+  intro hproven
+  exact hmismatch ((reportPolicy_proven_iff request evidence).mp hproven).2.2.2.2.2.2
 
 theorem stale_evidence_not_proven (request : Request) (evidence : Evidence)
     (hstale : evidence.fresh = false) :
@@ -386,7 +438,7 @@ theorem rejected_axiom_not_proven (request : Request) (evidence : Evidence)
     (hdisallowed : axiomAllowed request axiomName = false) :
     reportPolicy request evidence ≠ .proven := by
   intro hproven
-  have haxioms := ((reportPolicy_proven_iff request evidence).mp hproven).2.2.2.2
+  have haxioms := ((reportPolicy_proven_iff request evidence).mp hproven).2.2.2.2.1
   rw [axiomsAccepted_eq_false_of_member request evidence axiomName hmember hdisallowed] at haxioms
   cases haxioms
 
@@ -406,9 +458,12 @@ def sampleRequest : Request :=
 def completeEvidence : Evidence :=
   { declaration := sampleRequest.declaration
     proposition := sampleRequest.proposition
+    propertyDeclaration := sampleRequest.declaration
+    propertyProposition := sampleRequest.proposition
     status := .complete
     fresh := true
-    axioms := ["propext", "Quot.sound"] }
+    axioms := ["propext", "Quot.sound"]
+    searchOutcome := .unknown }
 
 theorem complete_requested_evidence_is_proven :
     reportPolicy sampleRequest completeEvidence = .proven := by
@@ -420,6 +475,19 @@ theorem timeout_sample_is_timeout :
 
 theorem search_only_sample_is_unknown :
     reportPolicy sampleRequest { completeEvidence with status := .searchOnly } = .unknown := by
+  simp [reportPolicy, completeEvidence]
+
+theorem search_only_refuted_sample_is_refuted :
+    reportPolicy sampleRequest { completeEvidence with status := .searchOnly, searchOutcome := .refuted } = .refuted := by
+  simp [reportPolicy]
+
+theorem search_only_timeout_sample_is_timeout :
+    reportPolicy sampleRequest { completeEvidence with status := .searchOnly, searchOutcome := .timeout } = .timeout := by
+  simp [reportPolicy]
+
+theorem search_only_invalid_sample_is_invalid :
+    reportPolicy sampleRequest { completeEvidence with status := .searchOnly, searchOutcome := .invalidSpecification } =
+      .invalidSpecification := by
   simp [reportPolicy]
 
 theorem stale_sample_is_unsupported :

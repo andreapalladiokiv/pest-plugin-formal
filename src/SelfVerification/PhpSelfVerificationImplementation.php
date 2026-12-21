@@ -75,7 +75,7 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         if ($evidence['status'] === 'search_only') {
             $result = $this->search->search(
                 $this->property,
-                new SearchLimits(integerMin: 0, integerMax: 0, maxAssignments: 1),
+                new SearchLimits(integerMin: 0, integerMax: 0, maxAssignments: 2),
             );
 
             return $result->outcome->status->value;
@@ -178,17 +178,15 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
      */
     private function verifiedResult(string $declaration, string $proposition, array $axioms): VerificationResult
     {
-        $obligation = $this->generator->generate($this->property);
-
         return new VerificationResult(
             status: VerificationStatus::Verified,
             module: 'Formal.SelfVerification',
-            declaration: $obligation->declaration,
-            expectedProposition: $obligation->proposition,
+            declaration: $declaration,
+            expectedProposition: $proposition,
             inspection: new DeclarationInspection(
-                name: $obligation->declaration,
+                name: $declaration,
                 kind: DeclarationKind::Theorem,
-                proposition: $obligation->proposition,
+                proposition: $proposition,
                 axioms: $axioms,
                 statementMatches: true,
             ),
@@ -204,10 +202,6 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         string $proposition,
         array $axioms,
     ): string {
-        if ($result->status === VerificationStatus::Verified) {
-            $result = $this->verifiedResult($declaration, $proposition, $axioms);
-        }
-
         $evidence = $this->reporter->modelProof($this->contract, $this->property, $result);
 
         return $evidence->status->value;

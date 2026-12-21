@@ -47,9 +47,16 @@ def statusName : EvidenceStatus → String
 
 def reportStatusName : ReportStatus → String
   | .proven => "proven"
+  | .refuted => "refuted"
   | .timeout => "timeout"
   | .unknown => "unknown"
   | .unsupported => "unsupported"
+  | .invalidSpecification => "invalid_specification"
+
+def searchOutcomeName : SearchOutcome → String
+  | .unknown => "unknown"
+  | .refuted => "refuted"
+  | .timeout => "timeout"
   | .invalidSpecification => "invalid_specification"
 
 def intExprToJson : IntExpr → Lean.Json
@@ -158,9 +165,12 @@ def reportingSampleJson (sample : ReportSample) : Lean.Json :=
     ("evidence", Lean.Json.mkObj [
       ("declaration", Lean.Json.str sample.evidence.declaration),
       ("proposition", Lean.Json.str sample.evidence.proposition),
+      ("propertyDeclaration", Lean.Json.str sample.evidence.propertyDeclaration),
+      ("propertyProposition", Lean.Json.str sample.evidence.propertyProposition),
       ("status", Lean.Json.str (statusName sample.evidence.status)),
       ("fresh", Lean.Json.bool sample.evidence.fresh),
-      ("axioms", Lean.Json.arr (sample.evidence.axioms.map Lean.Json.str).toArray)
+      ("axioms", Lean.Json.arr (sample.evidence.axioms.map Lean.Json.str).toArray),
+      ("searchOutcome", Lean.Json.str (searchOutcomeName sample.evidence.searchOutcome))
     ]),
     ("expectedStatus", Lean.Json.str (reportStatusName (reportPolicy sample.request sample.evidence)))
   ]
@@ -244,41 +254,67 @@ def literalAssignments : List SampleAssignment := [
     bools := [("flag", true)] }
 ]
 
+def reportingTargetDeclaration : String :=
+  "PestFormalGenerated.obligation_27afab32a7f882d2"
+
+def reportingTargetProposition : String :=
+  renderProposition (renderedBindingsAux 0 literalBindings) literalAssumption literalConclusion
+
+def reportingRequest : Request :=
+  { declaration := reportingTargetDeclaration
+    proposition := reportingTargetProposition
+    allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
+
+def reportingEvidence : Evidence :=
+  { declaration := reportingRequest.declaration
+    proposition := reportingRequest.proposition
+    propertyDeclaration := reportingTargetDeclaration
+    propertyProposition := reportingTargetProposition
+    status := .complete
+    fresh := true
+    axioms := ["propext", "Quot.sound"]
+    searchOutcome := .unknown }
+
 def reportingSamples : List ReportSample := [
   { name := "complete-requested",
+    request := reportingRequest,
+    evidence := reportingEvidence },
+  { name := "unrelated-request",
     request := sampleRequest,
-    evidence := completeEvidence },
+    evidence := { reportingEvidence with
+      declaration := sampleRequest.declaration
+      proposition := sampleRequest.proposition } },
   { name := "mismatched-declaration",
-    request := sampleRequest,
-    evidence := { completeEvidence with declaration := "Other.theorem" } },
+    request := reportingRequest,
+    evidence := { reportingEvidence with declaration := "Other.theorem" } },
   { name := "mismatched-proposition",
-    request := sampleRequest,
-    evidence := { completeEvidence with
+    request := reportingRequest,
+    evidence := { reportingEvidence with
       proposition := "∀ (n : Nat), n = n" } },
   { name := "rejected-custom-axiom",
-    request := sampleRequest,
-    evidence := { completeEvidence with
+    request := reportingRequest,
+    evidence := { reportingEvidence with
       axioms := ["propext", "customBlackBox"] } },
   { name := "sorry-axiom-never-allowed",
-    request := { sampleRequest with
-      allowedAxioms := sampleRequest.allowedAxioms ++ ["sorryAx"] },
-    evidence := { completeEvidence with axioms := ["propext", "sorryAx"] } },
+    request := { reportingRequest with
+      allowedAxioms := reportingRequest.allowedAxioms ++ ["sorryAx"] },
+    evidence := { reportingEvidence with axioms := ["propext", "sorryAx"] } },
   { name := "trusted-custom-axiom",
-    request := { sampleRequest with
-      allowedAxioms := sampleRequest.allowedAxioms ++ ["customBlackBox"] },
-    evidence := { completeEvidence with axioms := ["propext", "customBlackBox"] } },
+    request := { reportingRequest with
+      allowedAxioms := reportingRequest.allowedAxioms ++ ["customBlackBox"] },
+    evidence := { reportingEvidence with axioms := ["propext", "customBlackBox"] } },
   { name := "stale-evidence",
-    request := sampleRequest,
-    evidence := { completeEvidence with fresh := false } },
+    request := reportingRequest,
+    evidence := { reportingEvidence with fresh := false } },
   { name := "timeout",
-    request := sampleRequest,
-    evidence := { completeEvidence with status := .timeout } },
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .timeout } },
   { name := "search-only",
-    request := sampleRequest,
-    evidence := { completeEvidence with status := .searchOnly } },
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .searchOnly, searchOutcome := .refuted } },
   { name := "incomplete",
-    request := sampleRequest,
-    evidence := { completeEvidence with status := .incomplete } }
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .incomplete } }
 ]
 
 def fixtureJson : Lean.Json :=

@@ -14,7 +14,7 @@ final readonly class SelfVerificationReportingSample
 {
     /**
      * @param  array{declaration: string, proposition: string, allowedAxioms: list<string>}  $request
-     * @param  array{declaration: string, proposition: string, status: string, fresh: bool, axioms: list<string>}  $evidence
+     * @param  array{declaration: string, proposition: string, propertyDeclaration: string, propertyProposition: string, status: string, fresh: bool, axioms: list<string>, searchOutcome: string}  $evidence
      */
     public function __construct(
         public string $name,
@@ -84,7 +84,7 @@ final readonly class SelfVerificationReportingSample
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{declaration: string, proposition: string, status: string, fresh: bool, axioms: list<string>}
+     * @return array{declaration: string, proposition: string, propertyDeclaration: string, propertyProposition: string, status: string, fresh: bool, axioms: list<string>, searchOutcome: string}
      */
     private static function parseEvidence(array $data): array
     {
@@ -103,6 +103,19 @@ final readonly class SelfVerificationReportingSample
             throw new InvalidArgumentException("Unsupported self-verification evidence status: {$data['status']}");
         }
 
+        $propertyDeclaration = $data['propertyDeclaration'] ?? $data['declaration'];
+        $propertyProposition = $data['propertyProposition'] ?? $data['proposition'];
+        $searchOutcome = $data['searchOutcome'] ?? 'unknown';
+
+        if (! is_string($propertyDeclaration) || ! is_string($propertyProposition)) {
+            throw new InvalidArgumentException('Self-verification evidence property identity must be strings.');
+        }
+
+        if (! is_string($searchOutcome)
+            || ! in_array($searchOutcome, ['unknown', 'refuted', 'timeout', 'invalid_specification'], true)) {
+            throw new InvalidArgumentException('Unsupported self-verification search outcome.');
+        }
+
         $axioms = [];
 
         foreach ($data['axioms'] as $axiom) {
@@ -116,9 +129,12 @@ final readonly class SelfVerificationReportingSample
         return [
             'declaration' => $data['declaration'],
             'proposition' => $data['proposition'],
+            'propertyDeclaration' => $propertyDeclaration,
+            'propertyProposition' => $propertyProposition,
             'status' => $data['status'],
             'fresh' => $data['fresh'],
             'axioms' => $axioms,
+            'searchOutcome' => $searchOutcome,
         ];
     }
 }

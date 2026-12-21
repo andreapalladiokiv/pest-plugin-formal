@@ -40,7 +40,7 @@ $fixture = (new SelfVerificationExporter(projectDirectory: $root))->export();
 $contract = (new MethodContractDiscovery)->discover(SampleContract::class, 'sub');
 
 /** @var PropertySpecification $property */
-$property = $fixture->translationSamples[0]->property();
+$property = $fixture->translationSamples[2]->property();
 $implementation = new PhpSelfVerificationImplementation($contract, $property);
 
 if ($mutant === 'reversed-comparison') {

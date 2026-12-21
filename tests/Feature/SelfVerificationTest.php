@@ -39,7 +39,7 @@ function selfVerificationImplementation(): PhpSelfVerificationImplementation
 
     return new PhpSelfVerificationImplementation(
         $contract,
-        $fixture->translationSamples[0]->property(),
+        $fixture->translationSamples[2]->property(),
     );
 }
 
@@ -60,7 +60,7 @@ it('compares actual PHP translation and reporting against the Lean model through
 
     expect($fixture->version)->toBe(1);
     expect($fixture->translationSamples)->toHaveCount(3);
-    expect($fixture->reportingSamples)->toHaveCount(10);
+    expect($fixture->reportingSamples)->toHaveCount(11);
 
     $refund = $fixture->translationSamples[0];
     expect($refund->name)->toBe('refund-cap');
@@ -79,13 +79,35 @@ it('compares actual PHP translation and reporting against the Lean model through
     expect($report->matchedTranslations)->toBe(3);
     expect($report->assignmentSamples)->toBe(7);
     expect($report->matchedAssignments)->toBe(7);
-    expect($report->reportingSamples)->toBe(10);
-    expect($report->matchedReports)->toBe(10);
+    expect($report->reportingSamples)->toBe(11);
+    expect($report->matchedReports)->toBe(11);
     expect($report->failures)->toBe([]);
     expect($report->summary())->toBe(
-        'Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 10/10 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
+        'Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
     );
     $report->assertPassed();
+});
+
+it('rejects complete evidence for an unrelated request and reports search-only refutations', function (): void {
+    $fixture = selfVerificationFixture();
+    $samples = [];
+
+    foreach ($fixture->reportingSamples as $sample) {
+        $samples[$sample->name] = $sample;
+    }
+
+    $implementation = selfVerificationImplementation();
+
+    expect($samples['complete-requested']->expectedStatus)->toBe('proven');
+    expect($implementation->report($samples['complete-requested']))->toBe('proven');
+    expect($samples['unrelated-request']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['unrelated-request']))->toBe('invalid_specification');
+    expect($samples['search-only']->expectedStatus)->toBe('refuted');
+    expect($implementation->report($samples['search-only']))->toBe('refuted');
+    expect($samples['mismatched-declaration']->expectedStatus)->toBe('invalid_specification');
+    expect($samples['rejected-custom-axiom']->expectedStatus)->toBe('invalid_specification');
+    expect($samples['stale-evidence']->expectedStatus)->toBe('unsupported');
+    expect($samples['timeout']->expectedStatus)->toBe('timeout');
 });
 
 it('runs the repository plugin from source over its own structural-induction and reporting theorems', function (): void {
@@ -173,7 +195,7 @@ it('demonstrates red tests for reversed comparisons, timeout-as-success and a sk
             'Sample: timeout',
             'Expected: timeout',
             'Observed: proven',
-            '9/10 reporting samples matched',
+            '10/11 reporting samples matched',
         ],
     ],
     'skipped theorem' => [
@@ -191,7 +213,7 @@ it('passes the green self-verification fixture and exposes a red-test failure ob
     $greenOutput = $green->getOutput().$green->getErrorOutput();
 
     expect($green->getExitCode())->toBe(0, $greenOutput);
-    expect($greenOutput)->toContain('Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 10/10 reporting samples matched');
+    expect($greenOutput)->toContain('Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 11/11 reporting samples matched');
 
     $fixture = selfVerificationFixture();
     $base = selfVerificationImplementation();

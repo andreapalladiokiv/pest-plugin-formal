@@ -30,7 +30,7 @@
     },
     {
       "name": "Formal.SelfVerification.reportPolicy_proven_iff",
-      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), Formal.SelfVerification.reportPolicy request evidence = Formal.SelfVerification.ReportStatus.proven ↔ evidence.status = Formal.SelfVerification.EvidenceStatus.complete ∧ evidence.declaration = request.declaration ∧ evidence.proposition = request.proposition ∧ evidence.fresh = true ∧ Formal.SelfVerification.axiomsAccepted request evidence = true",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), Formal.SelfVerification.reportPolicy request evidence = Formal.SelfVerification.ReportStatus.proven ↔ evidence.status = Formal.SelfVerification.EvidenceStatus.complete ∧ evidence.declaration = request.declaration ∧ evidence.proposition = request.proposition ∧ evidence.fresh = true ∧ Formal.SelfVerification.axiomsAccepted request evidence = true ∧ evidence.propertyDeclaration = request.declaration ∧ evidence.propertyProposition = request.proposition",
       "required": true
     },
     {
