@@ -32,6 +32,7 @@ use Pest\Formal\Stateful\ExplorationLimits;
 use Pest\Formal\Stateful\InitialState;
 use Pest\Formal\Stateful\StatefulEvent;
 use Pest\Formal\Stateful\StatefulExplorer;
+use Pest\Formal\Stateful\StatefulObligationVerifier;
 use Pest\Formal\Stateful\StatefulScenarioGenerator;
 use Pest\Formal\Stateful\StatefulSpecification;
 use Symfony\Component\Process\Process;
@@ -319,6 +320,28 @@ it('emits a versioned verification report from the example check manifest with s
     expect($empty->getExitCode())->toBe(3);
     expect(json_decode($empty->getOutput(), true, 512, JSON_THROW_ON_ERROR)['status'])->toBe('empty');
 });
+
+it('verifies the ledger stateful invariants with real Lean base and preservation obligations', function (): void {
+    $history = LedgerHistory::fromFile(ledgerHistoryPath());
+    $commands = array_map(
+        static fn (LedgerStep $step) => LedgerMachine::command($step),
+        array_slice($history->steps, 0, 4),
+    );
+    $specification = LedgerMachine::specification(LedgerState::initial(), $commands);
+    $report = (new StatefulObligationVerifier(packageLeanDirectory: __DIR__.'/../lean'))->verify(
+        $specification,
+        LedgerMachine::leanModel(),
+        temporaryBaseDirectory: __DIR__.'/../build/stateful-ledger-proof',
+    );
+
+    expect($report->isVerified())->toBeTrue($report->describe());
+    expect($report->summary())->toContain('6/6 verified')->toContain('not bounded exploration');
+    expect($report->generated->source)
+        ->toContain('s.currencyTotal .usd = 0')
+        ->toContain('s.ids.Nodup')
+        ->toContain('s.balances currency account = sumJournal')
+        ->not->toContain('True := trivial');
+})->group('lean');
 
 it('explores a stateful ledger property without violations and catches a duplicate-posting mutation', function (): void {
     $history = LedgerHistory::fromFile(ledgerHistoryPath());

@@ -15,6 +15,16 @@ prove('Ledger.replay_total')
     ->module('Ledger')
     ->timeout(120);
 
+prove('Ledger.restore_snapshot')
+    ->in(__DIR__.'/../lean')
+    ->module('Ledger')
+    ->timeout(120);
+
+prove('Ledger.restore_rejects_malformed')
+    ->in(__DIR__.'/../lean')
+    ->module('Ledger')
+    ->timeout(120);
+
 prove('Ledger.replaySplit_eq_full')
     ->in(__DIR__.'/../lean')
     ->module('Ledger')

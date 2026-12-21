@@ -9,6 +9,7 @@ use Pest\Formal\Stateful\InitialState;
 use Pest\Formal\Stateful\StatefulCommand;
 use Pest\Formal\Stateful\StatefulEvent;
 use Pest\Formal\Stateful\StatefulInvariant;
+use Pest\Formal\Stateful\StatefulLeanModel;
 use Pest\Formal\Stateful\StatefulSpecification;
 
 /**
@@ -131,9 +132,9 @@ final class LedgerMachine
 
                     return true;
                 },
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: 's.currencyTotal .usd = 0 ∧ s.currencyTotal .eur = 0',
+                leanBaseProof: 'simp [initial, LedgerState.currencyTotal]',
+                leanPreservationProof: 'exact eventFor_applyEvent_zero_sum s command h',
             ),
             new StatefulInvariant(
                 name: 'transaction_ids_unique',
@@ -154,9 +155,9 @@ final class LedgerMachine
 
                     return true;
                 },
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: 's.ids.Nodup',
+                leanBaseProof: 'simp [initial]',
+                leanPreservationProof: 'exact eventFor_applyEvent_ids_nodup s command h',
             ),
             new StatefulInvariant(
                 name: 'balanced_journal_matches_balances',
@@ -188,11 +189,42 @@ final class LedgerMachine
 
                     return $expected === $actual;
                 },
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: '∀ (currency : LedgerCurrency) (account : LedgerAccount), s.balances currency account = sumJournal s.transactions currency account',
+                leanBaseProof: 'simp [initial, sumJournal]',
+                leanPreservationProof: 'exact eventFor_applyEvent_journal s command h',
             ),
         ];
+    }
+
+
+    public static function leanModel(): StatefulLeanModel
+    {
+        return new StatefulLeanModel(
+            namespace: 'Formal.LedgerStateful',
+            stateType: 'LedgerState',
+            initialExpression: 'initial',
+            commandType: 'LedgerCommand',
+            outcomeType: 'Unit',
+            transitionExpression: '(applyEvent s (eventFor s command))',
+            imports: ['Formal.LedgerStateful'],
+            opens: ['Formal.LedgerStateful'],
+            sourceFiles: ['Formal/LedgerStateful.lean'],
+            initialStateExpression: static function (InitialState $initial): string {
+                $state = $initial->state;
+
+                if (! $state instanceof LedgerState) {
+                    throw new InvalidArgumentException("Initial state {$initial->name} requires a LedgerState.");
+                }
+
+                if ($state->transactions === [] && $state->balances === []) {
+                    return 'initial';
+                }
+
+                throw new InvalidArgumentException(
+                    "Initial state {$initial->name} is not the empty ledger state supported by the explicit Lean model adapter.",
+                );
+            },
+        );
     }
 
     /**
