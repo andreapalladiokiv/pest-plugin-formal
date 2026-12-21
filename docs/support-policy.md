@@ -17,7 +17,7 @@ Only combinations exercised by the repository tests and CI are supported:
 | Lean | Pinned `leanprover/lean4:v4.37.1` via elan | Lean 4.37.1 via elan | Toolchain is pinned by `lean-toolchain`; arbitrary/unpinned Lean versions are unsupported and may change diagnostics or proof behavior |
 | OS / target | Linux/POSIX, 64-bit PHP integer target | Ubuntu CI runners and Debian bookworm PHP containers | Process-group cleanup, paths with spaces and POSIX tooling are used; Windows is unsupported |
 | Composer | Composer 2 | Composer 2 (`preferred-install: dist`) | Path-repository installs are supported for candidate validation |
-| PHPStan | Optional `^2.1` | Domain-contract rule jobs | Never auto-registered; optional integration failure does not affect core proofs |
+| PHPStan | `^2.1` dev analysis (`phpstan-strict-rules ^2.1`); optional integration for consumers | Root PHPStan level 8 CI job and domain-contract rule jobs | Never auto-registered for consumers; optional integration failure does not affect core proofs |
 | Z3 | Optional pinned 4.13.4 | Opt-in only; main CI job installs pinned Z3 and runs benchmark/adapter tests | Experimental adapter; not a Composer requirement, and solver-absent tests/Lean proofs remain independent; see experimental list below |
 
 Unsupported combinations (PHP < 8.4, Pest outside 5.4.x, unpinned Lean, Windows, Z3 as

@@ -11,6 +11,10 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Root PHPStan configuration (`phpstan.neon`) at level 8 with
+  `phpstan/phpstan-strict-rules` over `src`, `bin/pest-formal` and `scripts`,
+  wired to `composer analyse` and a dedicated PHP 8.4 CI job; documented the
+  development static-analysis command in README, CONTRIBUTING and quickstart.
 - Standalone realistic examples `examples/ledger` (Money/Currency value objects,
   attribute and Pest contracts, optional PHPStan rule, Lean accounting and
   replay-split proofs, stateful ledger exploration, duplicate-id mutation and

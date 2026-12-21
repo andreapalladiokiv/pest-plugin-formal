@@ -99,6 +99,29 @@ jobs:
       - name: Validate 1.0 manual clean fixture (path and dist)
         run: composer validate:manual
 
+  static-analysis:
+    name: PHP 8.4 PHPStan level 8 with strict rules
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate Composer metadata
+        run: composer validate --strict --no-interaction
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run PHPStan static analysis
+        run: composer analyse
+
   self-verification-independent:
     name: Independent Lean self-verification manifest (clean build, no plugin/cache)
     runs-on: ubuntu-latest

@@ -169,6 +169,22 @@ documented in [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP sour
 translation is currently **no-go**; see
 [docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
 
+## Development checks
+
+Static analysis is configured in `phpstan.neon` at level 8 with
+`phpstan/phpstan-strict-rules` over `src`, `bin/pest-formal` and `scripts`, and
+does not require Lean:
+
+```bash
+composer install --no-interaction --prefer-dist
+composer analyse
+composer test:unit          # fast non-Lean subset
+vendor/bin/pest             # full Pest suite (requires Lean)
+```
+
+CI runs `composer analyse` in its own PHP 8.4 job. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the complete development workflow.
+
 ## Examples
 
 Runnable standalone Pest 5 projects live under `examples/`. Each has its own
