@@ -13,7 +13,7 @@ claim:
 | Kind | Meaning | Can it prove a universal contract? |
 | --- | --- | --- |
 | `model_proof` | Lean checked a named obligation over the typed model (`PropertyVerifier` / declared assumptions), mapped to the contract. | Yes, only when `status = proven` and no experimental flag is set. |
-| `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. |
+| `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. If a future approved translation is injected explicitly, `proven` additionally requires the verified declaration and proposition to match the expected generated obligation. |
 | `sampled_php_check` | Concrete PHP calls on supplied sample inputs pass the `Requires` and `Ensures` clauses. | No: passing samples remain `unknown` evidence and are labelled as not a universal proof. |
 
 Model proofs display assumptions from the contract's `Requires` clauses, the

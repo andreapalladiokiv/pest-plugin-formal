@@ -19,6 +19,12 @@ use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionFormatter;
+use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\IntegerLiteral;
+use Pest\Formal\Expression\MatchArm;
+use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\VariableReference;
+use Pest\Formal\Obligation\GeneratedObligation;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Semantics\DeclaredSemantics;
@@ -40,6 +46,7 @@ final class ContractEvidenceReporter
     public function __construct(
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
         private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator,
+        private readonly ?SourceTranslationAssessment $assessment = null,
     ) {}
 
     /**
@@ -362,7 +369,7 @@ final class ContractEvidenceReporter
         array $extraAssumptions = [],
         ?MethodSource $currentSource = null,
     ): ContractEvidence {
-        $assessment = SourceTranslationAssessment::current();
+        $assessment = $this->assessment ?? SourceTranslationAssessment::current();
         $approved = $assessment->isApproved() && $extraction->translationApproved;
         $extra = $extraAssumptions;
 
@@ -430,25 +437,36 @@ final class ContractEvidenceReporter
             );
         }
 
+        $expected = $this->expectedTranslatedObligation($contract, $extraction);
+        $matchesObligation = $result->declaration === $expected->declaration
+            && $result->expectedProposition === $expected->proposition;
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
-        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified();
+        $proven = $status === VerificationOutcomeStatus::Proven
+            && $result->isVerified()
+            && $matchesObligation;
         $effectiveStatus = $proven
             ? VerificationOutcomeStatus::Proven
             : ($status === VerificationOutcomeStatus::Proven ? VerificationOutcomeStatus::InvalidSpecification : $status);
+        $summary = match (true) {
+            $proven => 'Translated obligation verified under the approved translation.',
+            $status === VerificationOutcomeStatus::Proven && ! $matchesObligation => 'Translated obligation did not verify: the verification result declaration or proposition does not match the expected translated obligation.',
+            default => 'Translated obligation did not verify: '.($result->message ?? $result->status->value),
+        };
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::TranslatedObligation,
             status: $effectiveStatus,
             contract: $contract,
             assumptions: $assumptions,
-            summary: $proven
-                ? 'Translated obligation verified under the approved translation.'
-                : 'Translated obligation did not verify: '.($result->message ?? $result->status->value),
+            summary: $summary,
             failureLocation: $proven ? null : $contract->source->span,
             experimental: false,
             details: [
                 'translationDecision' => $assessment->decision->value,
                 'underlyingVerificationStatus' => $result->status->value,
+                'expectedDeclaration' => $expected->declaration,
+                'expectedProposition' => $expected->proposition,
+                'obligationMatches' => $matchesObligation,
             ],
         );
     }
@@ -538,6 +556,87 @@ final class ContractEvidenceReporter
         }
 
         return [\Pest\Formal\Expression\ExpressionCanonicalizer::canonical($expression)];
+    }
+
+    private function expectedTranslatedObligation(MethodContract $contract, MethodExtraction $extraction): GeneratedObligation
+    {
+        if ($extraction->expression === null) {
+            throw new InvalidArgumentException('Translated obligation requires an extracted method expression.');
+        }
+
+        $requires = array_map(
+            static fn (ContractClause $clause): Expression => $clause->expression,
+            $contract->requires,
+        );
+        $ensures = array_map(
+            fn (ContractClause $clause): Expression => $this->substituteResult($clause->expression, $extraction->expression),
+            $contract->ensures,
+        );
+        $property = new PropertySpecification(
+            name: 'translated '.$contract->target(),
+            bindings: $extraction->bindings,
+            assumption: $this->conjunction($requires),
+            conclusion: $this->conjunction($ensures),
+        );
+
+        return $this->obligations->generate($property);
+    }
+
+    /**
+     * @param  list<Expression>  $expressions
+     */
+    private function conjunction(array $expressions): Expression
+    {
+        if ($expressions === []) {
+            return new BooleanLiteral(true);
+        }
+
+        $result = array_shift($expressions);
+
+        foreach ($expressions as $expression) {
+            $result = new BinaryExpression(BinaryOperator::And, $result, $expression);
+        }
+
+        return $result;
+    }
+
+    private function substituteResult(Expression $expression, Expression $replacement): Expression
+    {
+        if ($expression instanceof VariableReference) {
+            return $expression->name === ContractResult::NAME ? $replacement : $expression;
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return new BinaryExpression(
+                operator: $expression->operator,
+                left: $this->substituteResult($expression->left, $replacement),
+                right: $this->substituteResult($expression->right, $replacement),
+                span: $expression->span(),
+            );
+        }
+
+        if ($expression instanceof MatchExpression) {
+            return new MatchExpression(
+                subject: $this->substituteResult($expression->subject, $replacement),
+                arms: array_map(
+                    fn (MatchArm $arm): MatchArm => new MatchArm(
+                        cases: $arm->cases,
+                        result: $this->substituteResult($arm->result, $replacement),
+                        span: $arm->span,
+                    ),
+                    $expression->arms,
+                ),
+                span: $expression->span,
+            );
+        }
+
+        if ($expression instanceof BooleanLiteral
+            || $expression instanceof IntegerLiteral
+            || $expression instanceof EnumCaseReference) {
+            return $expression;
+        }
+
+        throw new InvalidArgumentException('Unsupported expression in translated obligation substitution: '.get_class($expression));
     }
 
     /**

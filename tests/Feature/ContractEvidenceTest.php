@@ -20,6 +20,8 @@ use Pest\Formal\Report\ContractReport;
 use Pest\Formal\Source\MethodSource;
 use Pest\Formal\Source\StraightLineMethodExtractor;
 use Pest\Formal\Source\SubtractionModelAdapter;
+use Pest\Formal\Source\SourceTranslationAssessment;
+use Pest\Formal\Source\TranslationDecision;
 use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
@@ -392,6 +394,65 @@ PHP;
     expect($removedAttribute->fingerprint)->toBe($oldSource->fingerprint);
     expect($removedAttribute->changesFrom($attributed)->hasChanged())->toBeTrue();
     expect($removedAttribute->changesFrom($attributed)->fingerprintChanged)->toBeTrue();
+});
+
+it('requires approved translated obligations to match the expected generated obligation', function (): void {
+    $approved = new SourceTranslationAssessment(decision: TranslationDecision::Go);
+    $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
+    $contract = (new SubtractionModelAdapter)->adapt($source);
+    $extraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(SubtractionMethod::class, 'sub');
+    expect($extraction->translationApproved)->toBeTrue();
+
+    $reporter = new ContractEvidenceReporter(assessment: $approved);
+    $wrong = $reporter->translatedObligation(
+        $contract,
+        $extraction,
+        new VerificationResult(
+            status: VerificationStatus::Verified,
+            module: 'GeneratedObligation',
+            declaration: 'PestFormalGenerated.obligation_translated',
+            expectedProposition: 'True',
+            inspection: new DeclarationInspection(
+                'PestFormalGenerated.obligation_translated',
+                DeclarationKind::Theorem,
+                'True',
+                ['propext'],
+                true,
+            ),
+        ),
+    );
+    expect($wrong->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($wrong->isSuccessful())->toBeFalse();
+    expect($wrong->details['obligationMatches'])->toBeFalse();
+    expect($wrong->summary)->toContain('does not match the expected translated obligation');
+
+    $declaration = $wrong->details['expectedDeclaration'];
+    $proposition = $wrong->details['expectedProposition'];
+    expect($declaration)->toBeString()->not->toBe('');
+    expect($proposition)->toBeString()->not->toBe('');
+
+    $matching = $reporter->translatedObligation(
+        $contract,
+        $extraction,
+        new VerificationResult(
+            status: VerificationStatus::Verified,
+            module: 'GeneratedObligation',
+            declaration: $declaration,
+            expectedProposition: $proposition,
+            inspection: new DeclarationInspection(
+                $declaration,
+                DeclarationKind::Theorem,
+                $proposition,
+                ['propext'],
+                true,
+            ),
+        ),
+    );
+    expect($matching->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($matching->isSuccessful())->toBeTrue();
+    expect($matching->experimental)->toBeFalse();
+    expect($matching->failureLocation)->toBeNull();
+    expect($matching->details['obligationMatches'])->toBeTrue();
 });
 
 it('reports a changed method body without editing the contract as stale or as a changed sampled result', function (): void {
