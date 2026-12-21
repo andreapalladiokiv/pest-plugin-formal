@@ -1,0 +1,28 @@
+{
+    "format": "pest-formal-order-scenarios",
+    "version": 1,
+    "initial": {
+        "status": "pending",
+        "stock": 5,
+        "reserved": 0,
+        "delivered": 0
+    },
+    "scenarios": [
+        {
+            "name": "happy-path",
+            "steps": ["reserve", "pay", "ship", "deliver"]
+        },
+        {
+            "name": "cancel-after-reservation",
+            "steps": ["reserve", "cancel", "reserve", "pay"]
+        },
+        {
+            "name": "reject-invalid-from-pending",
+            "steps": ["pay", "ship", "cancel", "reserve", "cancel"]
+        },
+        {
+            "name": "rejected-terminal-pay",
+            "steps": ["reserve", "pay", "ship", "deliver", "pay", "ship"]
+        }
+    ]
+}
