@@ -16,6 +16,9 @@ use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationResult;
 use PHPUnit\Framework\Assert;
 
+/**
+ * @api
+ */
 final class ProofDefinition
 {
     private string $projectDirectory;

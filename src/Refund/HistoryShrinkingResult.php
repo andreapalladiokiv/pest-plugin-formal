@@ -6,6 +6,9 @@ namespace Pest\Formal\Refund;
 
 use Pest\Formal\Stateful\HistoryFailure;
 
+/**
+ * @api
+ */
 final readonly class HistoryShrinkingResult
 {
     public function __construct(

@@ -1,9 +1,13 @@
 # Pest Formal
 
-Pest Formal is a planned Pest plugin for checking mathematical properties with
+Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: v0.3 development.** The package runs a pinned Lean 4 project as a
+**Status: v1.0.0-RC.1 release candidate.** The candidate freezes the stable
+surface in [docs/api-stability.md](docs/api-stability.md) and is validated in
+fresh Composer projects as described in
+[docs/release-candidate.md](docs/release-candidate.md); see
+[CHANGELOG.md](CHANGELOG.md). The package runs a pinned Lean 4 project as a
 bounded process, verifies named theorems with an explicit axiom policy, and
 exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
 (`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean

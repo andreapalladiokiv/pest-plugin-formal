@@ -12,7 +12,8 @@ use InvalidArgumentException;
  * controlled outcomes, event generation and event application. The same object
  * drives bounded exploration/scenario generation and explicit Lean obligation
  * generation.
- */
+  * @api
+  */
 final class StatefulSpecification
 {
     /** @var list<InitialState> */

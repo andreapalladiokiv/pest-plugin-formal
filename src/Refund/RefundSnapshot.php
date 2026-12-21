@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Complete immutable snapshot of the refund model state. Snapshot restoration
  * is lossless and independent of the live object graph.
- */
+  * @api
+  */
 final readonly class RefundSnapshot
 {
     public function __construct(

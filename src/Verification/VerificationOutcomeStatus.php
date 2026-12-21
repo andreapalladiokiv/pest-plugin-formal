@@ -10,7 +10,8 @@ namespace Pest\Formal\Verification;
  * `proven` requires universally checked proof evidence; `refuted` requires a
  * replayable witness. Search exhaustion, timeouts and unavailable backends are
  * `unknown`/`timeout`/`unsupported`, never `proven`.
- */
+  * @api
+  */
 enum VerificationOutcomeStatus: string
 {
     case Proven = 'proven';

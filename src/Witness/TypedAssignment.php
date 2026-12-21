@@ -11,7 +11,8 @@ use Pest\Formal\Expression\ExpressionType;
  * One typed variable assignment in the portable witness format. Integer values
  * are encoded as canonical decimal JSON strings and decoded without floating
  * point, preserving the full signed 64-bit range losslessly.
- */
+  * @api
+  */
 final readonly class TypedAssignment
 {
     public function __construct(

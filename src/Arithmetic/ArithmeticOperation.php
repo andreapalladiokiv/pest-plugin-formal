@@ -9,7 +9,8 @@ namespace Pest\Formal\Arithmetic;
  *
  * Ordinary PHP `/` is floating-point division and is intentionally excluded;
  * only `intdiv()` denotes integer division in the model.
- */
+  * @api
+  */
 enum ArithmeticOperation: string
 {
     case Add = 'add';

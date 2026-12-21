@@ -43,6 +43,9 @@ use PhpParser\ParserFactory;
 use ReflectionFunction;
 use RuntimeException;
 
+/**
+ * @api
+ */
 final class SymbolicExpressionParser
 {
     /** @var array<string, list<Node\FunctionLike>> */

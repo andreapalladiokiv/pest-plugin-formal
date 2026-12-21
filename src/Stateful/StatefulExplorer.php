@@ -8,7 +8,8 @@ namespace Pest\Formal\Stateful;
  * Deterministic bounded exploration of a stateful specification. This checks
  * concrete traces up to a step/state bound; it is reported with the
  * BoundedExploration basis and is never presented as an inductive proof.
- */
+  * @api
+  */
 final class StatefulExplorer
 {
     public function explore(

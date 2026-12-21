@@ -8,7 +8,8 @@ use Pest\Formal\Expression\SourceSpan;
 
 /**
  * One declared PHP enum case with its exact PHP source location.
- */
+  * @api
+  */
 final readonly class EnumCaseDefinition
 {
     public function __construct(

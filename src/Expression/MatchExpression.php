@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Exhaustive match expression over a finite enum. All branches are checked
  * against the enum's declared cases by the parser; this class preserves the
  * resolved arms for formatting, semantics and Lean generation.
- */
+  * @api
+  */
 final readonly class MatchExpression implements Expression
 {
     /**

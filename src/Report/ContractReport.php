@@ -10,7 +10,8 @@ use RuntimeException;
 /**
  * Collects evidence for one method contract and fails with the full contract,
  * method, PHP source location and assumptions when required evidence fails.
- */
+  * @api
+  */
 final class ContractReport
 {
     /** @var list<ContractEvidence> */

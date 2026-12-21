@@ -13,7 +13,8 @@ use Pest\Formal\Stateful\StatefulSpecification;
  * Executes refund histories through the independent PHP implementation,
  * reconstructs a snapshot at a split and replays the suffix. All paths are
  * deterministic and keep step kind plus state for comparison.
- */
+  * @api
+  */
 final class RefundReplayer
 {
     public function __construct(

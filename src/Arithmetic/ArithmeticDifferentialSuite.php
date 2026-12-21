@@ -10,7 +10,8 @@ use Pest\Formal\Source\PhpTargetPlatform;
  * Differential suite comparing formal PHP integer outcomes with a real PHP
  * process over deterministic boundary pairs. A clean run is sampled runtime
  * agreement, never a mathematical proof.
- */
+  * @api
+  */
 final class ArithmeticDifferentialSuite
 {
     /**

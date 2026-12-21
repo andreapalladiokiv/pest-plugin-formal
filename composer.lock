@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a1b7f5381159ad90cd46e0b2c9c0ced0",
+    "content-hash": "8281d9de096883f494a1062fdc02f84b",
     "packages": [
         {
             "name": "brianium/paratest",

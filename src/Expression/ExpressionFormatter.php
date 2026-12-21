@@ -8,7 +8,8 @@ use InvalidArgumentException;
 
 /**
  * Human-readable PHP-like rendering of a model expression for reports.
- */
+  * @api
+  */
 final class ExpressionFormatter
 {
     public static function format(Expression $expression): string

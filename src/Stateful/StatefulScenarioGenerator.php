@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Generates deterministic bounded scenarios from the same stateful
  * specification used by the explorer and Lean obligation generator.
- */
+  * @api
+  */
 final class StatefulScenarioGenerator
 {
     /**

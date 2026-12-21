@@ -12,7 +12,8 @@ use InvalidArgumentException;
  * The formal expression model uses unbounded mathematical integers; PHP's
  * native int is only 64-bit and promotes overflow to float. This value object
  * keeps model replay exact for operands outside the native range.
- */
+  * @api
+  */
 final readonly class BigInteger
 {
     private function __construct(

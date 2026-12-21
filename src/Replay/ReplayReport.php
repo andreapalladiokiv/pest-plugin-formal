@@ -6,6 +6,9 @@ namespace Pest\Formal\Replay;
 
 use Pest\Formal\Semantics\SemanticReplay;
 
+/**
+ * @api
+ */
 final readonly class ReplayReport
 {
     /**

@@ -6,7 +6,8 @@ namespace Pest\Formal\Arithmetic;
 
 /**
  * Deterministic integer boundary pairs for differential comparison with PHP.
- */
+  * @api
+  */
 final class ArithmeticEdgeCases
 {
     /**

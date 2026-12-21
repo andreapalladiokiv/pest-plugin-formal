@@ -12,7 +12,8 @@ use RuntimeException;
 /**
  * Generates a Lean project from an explicit value-object mapping and verifies
  * every structural extensionality theorem through real Lean.
- */
+  * @api
+  */
 final class ValueObjectLeanVerifier
 {
     public function __construct(

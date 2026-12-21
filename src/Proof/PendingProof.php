@@ -8,6 +8,9 @@ use Closure;
 use Pest\Formal\Dsl\VariableDeclaration;
 use Pest\PendingCalls\TestCall;
 
+/**
+ * @api
+ */
 final class PendingProof
 {
     public function __construct(

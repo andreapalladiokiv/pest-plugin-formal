@@ -14,7 +14,8 @@ use Pest\Formal\Expression\ExpressionType;
  * Stable identity of a property: its name plus a SHA-256 fingerprint of the
  * typed bindings, assumption and conclusion. Changing any expression makes an
  * old witness stale.
- */
+  * @api
+  */
 final readonly class PropertyIdentity
 {
     public const string ALGORITHM = 'sha256-v1';

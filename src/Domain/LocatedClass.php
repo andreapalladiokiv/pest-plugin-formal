@@ -7,6 +7,9 @@ namespace Pest\Formal\Domain;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Node\Stmt\Class_;
 
+/**
+ * @api
+ */
 final readonly class LocatedClass
 {
     /**

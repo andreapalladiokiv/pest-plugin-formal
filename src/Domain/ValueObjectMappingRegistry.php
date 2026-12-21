@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Registry of opt-in value-object mappings. Validation resolves nested
  * value-object references and reports dependency cycles with field locations.
- */
+  * @api
+  */
 final class ValueObjectMappingRegistry
 {
     /** @var array<string, ValueObjectMapping> */

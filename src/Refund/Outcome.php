@@ -6,6 +6,9 @@ namespace Pest\Formal\Refund;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 enum Outcome: string
 {
     case Processed = 'processed';

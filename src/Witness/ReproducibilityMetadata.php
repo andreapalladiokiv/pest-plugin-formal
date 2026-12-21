@@ -6,6 +6,9 @@ namespace Pest\Formal\Witness;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class ReproducibilityMetadata
 {
     /**

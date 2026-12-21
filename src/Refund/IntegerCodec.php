@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Encodes model integers as decimal JSON strings and decodes them without
  * passing through floating point. This preserves large integers losslessly in
  * JSON fixtures.
- */
+  * @api
+  */
 final class IntegerCodec
 {
     public static function encode(int $value): string

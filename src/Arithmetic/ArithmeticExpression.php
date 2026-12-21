@@ -8,7 +8,8 @@ namespace Pest\Formal\Arithmetic;
  * Integer-only arithmetic expression used as input to range and divisor
  * obligations. It is a separate model from the property DSL so unsupported
  * PHP source constructs never enter the proof fragment implicitly.
- */
+  * @api
+  */
 interface ArithmeticExpression
 {
     /**

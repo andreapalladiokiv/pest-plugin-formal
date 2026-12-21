@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain;
 
 use Pest\Formal\Verification\VerificationResult;
 
+/**
+ * @api
+ */
 final readonly class ValueObjectModelReport
 {
     /**

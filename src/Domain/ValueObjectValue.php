@@ -11,7 +11,8 @@ use ReflectionClass;
  * Structural representation of one explicitly mapped immutable value object.
  * Field values are validated strictly; object identity is never used for
  * equality.
- */
+  * @api
+  */
 final readonly class ValueObjectValue
 {
     /**

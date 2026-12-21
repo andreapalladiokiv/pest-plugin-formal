@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * An immutable event produced by a transition. Events are the only inputs to
  * event application, which is shared by proof obligations and scenarios.
- */
+  * @api
+  */
 final readonly class StatefulEvent
 {
     /**

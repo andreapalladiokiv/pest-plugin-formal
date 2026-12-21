@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Explicit connection between a PHP stateful specification and a Lean model.
  * It names the Lean state/command/outcome types, initial expression and
  * transition expression used to generate proof obligations.
- */
+  * @api
+  */
 final readonly class StatefulLeanModel
 {
     /**

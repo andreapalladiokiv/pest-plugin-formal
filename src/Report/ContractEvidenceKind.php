@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Report;
 
+/**
+ * @api
+ */
 enum ContractEvidenceKind: string
 {
     case ModelProof = 'model_proof';

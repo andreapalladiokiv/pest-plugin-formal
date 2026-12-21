@@ -6,6 +6,9 @@ namespace Pest\Formal\Arithmetic;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticVariable implements ArithmeticExpression
 {
     public function __construct(public string $name)

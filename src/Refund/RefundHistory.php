@@ -12,7 +12,8 @@ use Pest\Formal\Stateful\HistoryCommand;
 /**
  * Replayable refund history loaded from or saved to disk. Keys and dependencies
  * are stable across shrinking; every dependency must name an earlier command.
- */
+  * @api
+  */
 final readonly class RefundHistory
 {
     public const string FORMAT = 'pest-formal-refund-history';

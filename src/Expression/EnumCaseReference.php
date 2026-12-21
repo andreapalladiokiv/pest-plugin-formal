@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Reference to one finite PHP enum case, mapped to a distinct Lean
  * constructor with strict case identity.
- */
+  * @api
+  */
 final readonly class EnumCaseReference implements Expression
 {
     public function __construct(

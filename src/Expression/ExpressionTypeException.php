@@ -6,4 +6,7 @@ namespace Pest\Formal\Expression;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final class ExpressionTypeException extends InvalidArgumentException {}

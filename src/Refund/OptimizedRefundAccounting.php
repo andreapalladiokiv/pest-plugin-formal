@@ -8,7 +8,8 @@ namespace Pest\Formal\Refund;
  * Independent optimized accounting path: duplicate IDs are checked through a
  * hash map and the running counter plus processed-amount total are maintained
  * incrementally instead of scanning all records on every step.
- */
+  * @api
+  */
 final class OptimizedRefundAccounting
 {
     /**

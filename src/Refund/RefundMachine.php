@@ -18,7 +18,8 @@ use Pest\Formal\Stateful\StatefulSpecification;
 /**
  * Canonical PHP executable adapter for the refund transition system. It is a
  * model adapter, not an automatic translation of consumer PHP code (ADR 0001).
- */
+  * @api
+  */
 final class RefundMachine implements RefundImplementation
 {
     public const string COMMAND_SUBMIT = 'refund.submit';

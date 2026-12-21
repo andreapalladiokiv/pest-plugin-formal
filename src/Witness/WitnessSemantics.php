@@ -6,6 +6,9 @@ namespace Pest\Formal\Witness;
 
 use Pest\Formal\Semantics\DeclaredSemantics;
 
+/**
+ * @api
+ */
 final readonly class WitnessSemantics
 {
     public function __construct(

@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Explicit result of a modelled PHP integer operation: an in-range value or a
  * distinguished overflow/exception outcome. Overflow is never collapsed into
  * mathematical integer arithmetic or silently coerced to an int.
- */
+  * @api
+  */
 final readonly class PhpArithmeticOutcome
 {
     private function __construct(

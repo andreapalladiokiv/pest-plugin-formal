@@ -6,7 +6,8 @@ namespace Pest\Formal\Arithmetic;
 
 /**
  * Formal outcome classes kept separate from unbounded mathematical integers.
- */
+  * @api
+  */
 enum ArithmeticOutcomeKind: string
 {
     case Value = 'value';

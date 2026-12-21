@@ -7,6 +7,9 @@ namespace Pest\Formal\Domain;
 use InvalidArgumentException;
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class ValueObjectMapping
 {
     /**

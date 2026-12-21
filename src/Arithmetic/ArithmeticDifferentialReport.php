@@ -7,6 +7,9 @@ namespace Pest\Formal\Arithmetic;
 use Pest\Formal\Source\PhpTargetPlatform;
 use RuntimeException;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticDifferentialReport
 {
     public const string FORMAT = 'pest-formal-arithmetic-discrepancies';

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Refund;
 
+/**
+ * @api
+ */
 final readonly class SplitComparisonResult
 {
     public function __construct(

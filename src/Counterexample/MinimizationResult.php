@@ -6,6 +6,9 @@ namespace Pest\Formal\Counterexample;
 
 use Pest\Formal\Witness\Witness;
 
+/**
+ * @api
+ */
 final readonly class MinimizationResult
 {
     /**

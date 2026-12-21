@@ -6,4 +6,7 @@ namespace Pest\Formal\Witness;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 class InvalidWitnessException extends InvalidArgumentException {}

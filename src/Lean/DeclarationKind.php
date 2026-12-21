@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Lean;
 
+/**
+ * @api
+ */
 enum DeclarationKind: string
 {
     case Theorem = 'theorem';

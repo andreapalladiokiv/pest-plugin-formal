@@ -31,6 +31,7 @@ if (! function_exists(__NAMESPACE__.'\prove')) {
      * The declaration must be fully qualified (for example `Formal.smoke`). By
      * default the Lean module is inferred from the declaration prefix; use
      * `->module()` when the declaration lives in another imported module.
+     * @api
      */
     function prove(string $declaration, ?string $expectedProposition = null): PendingProof
     {
@@ -55,6 +56,7 @@ if (! function_exists(__NAMESPACE__.'\contract')) {
      * Requires/Ensures attributes on the method when discover() is called.
      * Attributes are optional; without either declaration the contract stays
      * on the model-only path.
+     * @api
      */
     function contract(string $class, string $method): PendingContract
     {
@@ -67,6 +69,7 @@ if (! function_exists(__NAMESPACE__.'\domainContract')) {
      * Registers a Pest test that validates domain contract attributes before
      * invoking Lean. Invalid fields, enum cases and operand types fail with
      * their PHP source locations from the shared resolver.
+     * @api
      */
     function domainContract(
         string $class,
@@ -97,6 +100,7 @@ if (! function_exists(__NAMESPACE__.'\domainContract')) {
 if (! function_exists(__NAMESPACE__.'\integer')) {
     /**
      * Declares an unbounded mathematical integer variable for forAll().
+     * @api
      */
     function integer(): VariableDeclaration
     {
@@ -107,6 +111,7 @@ if (! function_exists(__NAMESPACE__.'\integer')) {
 if (! function_exists(__NAMESPACE__.'\finiteEnum')) {
     /**
      * Declares a variable ranging over every case of a finite PHP enum.
+     * @api
      */
     function finiteEnum(string $enumClass): VariableDeclaration
     {
@@ -117,6 +122,7 @@ if (! function_exists(__NAMESPACE__.'\finiteEnum')) {
 if (! function_exists(__NAMESPACE__.'\boolean')) {
     /**
      * Declares a Boolean variable for forAll().
+     * @api
      */
     function boolean(): VariableDeclaration
     {
@@ -131,6 +137,7 @@ if (! function_exists(__NAMESPACE__.'\conform')) {
      * separately from Lean theorem proof results.
      *
      * @param  (Closure(int, \Pest\Formal\Refund\Scenario, \Pest\Formal\Refund\ScenarioStep, ?string): string)|null  $replayCommand
+     * @api
      */
     function conform(
         string $name,
@@ -166,6 +173,7 @@ if (! function_exists(__NAMESPACE__.'\counterexample')) {
      * failing replays fail with the recorded report and replay command.
      *
      * @param  (Closure(mixed...): mixed)|null  $phpPredicate
+     * @api
      */
     function counterexample(
         string $name,

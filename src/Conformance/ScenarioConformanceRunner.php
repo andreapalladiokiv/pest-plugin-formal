@@ -13,7 +13,8 @@ use Pest\Formal\Refund\ScenarioStep;
  * Replays generated scenarios against an independent PHP implementation and
  * reports the first divergence. Conformance counts are kept separate from
  * Lean theorem verification results.
- */
+  * @api
+  */
 final class ScenarioConformanceRunner
 {
     /**

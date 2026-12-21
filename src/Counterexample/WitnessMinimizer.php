@@ -19,7 +19,8 @@ use RuntimeException;
  * an explicit attempt budget. Each accepted integer value has strictly
  * smaller absolute magnitude (Booleans shrink true -> false), so the descent
  * always terminates even without exhausting the budget.
- */
+  * @api
+  */
 final class WitnessMinimizer
 {
     public function __construct(

@@ -10,6 +10,9 @@ use Pest\Formal\Refund\RefundRequest;
 use Pest\Formal\Refund\RefundState;
 use Pest\Formal\Refund\StepKind;
 
+/**
+ * @api
+ */
 final readonly class ConformanceFailure
 {
     public function __construct(

@@ -6,6 +6,9 @@ namespace Pest\Formal\Arithmetic;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticBoundaryCase
 {
     public function __construct(

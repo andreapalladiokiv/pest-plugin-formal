@@ -15,7 +15,8 @@ use Throwable;
  * Replays a candidate assignment against both the declared semantics and an
  * optional PHP predicate. The declared semantics is always rechecked first:
  * a stale or non-refuting candidate is a model failure, never a refutation.
- */
+  * @api
+  */
 final readonly class PhpReplay
 {
     public function __construct(

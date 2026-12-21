@@ -7,6 +7,9 @@ namespace Pest\Formal\Domain\Contract;
 use Pest\Formal\Domain\MappedType;
 use Pest\Formal\Domain\MappedTypeKind;
 
+/**
+ * @api
+ */
 final readonly class ResolvedType
 {
     private function __construct(

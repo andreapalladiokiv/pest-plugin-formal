@@ -6,6 +6,9 @@ namespace Pest\Formal\Report;
 
 use PHPUnit\Framework\AssertionFailedError;
 
+/**
+ * @api
+ */
 final class ContractCheckFailed extends AssertionFailedError
 {
     public function __construct(public readonly ContractEvidence $evidence)

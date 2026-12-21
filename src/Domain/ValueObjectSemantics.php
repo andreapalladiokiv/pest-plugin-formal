@@ -7,7 +7,8 @@ namespace Pest\Formal\Domain;
 /**
  * Structural equality for explicitly mapped immutable value objects. Equality
  * compares mapped fields recursively and never relies on PHP object identity.
- */
+  * @api
+  */
 final readonly class ValueObjectSemantics
 {
     public function __construct(

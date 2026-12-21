@@ -7,6 +7,9 @@ namespace Pest\Formal\Refund;
 use InvalidArgumentException;
 use JsonException;
 
+/**
+ * @api
+ */
 final readonly class ScenarioFixture
 {
     public const string FORMAT = 'pest-formal-refund-scenarios';

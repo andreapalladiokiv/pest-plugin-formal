@@ -12,7 +12,8 @@ use InvalidArgumentException;
  * Variables are enumerated in property binding order, integers ascending from
  * integerMin to integerMax and Booleans false then true, until a violation is
  * found or maxAssignments complete assignments have been examined.
- */
+  * @api
+  */
 final readonly class SearchLimits
 {
     public function __construct(

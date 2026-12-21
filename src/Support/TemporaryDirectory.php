@@ -6,6 +6,9 @@ namespace Pest\Formal\Support;
 
 use RuntimeException;
 
+/**
+ * @internal
+ */
 final class TemporaryDirectory
 {
     private bool $removed = false;

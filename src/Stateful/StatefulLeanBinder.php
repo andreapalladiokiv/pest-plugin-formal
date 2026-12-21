@@ -6,6 +6,9 @@ namespace Pest\Formal\Stateful;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class StatefulLeanBinder
 {
     public function __construct(

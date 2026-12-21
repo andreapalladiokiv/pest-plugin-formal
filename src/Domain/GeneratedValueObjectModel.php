@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
+/**
+ * @api
+ */
 final readonly class GeneratedValueObjectModel
 {
     /**

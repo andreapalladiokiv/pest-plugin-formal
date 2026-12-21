@@ -10,7 +10,8 @@ use Pest\Formal\Domain\ValueObjectMappingRegistry;
  * Pest-facing validation adapter. It delegates all name, field, enum-case and
  * operand-type resolution to the shared DomainContractResolver used by the
  * optional PHPStan rule.
- */
+  * @api
+  */
 final class DomainContractValidator
 {
     private readonly DomainContractResolver $resolver;

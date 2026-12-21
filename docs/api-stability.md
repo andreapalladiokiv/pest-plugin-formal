@@ -1,0 +1,58 @@
+# Public API stability for 1.0.0-RC.1
+
+The 1.0 release candidate freezes the surface below. Stable items follow
+semantic versioning: backward-compatible additions are allowed in 1.x, while
+removals or incompatible changes require a 2.0. Experimental items are opt-in,
+may change or disappear, and must not be required for a passing CI run.
+Deferred items are explicitly not part of 1.0.
+
+`@api` docblocks mark stable public entry points; `@internal` marks cache and
+temporary-directory support classes that are not part of the supported surface.
+The `Pest\Formal\*` namespace remains the package namespace; classes not listed
+as stable are implementation details unless documented as experimental.
+
+## Classification
+
+| Area | Classification | Surface and reasons |
+| --- | --- | --- |
+| Pest DSL | **Stable** | `prove()`, `integer()`, `boolean()`, `finiteEnum()`, `forAll`/`assuming`/`that`, `PendingProof`, `ProofDefinition`, `ProofVerificationFailed`, `Pest\Formal\Dsl\*`, `Pest\Formal\Expression\*`. Working README quickstart, property fixture and contract fixtures depend on this surface; syntax rejection is fail-closed. |
+| Contracts and domain validation | **Stable** | `contract()`, `domainContract()`, `Requires`/`Ensures` attributes, `Pest\Formal\Contract\*`, `Pest\Formal\Domain\*`, `Pest\Formal\Report\ContractEvidence*`, `ContractReport`, `ContractEvidenceReporter`, `ContractCheckFailed`. Evidence kinds stay distinct and never upgrade sampled checks to proofs. |
+| Lean runner and verification | **Stable** | `Pest\Formal\Lean` core (`LeanProject`, `LeanRunner`, results, diagnostics), `Pest\Formal\Verification\*` (`TheoremVerifier`, `AxiomPolicy`, results/outcomes), `Pest\Formal\Property\PropertyVerifier`. The Lean project is pinned to `v4.37.1`; `ProcessRunner` is an internal testing seam. |
+| Counterexamples and witnesses | **Stable** | `Witness` format v1 (`pest-formal-witness`), `Pest\Formal\Witness\*`, `Pest\Formal\Replay\*`, `Pest\Formal\Semantics\*`, bounded search/minimizer/replay in `Pest\Formal\Counterexample\*` except the opt-in Z3 search. |
+| Refund model and conformance | **Stable** | `Pest\Formal\Refund\*` model/scenarios/replay/snapshots/history shrinking, `Pest\Formal\Conformance\*`, `conform()`, standalone `examples/refund`. Lean theorem specs and scenario format are versioned. |
+| Stateful properties and arithmetic | **Stable** | `Pest\Formal\Stateful\*` commands/events/base-preservation obligations/exploration, `Pest\Formal\Arithmetic\*` unbounded model, PHP 8.4 bounds, safety obligations and differential suite. Arithmetic evidence is model-only, never PHP source translation. |
+| Reports and CLI | **Stable** | `bin/pest-formal verify|replay|minimize`; exit codes `0` success/refuted, `1` verification/replay failure, `2` usage/config error, `3` empty selection; report schema `pest-formal-report` v1, check manifest `pest-formal-checks` v1; `Pest\Formal\Report\VerificationReport*`, `ReportCheck`, `ReportLocation`, `ReportDiagnostic`, `ReplayHint`, `ReportExitCode`, `ReportEvidenceKind`, `CheckManifest`, `CheckDefinition`, `CheckKind`. No timestamps; fields are versioned. |
+| Pest integration | **Stable** | Composer plugin registration (`Pest\Formal\Plugin`), normal Pest tests/filtering and `--parallel` worker isolation; tested with Pest 5.4.x. |
+| PHP compatibility | **Stable** | PHP 8.4 and 8.5 on 64-bit Linux/POSIX; see [compatibility.md](compatibility.md). |
+| PHPStan integration | **Stable, optional** | `Pest\Formal\Integration\PHPStan\DomainContractRule` is never auto-registered; configure it explicitly. Optional integration failure does not affect the core Pest plugin. |
+| Z3 backend | **Experimental** | `Pest\Formal\Smt\*` and `Counterexample\Z3CounterexampleSearch` are opt-in only (ADR 0002), not Composer requirements, and never turn `unsat` into a proof. Pinned Z3 4.13.4 is optional; output may change. |
+| Source extraction / translation boundary | **Experimental** | `Pest\Formal\Source\*` extraction and model adapters are prototype research only; `TranslatedObligation` evidence is always experimental non-proof evidence while ADR 0001 says no-go. `PhpTargetPlatform` is a stable target description used by arithmetic. |
+| Caching internals | **Internal** | `Pest\Formal\Cache\*` (`ArtifactCache`, fingerprint/payload classes) and `Pest\Formal\Support\TemporaryDirectory` are `@internal`; behavior is controlled through documented env/options and `docs/caching.md`. Cache schema `pest-formal-cache-artifact` v1 is an internal format. |
+
+## Experimental reasons
+
+- **Z3**: approved only as an opt-in adapter (ADR 0002). It is not required
+to run Lean proofs, no CI job depends on it, and search `unsat` remains search
+evidence rather than proof evidence.
+- **Source extraction/translation**: ADR 0001 declares automatic translation of
+PHP method bodies **no-go** for 1.0. Prototype extractors remain for research
+and contract evidence, with explicit experimental flags and source locations.
+
+## Deferred (not in 1.0)
+
+| Item | Status and reason |
+| --- | --- |
+| Automatic PHP source translation | **Deferred / no-go** (ADR 0001). DSL properties and explicit model adapters are the supported proof boundary; loss of overflow/exception semantics makes translation unsound for 1.0. |
+| Packagist publication and distribution-channel install | **Deferred** to release issue #33. The RC is validated from a path repository and exact `1.0.0-RC.1` version; no registry publication is performed yet. |
+| Support policy, deprecation process and final 1.0 manual | **Deferred** to #32 after the #31/#34 proof audit; RC docs describe the frozen surface and known limits only. |
+| Additional SMT solvers / general solver abstraction | **Deferred**; only the pinned opt-in Z3 adapter is approved. |
+| PHP < 8.4, Pest < 5.4, unpinned Lean toolchains, Windows/non-POSIX | **Deferred / unsupported**; tests and process isolation rely on PHP 8.4+ features and POSIX process groups/Lean `v4.37.1`. |
+
+## Breaking-change policy after 1.0
+
+- Stable PHP classes/functions and CLI commands keep their signatures and exit
+  codes; optional parameters may be added at the end.
+- JSON report/manifest/witness schemas are versioned; readers reject unknown
+  major versions instead of guessing.
+- Experimental APIs may change between minor releases and always carry an
+  explicit experimental flag/status in reports.

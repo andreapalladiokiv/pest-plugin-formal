@@ -10,7 +10,8 @@ use Pest\Formal\Stateful\HistoryFailure;
 /**
  * Detects the first divergence between the canonical model event path and an
  * independent PHP implementation for a replayable history.
- */
+  * @api
+  */
 final class RefundHistoryConformance
 {
     public function __construct(

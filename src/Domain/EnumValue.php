@@ -10,7 +10,8 @@ use Pest\Formal\Expression\SourceSpan;
 /**
  * Identity-preserving finite enum value. Unlike a backing scalar, equality is
  * strict case identity: class and case name must both match exactly.
- */
+  * @api
+  */
 final readonly class EnumValue
 {
     public function __construct(

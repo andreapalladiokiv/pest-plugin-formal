@@ -13,7 +13,8 @@ use Pest\Formal\Stateful\HistoryFailure;
  * command dependencies and the observed failure signature. Commands stay
  * keyed by stable identifiers so the minimized history is reproducible from
  * disk.
- */
+  * @api
+  */
 final class RefundHistoryShrinker
 {
     /**

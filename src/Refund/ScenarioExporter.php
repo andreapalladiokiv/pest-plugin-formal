@@ -12,7 +12,8 @@ use RuntimeException;
  * Exports deterministic replayable scenarios by running the Lean exporter,
  * which evaluates expected states with the refund model in
  * lean/Formal/Refund.lean.
- */
+  * @api
+  */
 final class ScenarioExporter
 {
     public const int DEFAULT_STEPS = 8;

@@ -26,7 +26,8 @@ use Throwable;
  * Reports contract evidence without conflating model proofs, unvalidated
  * translated obligations and sampled PHP checks. Every failure carries the
  * method, contract, PHP source location and assumptions.
- */
+  * @api
+  */
 final class ContractEvidenceReporter
 {
     public function __construct(

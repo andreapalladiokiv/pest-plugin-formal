@@ -20,7 +20,8 @@ use ReflectionClass;
 /**
  * Locates the exact PHP class AST and source text without executing the class.
  * Shared by value-object mapping validation and domain contract resolution.
- */
+  * @api
+  */
 final class ClassSourceLocator
 {
     /** @var array<string, LocatedClass> */

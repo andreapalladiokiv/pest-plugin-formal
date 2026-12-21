@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain;
 
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class ValueObjectField
 {
     public function __construct(

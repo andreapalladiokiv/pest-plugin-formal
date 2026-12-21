@@ -12,7 +12,8 @@ use Symfony\Component\Process\Process;
 /**
  * Runs native PHP arithmetic cases in a real PHP subprocess. Inputs and outputs
  * cross the process boundary as lossless decimal JSON strings.
- */
+  * @api
+  */
 final class PhpArithmeticProbe
 {
     public readonly string $scriptPath;

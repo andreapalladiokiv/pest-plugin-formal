@@ -20,7 +20,8 @@ use Pest\Formal\Witness\Witness;
  * declared-semantics violation first, classify optional PHP replay, minimize
  * within a fixed budget while preserving the classification, and attach a
  * reproducible replay command.
- */
+  * @api
+  */
 final readonly class CounterexampleReplay
 {
     public function __construct(

@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 enum MappedTypeKind: string
 {
     case Integer = 'integer';
@@ -17,7 +20,8 @@ enum MappedTypeKind: string
 /**
  * Explicit domain type used in value-object field mappings. Only these types
  * cross the mapping boundary; there is no implicit scalar conversion.
- */
+  * @api
+  */
 final readonly class MappedType
 {
     private function __construct(

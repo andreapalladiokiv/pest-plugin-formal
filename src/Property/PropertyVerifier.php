@@ -18,7 +18,8 @@ use RuntimeException;
  * Generates deterministic Lean obligations for a typed property and verifies
  * them with the existing Lean runner/verifier. A failed tactic is reported as
  * a proof failure, never as a counterexample.
- */
+  * @api
+  */
 final class PropertyVerifier
 {
     public function __construct(

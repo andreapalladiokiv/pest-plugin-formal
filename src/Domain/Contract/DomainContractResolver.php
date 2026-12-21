@@ -36,7 +36,8 @@ use PhpParser\ParserFactory;
  * and the optional PHPStan rule both call this class so misspelled fields,
  * stale enum cases and incompatible operand types produce the same
  * source-located diagnostics.
- */
+  * @api
+  */
 final class DomainContractResolver
 {
     private const string EXPRESSION_PREFIX = '<?php return ';

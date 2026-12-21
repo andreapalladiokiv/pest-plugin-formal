@@ -6,6 +6,9 @@ namespace Pest\Formal\Stateful;
 
 use Pest\Formal\Verification\VerificationResult;
 
+/**
+ * @api
+ */
 final readonly class StatefulProofReport
 {
     public readonly AssuranceBasis $basis;

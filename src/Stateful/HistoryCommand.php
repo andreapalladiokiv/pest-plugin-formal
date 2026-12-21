@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * A command recorded in a replayable history. `dependsOn` names earlier
  * command keys that must stay in the history, so shrinking cannot remove a
  * dependency needed by a later step.
- */
+  * @api
+  */
 final readonly class HistoryCommand
 {
     /**

@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Result of bounded exploration. It is explicitly not an inductive proof: it
  * only checks the finite command/outcome tree within the configured limits.
- */
+  * @api
+  */
 final readonly class ExplorationReport
 {
     public readonly AssuranceBasis $basis;

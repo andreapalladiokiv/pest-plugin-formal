@@ -7,6 +7,9 @@ namespace Pest\Formal\Arithmetic;
 use Pest\Formal\Verification\VerificationStatus;
 use Pest\Formal\Verification\VerificationResult;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticSafetyReport
 {
     /**

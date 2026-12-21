@@ -6,6 +6,9 @@ namespace Pest\Formal\Expression;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final class VariableEnvironment
 {
     /** @var array<string, VariableBinding> */

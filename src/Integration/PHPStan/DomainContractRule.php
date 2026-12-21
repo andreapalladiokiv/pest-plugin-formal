@@ -23,7 +23,8 @@ use PhpParser\Node;
  * opt in with a phpstan.neon service entry and mapping provider classes.
  *
  * @implements Rule<InClassNode>
- */
+  * @api
+  */
 final class DomainContractRule implements Rule
 {
     /**

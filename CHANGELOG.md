@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to `sanchous98/pest-plugin-formal` are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow semantic versioning.
+
+## [1.0.0-RC.1] - 2026-12-21
+
+First release candidate freezing the 1.0 public surface. Not yet published to
+Packagist; validate from the path repository as described in
+[docs/release-candidate.md](docs/release-candidate.md).
+
+### Added
+
+- Typed property DSL (`prove()->forAll()->assuming()->that()`), deterministic
+  hygienic Lean obligations, contradictory-assumption detection and explicit
+  axiom policy enforcement.
+- Bounded Lean process runner with paths-with-spaces support, timeouts and
+  process-group cleanup; governance source locations and diagnostics.
+- Content-addressed proof cache keyed by source, transitive imports, toolchain,
+  options and axiom policy, with checksummed atomic writes, per-key locking,
+  cancellation recovery and project-scoped parallel-worker isolation
+  ([docs/caching.md](docs/caching.md)).
+- Versioned JSON verification report (`pest-formal-report` v1), check manifest
+  (`pest-formal-checks` v1), replay hints, required/optional check policy and
+  stable CLI exit codes `0`/`1`/`2`/`3` ([docs/reports.md](docs/reports.md)).
+- Clean PHP 8.4/8.5 + Pest 5.4 + Lean 4.37.1 compatibility fixture matrix,
+  including filtered and `--parallel` runs ([docs/compatibility.md](docs/compatibility.md)).
+- Refund executable model, deterministic scenarios, replayable conformance
+  checks, stateful command/event/obligation helpers, snapshot/optimized replay
+  equivalence, history shrinking and standalone `examples/refund`.
+- Contract declarations/attributes, source-mapped evidence reporting (model
+  proofs, experimental translated evidence, sampled PHP checks), immutable
+  value-object mappings, domain contract validation and optional PHPStan rule.
+- Counterexample search/minimization/replay, versioned witness format v1 and
+  opt-in pinned Z3 adapter (experimental).
+- PHP 8.4 arithmetic outcome model, range/valid-divisor safety obligations and
+  deterministic boundary differential suite with replayable discrepancies.
+- Public API stability classification ([docs/api-stability.md](docs/api-stability.md))
+  and release-candidate validation script/fixture.
+
+### Changed
+
+- Composer package metadata now identifies version `1.0.0-RC.1`, package
+  `sanchous98/pest-plugin-formal` and MIT license while remaining installable
+  through path repositories.
+- Proof verification results include optional cache key / cache-hit metadata;
+  existing `describe()` output and verification semantics are preserved.
+- CLI `verify` uses ECS-style stable text headings and versioned JSON output;
+  `replay`/`minimize` keep their previous behavior and share documented exit
+  codes.
+
+### Deferred / Known limitations
+
+- Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
+  extraction remains experimental and never produces proof evidence.
+- Z3 support is opt-in experimental and never required by Composer or CI.
+- Packagist publication is deferred to #33; proof-audit/support-policy items
+  #31/#32/#34 remain release blockers listed in
+  [docs/release-candidate.md](docs/release-candidate.md).

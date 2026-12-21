@@ -19,7 +19,8 @@ use ReflectionEnum;
  * Finite PHP enum description mapped to distinct Lean constructors. Case
  * names are preserved as constructor identities; case order follows the PHP
  * declaration so exhaustiveness diagnostics are deterministic.
- */
+  * @api
+  */
 final class FiniteEnum
 {
     /** @var array<string, self> */

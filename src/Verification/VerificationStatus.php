@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Verification;
 
+/**
+ * @api
+ */
 enum VerificationStatus: string
 {
     case Verified = 'verified';

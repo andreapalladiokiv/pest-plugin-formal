@@ -7,6 +7,9 @@ namespace Pest\Formal\Verification;
 use Pest\Formal\Lean\DeclarationInspection;
 use Pest\Formal\Lean\Diagnostic;
 
+/**
+ * @api
+ */
 final readonly class VerificationResult
 {
     /**

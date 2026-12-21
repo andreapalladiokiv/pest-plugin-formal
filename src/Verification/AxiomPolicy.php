@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Verification;
 
+/**
+ * @api
+ */
 final readonly class AxiomPolicy
 {
     /** @var list<string> */

@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * Canonical, source-independent string form of a typed expression.
  * Shared by property fingerprints and contract equivalence checks.
- */
+  * @api
+  */
 final class ExpressionCanonicalizer
 {
     public static function canonical(Expression $expression): string

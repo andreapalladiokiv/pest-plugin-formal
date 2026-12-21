@@ -8,6 +8,9 @@ use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 
+/**
+ * @api
+ */
 final readonly class VariableDeclaration
 {
     public function __construct(

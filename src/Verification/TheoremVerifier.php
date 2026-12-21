@@ -12,6 +12,9 @@ use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Lean\LeanRunner;
 use Pest\Formal\Lean\LeanRunStatus;
 
+/**
+ * @api
+ */
 final class TheoremVerifier
 {
     public function __construct(

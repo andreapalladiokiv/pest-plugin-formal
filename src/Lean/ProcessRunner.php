@@ -8,6 +8,9 @@ use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
+/**
+ * @internal
+ */
 final class ProcessRunner
 {
     private const float POLL_INTERVAL_MICROSECONDS = 10_000.0;

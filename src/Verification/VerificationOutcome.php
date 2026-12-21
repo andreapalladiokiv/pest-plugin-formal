@@ -9,6 +9,9 @@ use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Witness\PropertyIdentity;
 use Pest\Formal\Witness\Witness;
 
+/**
+ * @api
+ */
 final readonly class VerificationOutcome
 {
     /**

@@ -8,6 +8,9 @@ use Pest\Formal\Replay\ReplayReport;
 use Pest\Formal\Witness\PropertyIdentity;
 use Pest\Formal\Witness\Witness;
 
+/**
+ * @api
+ */
 final readonly class CounterexampleReplayResult
 {
     public function __construct(

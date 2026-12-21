@@ -6,6 +6,9 @@ namespace Pest\Formal\Refund;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class ScenarioStep
 {
     public function __construct(

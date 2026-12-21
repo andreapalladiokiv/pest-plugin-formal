@@ -6,6 +6,9 @@ namespace Pest\Formal\Counterexample;
 
 use InvalidArgumentException;
 
+/**
+ * @api
+ */
 final readonly class MinimizationBudget
 {
     public const int DEFAULT_MAX_ATTEMPTS = 200;

@@ -19,7 +19,8 @@ use Pest\Formal\Witness\Witness;
  *
  * It is deliberately not a proof engine: exhausting the bounds or the
  * assignment budget returns `unknown`, never `proven`.
- */
+  * @api
+  */
 final readonly class BoundedCounterexampleSearch
 {
     public const string GENERATOR = 'bounded-search-v1';

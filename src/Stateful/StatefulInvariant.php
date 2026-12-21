@@ -11,7 +11,8 @@ use InvalidArgumentException;
  * A state invariant with both an executable PHP predicate and the explicit
  * Lean proposition/proofs used to generate base and preservation obligations.
  * The Lean fields are an explicit model adapter; PHP source is never translated.
- */
+  * @api
+  */
 final readonly class StatefulInvariant
 {
     /**

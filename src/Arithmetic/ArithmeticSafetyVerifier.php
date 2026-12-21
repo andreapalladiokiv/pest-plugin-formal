@@ -13,7 +13,8 @@ use RuntimeException;
  * Writes generated range and divisor obligations into an isolated Lean
  * project and verifies every theorem independently. Missing evidence stays a
  * failed/unknown verification, never a counterexample or a source proof.
- */
+  * @api
+  */
 final class ArithmeticSafetyVerifier
 {
     public function __construct(

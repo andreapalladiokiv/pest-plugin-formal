@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Expression;
 
+/**
+ * @api
+ */
 final readonly class BinaryExpression implements Expression
 {
     public function __construct(

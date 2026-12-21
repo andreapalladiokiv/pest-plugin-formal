@@ -7,7 +7,8 @@ namespace Pest\Formal\Expression;
 /**
  * Shared type identity helpers for enum-bearing expressions. Strict enum
  * identity includes the declaring PHP enum class, never a backing scalar.
- */
+  * @api
+  */
 final class ExpressionDescriptions
 {
     public static function enumClass(Expression $expression): ?string

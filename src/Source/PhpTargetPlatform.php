@@ -12,7 +12,8 @@ namespace Pest\Formal\Source;
  * integers, overflow promotion, strict typing and exceptional paths were
  * observed. A different runtime (for example a 32-bit build or PHP 8.3) is
  * rejected instead of silently inheriting assumptions that do not hold.
- */
+  * @api
+  */
 final readonly class PhpTargetPlatform
 {
     public const string TARGET = 'php-8.4-64bit';

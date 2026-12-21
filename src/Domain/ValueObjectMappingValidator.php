@@ -17,7 +17,8 @@ use ReflectionClass;
  * Validates an explicit immutable value-object mapping against the exact PHP
  * class source. Mutable fields, unmapped fields, type/coercion mismatches and
  * malformed signatures fail closed with a source location.
- */
+  * @api
+  */
 final class ValueObjectMappingValidator
 {
     public function __construct(

@@ -7,6 +7,9 @@ namespace Pest\Formal\Dsl;
 use Pest\Formal\Expression\SourceSpan;
 use RuntimeException;
 
+/**
+ * @api
+ */
 final class ParseException extends RuntimeException
 {
     public function __construct(

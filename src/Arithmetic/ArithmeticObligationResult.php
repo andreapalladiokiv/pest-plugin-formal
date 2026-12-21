@@ -6,6 +6,9 @@ namespace Pest\Formal\Arithmetic;
 
 use Pest\Formal\Verification\VerificationResult;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticObligationResult
 {
     public function __construct(

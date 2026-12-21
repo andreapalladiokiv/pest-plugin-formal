@@ -13,7 +13,8 @@ use RuntimeException;
  * and exceptional outcomes. Operations are evaluated with arbitrary-precision
  * decimal integers and then checked against the declared target bounds, so the
  * model is independent of native PHP overflow promotion.
- */
+  * @api
+  */
 final readonly class PhpArithmeticModel implements ArithmeticModel
 {
     public function __construct(

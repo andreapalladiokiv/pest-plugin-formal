@@ -9,7 +9,8 @@ use InvalidArgumentException;
 /**
  * A concrete command value sent to a stateful specification. The command name
  * selects the transition rule and arguments carry its typed payload.
- */
+  * @api
+  */
 final readonly class StatefulCommand
 {
     /**

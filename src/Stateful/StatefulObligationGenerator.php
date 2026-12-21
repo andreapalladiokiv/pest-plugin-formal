@@ -11,7 +11,8 @@ use InvalidArgumentException;
  * explicit Lean stateful model adapter. The generated module contains ordinary
  * Lean theorems intended for unbounded induction, clearly separate from
  * bounded exploration.
- */
+  * @api
+  */
 final class StatefulObligationGenerator
 {
     public const string DEFAULT_MODULE = 'Formal.GeneratedStatefulObligations';

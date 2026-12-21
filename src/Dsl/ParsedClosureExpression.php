@@ -7,6 +7,9 @@ namespace Pest\Formal\Dsl;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\VariableBinding;
 
+/**
+ * @api
+ */
 final readonly class ParsedClosureExpression
 {
     /**

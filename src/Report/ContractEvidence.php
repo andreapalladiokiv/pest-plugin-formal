@@ -9,6 +9,9 @@ use Pest\Formal\Contract\MethodContract;
 use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Verification\VerificationOutcomeStatus;
 
+/**
+ * @api
+ */
 final readonly class ContractEvidence
 {
     /**

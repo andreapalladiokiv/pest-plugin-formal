@@ -10,7 +10,8 @@ use Pest\Formal\Source\PhpTargetPlatform;
 /**
  * Observation produced by executing a native PHP arithmetic expression in a
  * real subprocess, including runtime type or exception class.
- */
+  * @api
+  */
 final readonly class PhpArithmeticObservation
 {
     private function __construct(

@@ -14,7 +14,8 @@ use Pest\Formal\Witness\Witness;
  * outcome: search exhaustion, solver UNSAT, timeouts and unavailable solvers
  * can only produce `refuted`, `unknown`, `timeout`, `unsupported` or
  * `invalid_specification`.
- */
+  * @api
+  */
 final readonly class SearchResult
 {
     public function __construct(

@@ -14,7 +14,8 @@ use Pest\Formal\Expression\VariableEnvironment;
  * An arithmetic expression and its explicit preconditions for the model-only
  * safety obligation boundary. Maximum scope values are declared precondition
  * facts; extraction from PHP source is not implied and remains no-go.
- */
+  * @api
+  */
 final readonly class ArithmeticSafetySpecification
 {
     /**

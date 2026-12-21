@@ -25,7 +25,8 @@ use Pest\Formal\Expression\VariableReference;
  * This is the reference replay used to recheck SMT models, bounded search
  * witnesses and CLI replays. It never executes PHP closures and never uses
  * PHP floating point. Integer values are arbitrary precision decimal.
- */
+  * @api
+  */
 final readonly class DeclaredSemantics
 {
     public const string NAME = 'pest-formal.unbounded-integers';

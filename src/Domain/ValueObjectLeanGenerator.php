@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Compiles explicit immutable value-object mappings into Lean structures with
  * field-wise decidable equality and an extensionality theorem. Only mapped
  * fields cross the boundary; there are no implicit coercions.
- */
+  * @api
+  */
 final class ValueObjectLeanGenerator
 {
     public const string DEFAULT_MODULE = 'GeneratedValueObjectModel';

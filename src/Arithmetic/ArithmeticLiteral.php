@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Arithmetic;
 
+/**
+ * @api
+ */
 final readonly class ArithmeticLiteral implements ArithmeticExpression
 {
     public function __construct(public int $value) {}

@@ -10,7 +10,8 @@ use Pest\Formal\Conformance\RefundImplementation;
 /**
  * Compares live event application, full replay and snapshot restoration plus
  * suffix replay at generated split points (by default every 0..n split).
- */
+  * @api
+  */
 final class RefundHistoryComparator
 {
     public function __construct(

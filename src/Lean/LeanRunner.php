@@ -7,6 +7,9 @@ namespace Pest\Formal\Lean;
 use InvalidArgumentException;
 use Pest\Formal\Support\TemporaryDirectory;
 
+/**
+ * @api
+ */
 final class LeanRunner
 {
     private const string MODULE_PATTERN = '/^[A-Za-z_][A-Za-z0-9_\']*(?:\.[A-Za-z_][A-Za-z0-9_\']*)*$/';

@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain\Contract;
 
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class DomainDiagnostic
 {
     public function __construct(

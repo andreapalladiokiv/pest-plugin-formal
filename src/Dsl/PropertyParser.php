@@ -9,6 +9,9 @@ use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
 
+/**
+ * @api
+ */
 final class PropertyParser
 {
     public function __construct(

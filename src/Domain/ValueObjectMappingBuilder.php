@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain;
 
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final class ValueObjectMappingBuilder
 {
     /** @var list<FieldMapping> */

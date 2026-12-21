@@ -16,7 +16,8 @@ use RuntimeException;
  * with the explicit model sources and verifies every theorem with real Lean
  * and the usual axiom policy. A failing mutation fails verification here; it
  * is never turned into a bounded-exploration result.
- */
+  * @api
+  */
 final class StatefulObligationVerifier
 {
     public function __construct(

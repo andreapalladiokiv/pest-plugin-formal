@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Arithmetic;
 
+/**
+ * @api
+ */
 enum ArithmeticObligationKind: string
 {
     case Range = 'range';

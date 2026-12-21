@@ -8,6 +8,9 @@ use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
 
+/**
+ * @api
+ */
 final readonly class PropertySpecification
 {
     /**

@@ -25,7 +25,8 @@ use Pest\Formal\Obligation\LeanObligationGenerator;
  * Each obligation is a distinct theorem so a failure identifies exactly which
  * intermediate range or divisor precondition is missing. Obligations are
  * model-only; automatic PHP source translation remains no-go (ADR 0001).
- */
+  * @api
+  */
 final class ArithmeticSafetyObligationGenerator
 {
     public const string DEFAULT_MODULE = 'GeneratedArithmeticSafety';

@@ -16,7 +16,8 @@ use Pest\Formal\Expression\ExpressionType;
  * typed assignments and reproducibility metadata. It is accepted only after
  * shape validation and, when a property is supplied, freshness/completeness
  * checks against that property.
- */
+  * @api
+  */
 final readonly class Witness
 {
     public const string FORMAT = 'pest-formal-witness';

@@ -6,6 +6,9 @@ namespace Pest\Formal\Domain;
 
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class FieldMapping
 {
     public function __construct(
