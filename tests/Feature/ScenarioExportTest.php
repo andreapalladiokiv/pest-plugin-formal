@@ -6,6 +6,7 @@ use Pest\Formal\Refund\Outcome;
 use Pest\Formal\Refund\ScenarioExporter;
 use Pest\Formal\Refund\ScenarioFixture;
 use Pest\Formal\Refund\StepKind;
+use Pest\Formal\SelfVerification\SelfVerificationExporter;
 use Pest\Formal\Tests\Support\Tools;
 
 function fixtureSeedPath(int $seed): string
@@ -159,3 +160,25 @@ it('validates exporter bounds and round-trips seeded scenarios', function (): vo
         expect($step->expectedState->refunded)->toBeLessThanOrEqual($step->expectedState->captured);
     }
 });
+
+it('builds package Lean models before exporting from a clean project without prebuilt .lake output', function (): void {
+    $project = Tools::buildDirectory('scenario-export-clean').'/package';
+    Tools::ensureDirectory($project);
+
+    foreach (['lakefile.toml', 'lean-toolchain'] as $file) {
+        copy(Tools::root().'/'.$file, $project.'/'.$file);
+    }
+
+    Tools::copyDirectory(Tools::root().'/lean', $project.'/lean');
+    expect(is_dir($project.'/.lake'))->toBeFalse();
+
+    $scenarios = (new ScenarioExporter(projectDirectory: $project))->export(7, 4);
+    expect($scenarios->version)->toBe(1);
+    expect($scenarios->seed)->toBe(7);
+    expect($scenarios->scenario('seeded-7'))->not->toBeNull();
+
+    $selfVerification = (new SelfVerificationExporter(projectDirectory: $project))->export();
+    expect($selfVerification->version)->toBe(1);
+    expect($selfVerification->translationSamples)->toHaveCount(4);
+    expect($selfVerification->reportingSamples)->toHaveCount(11);
+})->group('lean');

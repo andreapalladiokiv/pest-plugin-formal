@@ -41,6 +41,8 @@ final class ScenarioExporter
             throw new RuntimeException("Lean scenario exporter not found: {$script}");
         }
 
+        $this->buildModel($projectDirectory);
+
         $outcome = $this->processes->run(
             ['lake', 'env', 'lean', '--run', $script, (string) $seed, (string) $steps],
             $projectDirectory,
@@ -69,6 +71,23 @@ final class ScenarioExporter
         ScenarioFixture::fromArray($decoded);
 
         return $json."\n";
+    }
+
+    private function buildModel(string $projectDirectory): void
+    {
+        $outcome = $this->processes->run(
+            ['lake', 'build', 'Formal.Refund'],
+            $projectDirectory,
+            $this->timeoutSeconds,
+        );
+
+        if (! $outcome->successful()) {
+            $details = $outcome->combinedOutput();
+
+            throw new RuntimeException(
+                'Lean refund model build failed'.($details !== '' ? ": {$details}" : '.'),
+            );
+        }
     }
 
     private function validateArguments(int $seed, int $steps): void

@@ -10,6 +10,7 @@ require_once dirname(__DIR__, 2).'/vendor/autoload.php';
 
 const RELEASE_VERSION = '1.0.0';
 const RELEASE_PACKAGE = 'sanchous98/pest-plugin-formal';
+const MAX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 
 $root = dirname(__DIR__, 2);
 $workDirectory = $root.'/build/release-1.0';
@@ -44,7 +45,7 @@ function removeTree(string $directory): void
     rmdir($directory);
 }
 
-function copyCleanFixture(string $source, string $destination): void
+function copyExampleTree(string $source, string $destination): void
 {
     if (! is_dir($destination) && ! mkdir($destination, 0o777, true) && ! is_dir($destination)) {
         throw new RuntimeException("Unable to create {$destination}");
@@ -61,7 +62,6 @@ function copyCleanFixture(string $source, string $destination): void
 
         if (in_array($top, ['vendor', '.lake', '.formal-cache', 'build', '.phpunit.cache'], true)
             || $relative === 'composer.lock'
-            || $relative === 'validate.php'
             || str_ends_with($relative, 'lake-manifest.json')
             || str_ends_with($relative, '.phpunit.result.cache')) {
             continue;
@@ -110,10 +110,11 @@ function composerCommand(): array
 
 /**
  * @param  list<string>  $command
+ * @param  array<string, string|false>|null  $environment
  */
-function runCommand(array $command, string $cwd, int $timeout = 300): Process
+function runCommand(array $command, string $cwd, int $timeout = 300, ?array $environment = null): Process
 {
-    $process = new Process($command, $cwd, null, null, $timeout);
+    $process = new Process($command, $cwd, $environment, null, $timeout);
     $process->run();
 
     return $process;
@@ -121,10 +122,11 @@ function runCommand(array $command, string $cwd, int $timeout = 300): Process
 
 /**
  * @param  list<string>  $command
+ * @param  array<string, string|false>|null  $environment
  */
-function requireSuccess(array $command, string $cwd, int $timeout = 300): string
+function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array $environment = null): string
 {
-    $process = runCommand($command, $cwd, $timeout);
+    $process = runCommand($command, $cwd, $timeout, $environment);
     $output = $process->getOutput().$process->getErrorOutput();
 
     if ($process->getExitCode() !== 0) {
@@ -132,6 +134,42 @@ function requireSuccess(array $command, string $cwd, int $timeout = 300): string
     }
 
     return $output;
+}
+
+function writeStableApiSmokeTest(string $project): void
+{
+    $directory = $project.'/tests';
+    if (! is_dir($directory) && ! mkdir($directory, 0o777, true) && ! is_dir($directory)) {
+        releaseFail("Unable to create smoke test directory: {$directory}");
+    }
+
+    file_put_contents($directory.'/ReleaseSmokeTest.php', <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+use Pest\Formal\Arithmetic\ArithmeticDifferentialSuite;
+use Pest\Formal\Refund\ScenarioExporter;
+use Pest\Formal\SelfVerification\SelfVerificationExporter;
+
+it('resolves default runtime resources from the installed package', function (): void {
+    $report = (new ArithmeticDifferentialSuite)->run();
+    expect($report->isClean())->toBeTrue($report->describe());
+    expect($report->totalCases)->toBe(324);
+    expect($report->matchedCases)->toBe(324);
+
+    $scenarios = (new ScenarioExporter)->export(7, 4);
+    expect($scenarios->version)->toBe(1);
+    expect($scenarios->seed)->toBe(7);
+    expect($scenarios->scenario('seeded-7'))->not->toBeNull();
+
+    $selfVerification = (new SelfVerificationExporter)->export();
+    expect($selfVerification->version)->toBe(1);
+    expect($selfVerification->translationSamples)->toHaveCount(4);
+    expect($selfVerification->reportingSamples)->toHaveCount(11);
+});
+
+PHP);
 }
 
 /**
@@ -148,7 +186,7 @@ function writeReleaseComposerJson(string $project, array $repositories): void
             'license' => 'MIT',
             'require' => [
                 'php' => '^8.4',
-                'pestphp/pest' => '^5.4',
+                'pestphp/pest' => '~5.4.0',
                 RELEASE_PACKAGE => RELEASE_VERSION,
             ],
             'repositories' => $repositories,
@@ -161,6 +199,148 @@ function writeReleaseComposerJson(string $project, array $repositories): void
             ],
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
     );
+}
+
+function inspectArchive(string $archive): void
+{
+    if (! is_file($archive) || filesize($archive) === 0) {
+        releaseFail("Dist archive was not created: {$archive}");
+    }
+
+    $size = filesize($archive);
+
+    if ($size > MAX_ARCHIVE_BYTES) {
+        releaseFail("Dist archive is unexpectedly large ({$size} bytes); packaging excludes are missing or incomplete.");
+    }
+
+    $entries = [];
+
+    try {
+        $phar = new PharData($archive);
+        $prefix = 'phar://'.$archive.'/';
+
+        foreach (new RecursiveIteratorIterator($phar) as $file) {
+            $path = $file->getPathname();
+
+            if (! str_starts_with($path, $prefix)) {
+                releaseFail("Unable to inspect archive entry path: {$path}");
+            }
+
+            $entries[] = str_replace('\\', '/', substr($path, strlen($prefix)));
+        }
+    } catch (Throwable $exception) {
+        releaseFail("Dist archive is not a readable zip file: {$archive} ({$exception->getMessage()})");
+    }
+
+    $required = [
+        'composer.json',
+        'LICENSE',
+        'README.md',
+        'CHANGELOG.md',
+        'RELEASE_NOTES.md',
+        'docs/manual.md',
+        'scripts/verify-self-theorems.php',
+        'bin/pest-formal',
+        'src/Plugin.php',
+        'src/Arithmetic/PhpArithmeticProbe.php',
+        'src/Refund/ScenarioExporter.php',
+        'src/SelfVerification/SelfVerificationExporter.php',
+        'lakefile.toml',
+        'lean-toolchain',
+        'lean/Formal.lean',
+        'lean/Formal/Refund.lean',
+        'lean/Formal/Scenarios.lean',
+        'lean/Formal/SelfVerification.lean',
+        'lean/Formal/SelfVerificationFixture.lean',
+        'fixtures/php-semantics/arithmetic-probe.php',
+        'examples/manual/tests/ManualTest.php',
+        'examples/manual/counterexample/property.php',
+        'examples/manual/counterexample/witness.json',
+        'examples/manual/counterexample/predicate.php',
+        'examples/manual/scenarios/refund.json',
+        'examples/manual/src/ManualRefundImplementation.php',
+        'examples/manual/src/ManualRefundService.php',
+        'examples/manual/lean/lean/Manual.lean',
+    ];
+
+    foreach ($required as $requiredEntry) {
+        if (! in_array($requiredEntry, $entries, true)) {
+            releaseFail("Dist archive is missing required runtime entry: {$requiredEntry}");
+        }
+    }
+
+    $forbiddenPrefixes = [
+        '.git/',
+        '.github/',
+        '.lake/',
+        '.formal-cache/',
+        '.phpunit.cache/',
+        'build/',
+        'vendor/',
+        'tests/',
+        'examples/refund/',
+    ];
+    $forbiddenSegments = [
+        '/vendor/',
+        '/.git/',
+        '/.github/',
+        '/.lake/',
+        '/.formal-cache/',
+        '/.phpunit.cache/',
+        '/build/',
+    ];
+
+    foreach ($entries as $entry) {
+        foreach ($forbiddenPrefixes as $prefix) {
+            if (str_starts_with($entry, $prefix)) {
+                releaseFail("Dist archive contains excluded path: {$entry}");
+            }
+        }
+
+        foreach ($forbiddenSegments as $segment) {
+            if (str_contains('/'.$entry, $segment)) {
+                releaseFail("Dist archive contains excluded nested path: {$entry}");
+            }
+        }
+
+        if (str_starts_with($entry, 'fixtures/') && $entry !== 'fixtures/php-semantics/arithmetic-probe.php') {
+            releaseFail("Dist archive contains unexpected fixture path: {$entry}");
+        }
+
+        if (in_array($entry, ['composer.lock', 'phpunit.xml', '.gitignore', '.gitattributes'], true)) {
+            releaseFail("Dist archive contains excluded root file: {$entry}");
+        }
+    }
+}
+
+function buildDistributionArchive(string $root, string $artifactDirectory): string
+{
+    if (! mkdir($artifactDirectory, 0o777, true) && ! is_dir($artifactDirectory)) {
+        releaseFail('Unable to create artifact directory.');
+    }
+
+    $baseName = 'sanchous98-pest-plugin-formal-'.RELEASE_VERSION;
+    $archive = $artifactDirectory.'/'.$baseName.'.zip';
+
+    if (is_file($archive)) {
+        unlink($archive);
+    }
+
+    $archiveOutput = requireSuccess([
+        ...composerCommand(),
+        'archive',
+        '--format=zip',
+        '--dir='.$artifactDirectory,
+        '--file='.$baseName,
+    ], $root, 180, ['COMPOSER_ROOT_VERSION' => RELEASE_VERSION]);
+
+    if (! is_file($archive)) {
+        releaseFail("Composer archive did not create the expected file: {$archive}\n{$archiveOutput}");
+    }
+
+    inspectArchive($archive);
+
+    return $archive;
 }
 
 function installAndVerify(string $channel, string $project): void
@@ -192,10 +372,23 @@ function installAndVerify(string $channel, string $project): void
         releaseFail("Unexpected installed version for {$channel}: ".var_export($foundVersion, true));
     }
 
-    if (! is_file($project.'/vendor/'.RELEASE_PACKAGE.'/src/Plugin.php')
-        || ! is_file($project.'/vendor/bin/pest')
-        || ! is_file($project.'/vendor/bin/pest-formal')) {
-        releaseFail("Installed package files or binaries are missing for {$channel}.");
+    $packageRoot = $project.'/vendor/'.RELEASE_PACKAGE;
+
+    foreach ([
+        'src/Plugin.php',
+        'lakefile.toml',
+        'lean-toolchain',
+        'lean/Formal/Scenarios.lean',
+        'lean/Formal/SelfVerificationFixture.lean',
+        'fixtures/php-semantics/arithmetic-probe.php',
+    ] as $requiredFile) {
+        if (! is_file($packageRoot.'/'.$requiredFile)) {
+            releaseFail("Installed package is missing required runtime file: {$requiredFile} ({$channel})");
+        }
+    }
+
+    if (! is_file($project.'/vendor/bin/pest') || ! is_file($project.'/vendor/bin/pest-formal')) {
+        releaseFail("Installed package binaries are missing for {$channel}.");
     }
 
     $plugins = json_decode((string) file_get_contents($project.'/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -208,7 +401,7 @@ function installAndVerify(string $channel, string $project): void
         PHP_BINARY,
         $project.'/vendor/bin/pest',
         '--colors=never',
-    ], $project, 240);
+    ], $project, 360);
 
     foreach ([
         'Lean proof Manual.cap',
@@ -217,9 +410,10 @@ function installAndVerify(string $channel, string $project): void
         'Conformance manual refund scenarios',
         'Conformance: 1/1 scenarios, 2/2 steps passed, 0 failures',
         'separate from Lean theorem proofs',
+        'resolves default runtime resources from the installed package',
     ] as $expected) {
         if (! str_contains($pest, $expected)) {
-            releaseFail("{$channel} proof/conformance smoke output is missing: {$expected}\n{$pest}");
+            releaseFail("{$channel} proof/conformance/API smoke output is missing: {$expected}\n{$pest}");
         }
     }
 
@@ -237,7 +431,7 @@ function installAndVerify(string $channel, string $project): void
         releaseFail("{$channel} counterexample replay smoke failed:\n{$replay}");
     }
 
-    echo ucfirst($channel)." install: proof, conformance and counterexample smoke tests passed.\n";
+    echo ucfirst($channel)." install: proof, conformance, replay and default-path stable API smoke tests passed.\n";
 }
 
 try {
@@ -247,63 +441,40 @@ try {
         releaseFail('composer.json package name is not '.RELEASE_PACKAGE);
     }
 
-    if (($package['version'] ?? null) !== RELEASE_VERSION) {
-        releaseFail('composer.json version is not '.RELEASE_VERSION);
-    }
-
     if (($package['license'] ?? null) !== 'MIT') {
         releaseFail('composer.json license is not MIT');
+    }
+
+    if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
+        releaseFail('The shipped examples/manual consumer project is missing.');
     }
 
     removeTree($workDirectory);
     mkdir($workDirectory, 0o777, true);
 
     $pathProject = $workDirectory.'/path/project';
-    copyCleanFixture($root.'/fixtures/manual', $pathProject);
+    copyExampleTree($root.'/examples/manual', $pathProject);
+    writeStableApiSmokeTest($pathProject);
     writeReleaseComposerJson($pathProject, [[
         'type' => 'path',
         'url' => $root,
-        'options' => ['symlink' => true],
+        'options' => [
+            'symlink' => true,
+            'versions' => [RELEASE_PACKAGE => RELEASE_VERSION],
+        ],
     ]]);
     installAndVerify('path repository', $pathProject);
 
     $artifactDirectory = $workDirectory.'/dist/artifacts';
-    if (! mkdir($artifactDirectory, 0o777, true) && ! is_dir($artifactDirectory)) {
-        releaseFail('Unable to create artifact directory.');
-    }
-
-    $archive = $artifactDirectory.'/sanchous98-pest-plugin-formal-'.RELEASE_VERSION.'.zip';
-
-    if (is_file($archive)) {
-        unlink($archive);
-    }
-
-    $zip = requireSuccess([
-        'zip',
-        '-qr',
-        $archive,
-        'composer.json',
-        'LICENSE',
-        'README.md',
-        'CHANGELOG.md',
-        'RELEASE_NOTES.md',
-        'bin',
-        'src',
-        'lean',
-        'lean-toolchain',
-        'scripts',
-        'docs',
-        'CONTRIBUTING.md',
-    ], $root, 120);
-
-    if (! is_file($archive) || filesize($archive) === 0) {
-        releaseFail('Dist archive was not created: '.$archive);
-    }
+    $archive = buildDistributionArchive($root, $artifactDirectory);
+    $archiveSize = filesize($archive);
 
     $distProject = $workDirectory.'/dist/project';
-    copyCleanFixture($root.'/fixtures/manual', $distProject);
+    copyExampleTree($root.'/examples/manual', $distProject);
+    writeStableApiSmokeTest($distProject);
     $distPackage = $package;
-    unset($distPackage['repositories']);
+    unset($distPackage['repositories'], $distPackage['archive']);
+    $distPackage['version'] = RELEASE_VERSION;
     $encodedArchivePath = implode('/', array_map('rawurlencode', explode('/', (string) realpath($archive))));
     $distPackage['dist'] = [
         'type' => 'zip',
@@ -316,8 +487,8 @@ try {
     installAndVerify('dist archive', $distProject);
 
     $sha256 = hash_file('sha256', $archive);
-    echo "Release ".RELEASE_VERSION." candidate validated from path repository and dist archive in clean fixtures.\n";
-    echo "Dist archive: {$archive} (sha256 ".$sha256.")\n";
+    echo "Release ".RELEASE_VERSION." candidate validated from path repository and real composer dist archive in clean fixtures.\n";
+    echo "Dist archive: {$archive} ({$archiveSize} bytes, sha256 {$sha256})\n";
     echo "Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.\n";
     exit(0);
 } catch (Throwable $exception) {

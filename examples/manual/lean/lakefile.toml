@@ -1,0 +1,7 @@
+name = "manual"
+version = "0.1.0"
+defaultTargets = ["Manual"]
+
+[[lean_lib]]
+name = "Manual"
+srcDir = "lean"

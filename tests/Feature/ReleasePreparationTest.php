@@ -11,6 +11,14 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
     expect($composer['version'])->toBe('1.0.0');
     expect($composer['license'])->toBe('MIT');
+    expect($composer['archive']['exclude'] ?? [])->toContain('vendor')
+        ->toContain('/fixtures')
+        ->toContain('!/fixtures/php-semantics/arithmetic-probe.php');
+    expect(file_exists($root.'/.gitattributes'))->toBeTrue();
+    expect((string) file_get_contents($root.'/fixtures/release-1.0/validate.php'))
+        ->toContain("'archive'")
+        ->toContain('--format=zip')
+        ->not->toContain("'zip',\n");
 
     $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
     expect($changelog)->toContain('## [1.0.0]')
@@ -71,12 +79,13 @@ it('validates the exact 1.0.0 candidate from path repository and dist archive cl
     $output = $process->getOutput().$process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
-    expect($output)->toContain('Release 1.0.0 candidate validated from path repository and dist archive in clean fixtures.');
-    expect($output)->toContain('Path repository install: proof, conformance and counterexample smoke tests passed.');
-    expect($output)->toContain('Dist archive install: proof, conformance and counterexample smoke tests passed.');
+    expect($output)->toContain('Release 1.0.0 candidate validated from path repository and real composer dist archive in clean fixtures.');
+    expect($output)->toContain('Path repository install: proof, conformance, replay and default-path stable API smoke tests passed.');
+    expect($output)->toContain('Dist archive install: proof, conformance, replay and default-path stable API smoke tests passed.');
     expect($output)->toContain('Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.');
     expect($output)->toContain('Dist archive:');
     expect($output)->toContain('sha256');
+    expect($output)->toMatch('/Dist archive: .+ \(\d+ bytes, sha256 [0-9a-f]{64}\)/');
     expect(is_file($workDirectory.'/path/project/vendor/bin/pest-formal'))->toBeTrue();
     expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
 });

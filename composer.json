@@ -34,6 +34,28 @@
             "Pest\\Formal\\Tests\\": "tests/"
         }
     },
+    "archive": {
+        "exclude": [
+            "/.git",
+            "/.github",
+            "/.lake",
+            "/.formal-cache",
+            "/.phpunit.cache",
+            "/.gitignore",
+            "/build",
+            "/tests",
+            "/phpunit.xml",
+            "/composer.lock",
+            "vendor",
+            "build",
+            ".lake",
+            ".formal-cache",
+            ".phpunit.cache",
+            "/fixtures",
+            "!/fixtures/php-semantics/arithmetic-probe.php",
+            "/examples/refund"
+        ]
+    },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "config": {

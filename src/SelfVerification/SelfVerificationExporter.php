@@ -34,6 +34,8 @@ final class SelfVerificationExporter
             throw new RuntimeException("Lean self-verification exporter not found: {$script}");
         }
 
+        $this->buildModel($projectDirectory);
+
         $outcome = $this->processes->run(
             ['lake', 'env', 'lean', '--run', $script],
             $projectDirectory,
@@ -63,5 +65,22 @@ final class SelfVerificationExporter
         SelfVerificationFixture::fromArray($decoded);
 
         return $json."\n";
+    }
+
+    private function buildModel(string $projectDirectory): void
+    {
+        $outcome = $this->processes->run(
+            ['lake', 'build', 'Formal.SelfVerification'],
+            $projectDirectory,
+            $this->timeoutSeconds,
+        );
+
+        if (! $outcome->successful()) {
+            $details = $outcome->combinedOutput();
+
+            throw new RuntimeException(
+                'Lean self-verification model build failed'.($details !== '' ? ": {$details}" : '.'),
+            );
+        }
     }
 }
