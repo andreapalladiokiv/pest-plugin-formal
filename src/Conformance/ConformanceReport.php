@@ -25,7 +25,13 @@ final readonly class ConformanceReport
 
     public function isSuccessful(): bool
     {
-        return $this->failures === [] && $this->failedSteps === 0;
+        return $this->scenarioCount > 0
+            && $this->stepCount > 0
+            && $this->completedScenarios === $this->scenarioCount
+            && $this->checkedSteps === $this->stepCount
+            && $this->passedSteps === $this->stepCount
+            && $this->failures === []
+            && $this->failedSteps === 0;
     }
 
     public function firstFailure(): ?ConformanceFailure

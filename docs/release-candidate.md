@@ -93,9 +93,11 @@ The same validation runs in the `release-candidate` CI job and through
   Lean translation-preservation and reporting-policy proofs, sampled PHP
   conformance, independent clean-build manifest check and red-test mutations
   are documented in [self-verification.md](self-verification.md).
-- [ ] **#31 proof-claims and trusted-computing-base audit**: finish adversarial
-  fixtures (vacuous assumptions, mismatched declarations, stale artifacts,
-  unsupported syntax), audit remaining proof claims and remove false positives.
+- [x] **#31 proof-claims and trusted-computing-base audit**: every
+  success-emitting path traced to evidence, assumptions, axiom dependencies and
+  translation limits; adversarial fixtures for vacuous assumptions, mismatched
+  declarations, stale artifacts and unsupported syntax added; false positives
+  fixed and recorded in [proof-audit.md](proof-audit.md).
 - [ ] **#32 1.0 manual and support policy**: test installation, first proof,
   counterexample replay and conformance in a clean fixture; document supported
   versions, backward-compatibility/deprecation policy and troubleshooting;

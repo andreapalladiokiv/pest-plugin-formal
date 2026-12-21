@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Report;
 
 use InvalidArgumentException;
+use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Property\PropertyVerifier;
@@ -127,7 +128,7 @@ final class VerificationReportRunner
                 ['kind' => CheckKind::Property->value, 'spec' => $check->specPath, 'property' => $property->name],
             );
         } catch (Throwable $exception) {
-            $status = $exception instanceof InvalidArgumentException ? 'invalid_specification' : 'process_failure';
+            $status = $exception instanceof InvalidArgumentException || $exception instanceof ParseException ? 'invalid_specification' : 'process_failure';
 
             return new ReportCheck(
                 id: $check->id,

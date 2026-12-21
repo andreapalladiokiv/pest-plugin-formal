@@ -98,6 +98,11 @@ final readonly class VerificationOutcome
     public static function fromVerificationResult(VerificationResult $result, ?PropertyIdentity $property = null): self
     {
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
+
+        if ($status === VerificationOutcomeStatus::Proven && ! $result->isVerified()) {
+            $status = VerificationOutcomeStatus::InvalidSpecification;
+        }
+
         $message = $result->message ?? "Lean verifier returned {$result->status->value}.";
 
         if ($property === null && $result->expectedProposition === null && $result->declaration !== '') {

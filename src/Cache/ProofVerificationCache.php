@@ -30,19 +30,21 @@ final class ProofVerificationCache
 
     /**
      * @param  Closure(): VerificationResult  $compute
+     * @param  (Closure(VerificationResult): bool)|null  $accept
      * @return array{result: VerificationResult, hit: bool, key: string}
      */
-    public function remember(string $key, Closure $compute): array
+    public function remember(string $key, Closure $compute, ?Closure $accept = null): array
     {
         $computed = null;
+        $accepts = static fn (VerificationResult $result): bool => $accept === null || $accept($result);
 
         $entry = $this->cache->remember(
             self::NAMESPACE,
             $key,
-            function () use ($compute, &$computed): ?array {
+            function () use ($compute, &$computed, $accepts): ?array {
                 $computed = $compute();
 
-                if (! self::isCacheable($computed)) {
+                if (! self::isCacheable($computed) || ! $accepts($computed)) {
                     return null;
                 }
 
@@ -51,10 +53,15 @@ final class ProofVerificationCache
                     'result' => self::encodeResult($computed),
                 ];
             },
-            static function (array $payload): bool {
-                return ($payload['payloadVersion'] ?? null) === self::PAYLOAD_VERSION
-                    && is_array($payload['result'] ?? null)
-                    && self::decodeResult($payload['result']) !== null;
+            static function (array $payload) use ($accepts): bool {
+                if (($payload['payloadVersion'] ?? null) !== self::PAYLOAD_VERSION
+                    || ! is_array($payload['result'] ?? null)) {
+                    return false;
+                }
+
+                $decoded = self::decodeResult($payload['result']);
+
+                return $decoded !== null && $accepts($decoded);
             },
         );
 
@@ -63,9 +70,9 @@ final class ProofVerificationCache
                 ? self::decodeResult($entry['payload']['result'])
                 : null;
 
-            if ($decoded === null) {
-                // The validator should have rejected a malformed payload; fall
-                // back to direct computation rather than trusting it.
+            if ($decoded === null || ! $accepts($decoded)) {
+                // The validator should have rejected a malformed or mismatched
+                // payload; fall back to direct computation rather than trusting it.
                 $result = $compute();
 
                 return ['result' => $result->withCacheMetadata($key, false), 'hit' => false, 'key' => $key];
@@ -92,7 +99,7 @@ final class ProofVerificationCache
     public static function isCacheable(VerificationResult $result): bool
     {
         return match ($result->status) {
-            VerificationStatus::Verified,
+            VerificationStatus::Verified => $result->isVerified(),
             VerificationStatus::ElaborationFailed,
             VerificationStatus::DeclarationNotFound,
             VerificationStatus::NotATheorem,
@@ -249,7 +256,7 @@ final class ProofVerificationCache
             );
         }
 
-        return new VerificationResult(
+        $result = new VerificationResult(
             status: $status,
             module: $module,
             declaration: $declaration,
@@ -259,5 +266,11 @@ final class ProofVerificationCache
             disallowedAxioms: $disallowed,
             message: $message,
         );
+
+        if ($status === VerificationStatus::Verified && ! $result->isVerified()) {
+            return null;
+        }
+
+        return $result;
     }
 }

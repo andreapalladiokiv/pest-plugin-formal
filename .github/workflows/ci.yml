@@ -64,6 +64,9 @@ jobs:
             esac
           done
 
+      - name: Run proof audit adversarial fixtures
+        run: php fixtures/proof-audit/audit.php
+
   self-verification-independent:
     name: Independent Lean self-verification manifest (clean build, no plugin/cache)
     runs-on: ubuntu-latest

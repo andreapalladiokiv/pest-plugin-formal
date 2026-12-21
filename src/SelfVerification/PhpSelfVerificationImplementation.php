@@ -81,6 +81,20 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
             return $result->outcome->status->value;
         }
 
+        if ($evidence['status'] === 'incomplete') {
+            return $this->reportVerificationResult(
+                new VerificationResult(
+                    status: VerificationStatus::ProofFailed,
+                    module: 'Formal.SelfVerification',
+                    declaration: $declaration,
+                    expectedProposition: $proposition,
+                ),
+                $declaration,
+                $proposition,
+                $evidence['axioms'],
+            );
+        }
+
         if ($evidence['declaration'] !== $declaration) {
             return $this->reportVerificationResult(
                 new VerificationResult(
@@ -151,20 +165,6 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
             );
         }
 
-        if ($evidence['status'] === 'incomplete') {
-            return $this->reportVerificationResult(
-                new VerificationResult(
-                    status: VerificationStatus::ProofFailed,
-                    module: 'Formal.SelfVerification',
-                    declaration: $declaration,
-                    expectedProposition: $proposition,
-                ),
-                $declaration,
-                $proposition,
-                $evidence['axioms'],
-            );
-        }
-
         return $this->reportVerificationResult(
             $this->verifiedResult($declaration, $proposition, $evidence['axioms']),
             $declaration,
@@ -178,15 +178,17 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
      */
     private function verifiedResult(string $declaration, string $proposition, array $axioms): VerificationResult
     {
+        $obligation = $this->generator->generate($this->property);
+
         return new VerificationResult(
             status: VerificationStatus::Verified,
             module: 'Formal.SelfVerification',
-            declaration: $declaration,
-            expectedProposition: $proposition,
+            declaration: $obligation->declaration,
+            expectedProposition: $obligation->proposition,
             inspection: new DeclarationInspection(
-                name: $declaration,
+                name: $obligation->declaration,
                 kind: DeclarationKind::Theorem,
-                proposition: $proposition,
+                proposition: $obligation->proposition,
                 axioms: $axioms,
                 statementMatches: true,
             ),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Verification;
 
 use Pest\Formal\Lean\DeclarationInspection;
+use Pest\Formal\Lean\DeclarationKind;
 use Pest\Formal\Lean\Diagnostic;
 
 /**
@@ -31,7 +32,25 @@ final readonly class VerificationResult
 
     public function isVerified(): bool
     {
-        return $this->status === VerificationStatus::Verified && $this->inspection !== null;
+        if ($this->status !== VerificationStatus::Verified || $this->inspection === null) {
+            return false;
+        }
+
+        if ($this->inspection->kind !== DeclarationKind::Theorem
+            || $this->inspection->name !== $this->declaration
+            || $this->inspection->proposition === ''
+            || $this->inspection->expectedError !== null
+            || $this->disallowedAxioms !== []) {
+            return false;
+        }
+
+        if (in_array('sorryAx', $this->inspection->axioms, true)) {
+            return false;
+        }
+
+        return $this->expectedProposition === null
+            ? $this->inspection->statementMatches !== false
+            : $this->inspection->statementMatches === true;
     }
 
     public function isCacheHit(): bool

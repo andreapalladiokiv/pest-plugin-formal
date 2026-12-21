@@ -140,6 +140,12 @@ reviewed theorem manifest directly with pinned Lean in a fresh build without
 plugin verdicts or proof cache. See
 [docs/self-verification.md](docs/self-verification.md).
 
+The proof-claims and trusted-computing-base audit (#31) traces every
+success-emitting path to evidence, assumptions, axiom dependencies and
+translation limits, and records adversarial fixtures for vacuous assumptions,
+mismatched declarations, stale artifacts and unsupported syntax. See
+[docs/proof-audit.md](docs/proof-audit.md).
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths), including the formal
 Lean outcome model (`Formal.PhpInt`), its explicit value, overflow,

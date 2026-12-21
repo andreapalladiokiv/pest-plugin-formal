@@ -8,6 +8,12 @@ and versions follow semantic versioning.
 
 ### Added
 
+- Proof-claims and trusted-computing-base audit (#31): documented every
+  success-emitting path, its evidence, assumptions, axiom dependencies and
+  translation limits in [docs/proof-audit.md](docs/proof-audit.md), added
+  adversarial fixtures/tests for vacuous assumptions, mismatched declarations,
+  stale artifacts and unsupported syntax, and recorded #34 self-verification
+  and isolated CI check results.
 - Self-verification (#34): independent Lean reference semantics for the
   supported integer/Boolean expression fragment, structural-induction
   translation-preservation proofs (including assumptions and implication), a
@@ -16,6 +22,15 @@ and versions follow semantic versioning.
   comparisons, timeout-as-proven and skipped required theorems, and an
   independent CI manifest check with pinned Lean in a clean build
   ([docs/self-verification.md](docs/self-verification.md)).
+
+### Fixed
+
+- Contract evidence reporting no longer reports `proven` for malformed or
+  mismatched verification results; `VerificationResult::isVerified()` now
+  requires matching theorem evidence; cached proof artifacts are validated
+  against the current request and axiom policy; unsupported property syntax is
+  classified as `invalid_specification` in reports; empty/partial conformance
+  counts no longer report success.
 
 ## [1.0.0-RC.1] - 2026-12-21
 

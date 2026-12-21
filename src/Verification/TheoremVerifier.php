@@ -62,9 +62,23 @@ final class TheoremVerifier
             );
 
             if ($fingerprint->isComplete() && $fingerprint->fingerprint !== null) {
+                $accept = static function (VerificationResult $result) use ($project, $declaration, $expectedProposition, $policy): bool {
+                    if ($result->module !== $project->module
+                        || $result->declaration !== $declaration
+                        || $result->expectedProposition !== $expectedProposition) {
+                        return false;
+                    }
+
+                    return $result->status !== VerificationStatus::Verified
+                        || ($result->isVerified()
+                            && $result->inspection !== null
+                            && $policy->disallowed($result->inspection->axioms) === []);
+                };
+
                 $entry = $cache->remember(
                     $fingerprint->fingerprint,
                     fn (): VerificationResult => $this->verifyUncached($project, $declaration, $expectedProposition, $timeoutSeconds, $policy),
+                    $accept,
                 );
 
                 return $entry['result'];

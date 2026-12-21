@@ -27,3 +27,6 @@ build/
 /fixtures/self-verification/*/.lake/
 /fixtures/self-verification/*/build/
 /fixtures/self-verification/*/lake-manifest.json
+
+/fixtures/proof-audit/lean/.lake/
+/fixtures/proof-audit/lean/lake-manifest.json

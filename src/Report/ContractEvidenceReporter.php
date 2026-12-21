@@ -12,6 +12,7 @@ use Pest\Formal\Arithmetic\ArithmeticSafetyReport;
 use Pest\Formal\Arithmetic\ArithmeticSafetySpecification;
 use Pest\Formal\Contract\MethodContract;
 use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Semantics\DeclaredSemantics;
@@ -32,6 +33,7 @@ final class ContractEvidenceReporter
 {
     public function __construct(
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
+        private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator,
     ) {}
 
     /**
@@ -51,15 +53,23 @@ final class ContractEvidenceReporter
             return $stale;
         }
 
+        $obligation = $this->obligations->generate($property);
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
-        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified();
+        $matchesProperty = $result->declaration === $obligation->declaration
+            && $result->expectedProposition === $obligation->proposition;
+        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified() && $matchesProperty;
+        $effectiveStatus = $proven
+            ? VerificationOutcomeStatus::Proven
+            : ($status === VerificationOutcomeStatus::Proven ? VerificationOutcomeStatus::InvalidSpecification : $status);
         $summary = $proven
             ? "Lean verified model property \"{$property->name}\" under the declared assumptions."
-            : "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value);
+            : ($status === VerificationOutcomeStatus::Proven && ! $matchesProperty
+                ? "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation."
+                : "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value));
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::ModelProof,
-            status: $proven ? VerificationOutcomeStatus::Proven : $status,
+            status: $effectiveStatus,
             contract: $contract,
             assumptions: $assumptions,
             summary: $summary,
@@ -404,10 +414,13 @@ final class ContractEvidenceReporter
 
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
         $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified();
+        $effectiveStatus = $proven
+            ? VerificationOutcomeStatus::Proven
+            : ($status === VerificationOutcomeStatus::Proven ? VerificationOutcomeStatus::InvalidSpecification : $status);
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::TranslatedObligation,
-            status: $proven ? VerificationOutcomeStatus::Proven : $status,
+            status: $effectiveStatus,
             contract: $contract,
             assumptions: $assumptions,
             summary: $proven

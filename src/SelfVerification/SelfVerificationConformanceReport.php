@@ -26,7 +26,13 @@ final readonly class SelfVerificationConformanceReport
 
     public function isSuccessful(): bool
     {
-        return $this->failures === [];
+        return $this->translationSamples > 0
+            && $this->assignmentSamples > 0
+            && $this->reportingSamples > 0
+            && $this->matchedTranslations === $this->translationSamples
+            && $this->matchedAssignments === $this->assignmentSamples
+            && $this->matchedReports === $this->reportingSamples
+            && $this->failures === [];
     }
 
     public function summary(): string

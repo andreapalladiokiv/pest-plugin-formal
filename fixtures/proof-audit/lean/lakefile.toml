@@ -1,0 +1,7 @@
+name = "proofaudit"
+version = "0.1.0"
+defaultTargets = ["Audit"]
+
+[[lean_lib]]
+name = "Audit"
+srcDir = "lean"

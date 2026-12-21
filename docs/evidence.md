@@ -17,7 +17,12 @@ claim:
 | `sampled_php_check` | Concrete PHP calls on supplied sample inputs pass the `Requires` and `Ensures` clauses. | No: passing samples remain `unknown` evidence and are labelled as not a universal proof. |
 
 Model proofs display assumptions from the contract's `Requires` clauses plus
-any explicit model assumptions. Arithmetic range/divisor safety reports use the
+any explicit model assumptions. `modelProof()` reports `proven` only when the
+verification result passes the strengthened `isVerified()` invariants and its
+declaration and expected proposition match the property's generated obligation;
+malformed or mismatched results are reported as `invalid_specification`. The
+proof-claims audit and adversarial fixtures are in
+[proof-audit.md](proof-audit.md). Arithmetic range/divisor safety reports use the
 `model_proof` kind with `details.modelOnly = true` and record the
 source-extraction status: when extraction is unavailable or rejected, the
 model-only safety evidence is still reported and never upgraded to a source
