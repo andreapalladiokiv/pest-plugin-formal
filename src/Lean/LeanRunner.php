@@ -162,16 +162,20 @@ final class LeanRunner
             return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, $inspect->error ?? 'Unable to start Lean declaration check.');
         }
 
+        $payload = $this->extractPayload($inspect->stdout);
+
         if (! $inspect->successful()) {
             $combined = $inspect->combinedOutput();
             $status = preg_match(self::TOOLCHAIN_ERROR_PATTERN, $combined) === 1
                 ? LeanRunStatus::MissingToolchain
                 : LeanRunStatus::ElaborationFailure;
 
-            return $this->fromProcessFailure($project, $declaration, $status, $inspect, "Lean declaration check failed for {$declaration}.");
+            if ($status === LeanRunStatus::MissingToolchain
+                || ! is_array($payload)
+                || ! in_array($payload['status'] ?? null, ['ok', 'missing'], true)) {
+                return $this->fromProcessFailure($project, $declaration, $status, $inspect, "Lean declaration check failed for {$declaration}.");
+            }
         }
-
-        $payload = $this->extractPayload($inspect->stdout);
 
         if ($payload === null) {
             return $this->fromProcessFailure(

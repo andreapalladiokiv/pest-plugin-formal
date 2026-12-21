@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Lean declaration checks now retain a valid structured driver payload even when
+  Lean exits non-zero, so malformed expected propositions such as `True\njunk`
+  are classified as `invalid_statement` instead of `elaboration_failed`.
 - Lean expected propositions are written to a temporary file and read byte-for-byte
   by the driver instead of passing through the process environment, so embedded
   NUL bytes can no longer truncate `True\0junk` into `True`.

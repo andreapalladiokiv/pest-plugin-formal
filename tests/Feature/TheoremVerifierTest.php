@@ -57,6 +57,20 @@ it('rejects expected propositions containing NUL bytes instead of truncating the
     'False NUL junk' => ["False\0junk"],
 ]);
 
+it('classifies elaboration errors after newline junk as invalid statements', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        truthProject('verifier-newline-junk'),
+        'Truth.alwaysTrue',
+        "True\njunk",
+        cacheEnabled: false,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement, $result->describe());
+    expect($result->isVerified())->toBeFalse();
+    expect($result->inspection?->statementMatches)->toBeNull();
+    expect($result->message)->toContain('could not be elaborated');
+});
+
 it('still verifies and mismatches valid expected propositions unchanged', function (): void {
     $verifier = new TheoremVerifier;
 
