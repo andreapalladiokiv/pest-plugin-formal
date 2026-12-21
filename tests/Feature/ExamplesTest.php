@@ -4,6 +4,26 @@ declare(strict_types=1);
 
 use Pest\Formal\Tests\Support\Tools;
 
+/**
+ * @param  mixed  $value
+ */
+function examplesCanonicalizeLockMetadata(mixed $value): mixed
+{
+    if (! is_array($value)) {
+        return $value;
+    }
+
+    if (! array_is_list($value)) {
+        ksort($value);
+    }
+
+    foreach ($value as $key => $item) {
+        $value[$key] = examplesCanonicalizeLockMetadata($item);
+    }
+
+    return $value;
+}
+
 it('validates example metadata, locks, documentation index and CI wiring', function (): void {
     $root = Tools::root();
     $process = Tools::run([
@@ -49,6 +69,49 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
             }
         }
         expect($lockedPlugin['version'] ?? null)->toBe('1.0.0', $name);
+        expect($lockedPlugin['dist']['type'] ?? null)->toBe('path', $name);
+        expect($lockedPlugin['dist']['url'] ?? null)->toBe('../..', $name);
+        expect($lockedPlugin['transport-options']['symlink'] ?? null)->toBeTrue($name);
+
+        $reference = (string) ($lockedPlugin['dist']['reference'] ?? '');
+        expect($reference)->toMatch('/^[0-9a-f]{40}$/', $name);
+        $commit = Tools::run(['git', 'cat-file', '-e', $reference.'^{commit}'], $root, 30);
+        expect($commit->getExitCode())->toBe(0, "{$name} lock reference is not a commit: {$reference}");
+        $ancestor = Tools::run(['git', 'merge-base', '--is-ancestor', $reference, 'HEAD'], $root, 30);
+        expect($ancestor->getExitCode())->toBe(0, "{$name} lock reference is not an ancestor of HEAD: {$reference}");
+
+        $rootComposer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $rootComposer['license'] = (array) $rootComposer['license'];
+        foreach ($rootComposer['scripts'] ?? [] as $scriptName => $script) {
+            if (is_string($script)) {
+                $rootComposer['scripts'][$scriptName] = [$script];
+            }
+        }
+        foreach ([
+            'name',
+            'description',
+            'type',
+            'license',
+            'homepage',
+            'support',
+            'archive',
+            'scripts',
+            'require',
+            'require-dev',
+            'autoload',
+            'autoload-dev',
+            'extra',
+            'bin',
+        ] as $field) {
+            expect(examplesCanonicalizeLockMetadata($lockedPlugin[$field] ?? null))
+                ->toBe(examplesCanonicalizeLockMetadata($rootComposer[$field] ?? null), "{$name} lock {$field} metadata is stale");
+        }
+
+        $lockedKeywords = (array) ($lockedPlugin['keywords'] ?? []);
+        $rootKeywords = (array) ($rootComposer['keywords'] ?? []);
+        sort($lockedKeywords);
+        sort($rootKeywords);
+        expect($lockedKeywords)->toBe($rootKeywords, "{$name} lock keywords metadata is stale");
     }
 
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);

@@ -2049,7 +2049,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "02cf2f6ede7f8ca03d0403abc4e8c360005bec33"
+                "reference": "36f17cb6449083ec23269174ba87bb725c37c126"
             },
             "require": {
                 "nikic/php-parser": "^5.6",
@@ -2059,7 +2059,8 @@
                 "symfony/process": "^8.2"
             },
             "require-dev": {
-                "phpstan/phpstan": "^2.1"
+                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan-strict-rules": "^2.1"
             },
             "bin": [
                 "bin/pest-formal"
@@ -2104,7 +2105,10 @@
                     ".phpunit.cache",
                     "/fixtures",
                     "!/fixtures/php-semantics/arithmetic-probe.php",
-                    "/examples/refund"
+                    "/examples/refund",
+                    "/examples/ledger",
+                    "/examples/checkout",
+                    "/examples/orders"
                 ]
             },
             "scripts": {
@@ -2122,13 +2126,16 @@
                 ],
                 "check:toolchain": [
                     "php scripts/check-toolchain.php"
+                ],
+                "validate:examples": [
+                    "php scripts/verify-examples.php --run --clean"
                 ]
             },
             "license": [
                 "MIT"
             ],
             "description": "Formal specifications and PHP conformance testing with Pest and Lean 4",
-            "homepage": "https://github.com/andreapalladiokiv/pest-plugin-formal",
+            "homepage": "https://github.com/Sanchous98/pest-plugin-formal",
             "keywords": [
                 "formal",
                 "lean",
@@ -2137,9 +2144,9 @@
                 "testing"
             ],
             "support": {
-                "issues": "https://github.com/andreapalladiokiv/pest-plugin-formal/issues",
-                "source": "https://github.com/andreapalladiokiv/pest-plugin-formal",
-                "docs": "https://github.com/andreapalladiokiv/pest-plugin-formal/tree/main/docs"
+                "issues": "https://github.com/Sanchous98/pest-plugin-formal/issues",
+                "source": "https://github.com/Sanchous98/pest-plugin-formal",
+                "docs": "https://github.com/Sanchous98/pest-plugin-formal/tree/agent/pest-formal-1.0/docs"
             },
             "transport-options": {
                 "symlink": true,
