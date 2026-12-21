@@ -17,6 +17,8 @@ use Pest\Formal\Report\ContractCheckFailed;
 use Pest\Formal\Report\ContractEvidenceKind;
 use Pest\Formal\Report\ContractEvidenceReporter;
 use Pest\Formal\Report\ContractReport;
+use Pest\Formal\Source\ExtractionStatus;
+use Pest\Formal\Source\MethodExtraction;
 use Pest\Formal\Source\MethodSource;
 use Pest\Formal\Source\StraightLineMethodExtractor;
 use Pest\Formal\Source\SubtractionModelAdapter;
@@ -26,29 +28,31 @@ use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
+use PestFormalFixture\Contracts\ProvableSubtractionContract;
 use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Extraction\SideEffectMethod;
 use PestFormalFixture\PhpSemantics\SubtractionMethod;
+use Review\SourceOther\OtherSub;
 
 require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
 require_once __DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php';
 require_once __DIR__.'/../../fixtures/php-semantics/src/ArithmeticMethods.php';
+require_once __DIR__.'/../../fixtures/source-extraction/OtherSource.php';
 
 beforeEach(function (): void {
     ContractRegistry::resetDefault();
 });
 
 it('reports a model proof with method, contract, source location and assumptions', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
+    $contract = (new MethodContractDiscovery)->discover(ProvableSubtractionContract::class, 'sub');
     $property = (new PropertyParser)->parse(
-        'subtraction result stays below minuend',
+        'bounded subtraction keeps the declared bound',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
-            new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b && $result === $a - $b,
-        fn ($a, $b, $result) => $result <= $a,
+        fn ($a, $b) => 0 <= $b,
+        fn ($a, $b) => 0 <= $b,
     );
     $base = Tools::buildDirectory('contract-evidence-model-proof');
     $verification = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base);
@@ -69,17 +73,17 @@ it('reports a model proof with method, contract, source location and assumptions
     expect($evidence->contract->fingerprint())->toBe($contract->fingerprint());
     expect($evidence->assumptions)->toBe([
         '(0 <= $b)',
-        '((0 <= $b) && ($result === ($a - $b)))',
         'unbounded mathematical integers (pest-formal.unbounded-integers v1)',
     ]);
     expect($evidence->failureLocation)->toBeNull();
+    expect($evidence->details['correspondenceProblem'])->toBeNull();
     expect($evidence->describe())->toContain('Evidence: model_proof');
-    expect($evidence->describe())->toContain('Method: '.SubtractionAttributes::class.'::sub');
+    expect($evidence->describe())->toContain('Method: '.ProvableSubtractionContract::class.'::sub');
     expect($evidence->describe())->toContain('Source: '.$contract->source->file.':');
     expect($evidence->describe())->toContain('Contract: '.$contract->fingerprint());
     expect($evidence->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
     expect($evidence->toArray()['kind'])->toBe('model_proof');
-    expect($evidence->toArray()['method'])->toBe(SubtractionAttributes::class.'::sub');
+    expect($evidence->toArray()['method'])->toBe(ProvableSubtractionContract::class.'::sub');
     expect($evidence->toArray()['assumptions'])->toContain('(0 <= $b)');
 
     $report = (new ContractReport($contract))->add($evidence);
@@ -155,13 +159,85 @@ it('rejects model proofs whose property bindings or assumptions do not correspon
     expect($wrongEvidence->details['correspondenceProblem'])->toContain('result binding has type boolean');
 });
 
+it('rejects model proofs with unrelated conclusions, missing result bindings or contract Ensures used as assumptions', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
+    $reporter = new ContractEvidenceReporter;
+
+    $missingResult = (new PropertyParser)->parse(
+        'tautology without result binding',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+        ],
+        fn ($a, $b) => 0 <= $b,
+        fn ($a, $b) => $a === $a,
+    );
+    $missingEvidence = $reporter->modelProof($contract, $missingResult, verifiedResultForProperty($missingResult));
+    expect($missingEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($missingEvidence->isSuccessful())->toBeFalse();
+    expect($missingEvidence->details['correspondenceProblem'])
+        ->toContain('missing contract result binding $result');
+
+    $unrelatedConclusion = (new PropertyParser)->parse(
+        'unrelated tautology conclusion',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b,
+        fn ($a, $b, $result) => $a === $a,
+    );
+    $unrelatedEvidence = $reporter->modelProof($contract, $unrelatedConclusion, verifiedResultForProperty($unrelatedConclusion));
+    expect($unrelatedEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($unrelatedEvidence->isSuccessful())->toBeFalse();
+    expect($unrelatedEvidence->details['correspondenceProblem'])
+        ->toContain('property conclusion')
+        ->toContain('does not correspond to contract Ensures');
+
+    $circularAssumption = (new PropertyParser)->parse(
+        'contract Ensures used as assumption',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b && $result === $a - $b,
+        fn ($a, $b, $result) => $result === $a - $b,
+    );
+    $circularEvidence = $reporter->modelProof($contract, $circularAssumption, verifiedResultForProperty($circularAssumption));
+    expect($circularEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($circularEvidence->isSuccessful())->toBeFalse();
+    expect($circularEvidence->details['correspondenceProblem'])
+        ->toContain('does not correspond to a contract Requires clause');
+
+    $corresponding = (new PropertyParser)->parse(
+        'corresponding subtraction contract property',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b,
+        fn ($a, $b, $result) => $result === $a - $b,
+    );
+    $correspondingEvidence = $reporter->modelProof($contract, $corresponding, verifiedResultForProperty($corresponding));
+    expect($correspondingEvidence->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($correspondingEvidence->isSuccessful())->toBeTrue();
+    expect($correspondingEvidence->details['correspondenceProblem'])->toBeNull();
+});
+
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {
     $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
     $property = (new PropertyParser)->parse(
         'failed model proof',
-        [new VariableBinding('a', ExpressionType::Integer), new VariableBinding('b', ExpressionType::Integer)],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => $a - $b < $a - 2,
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b,
+        fn ($a, $b, $result) => $result === $a - $b,
     );
     $failedVerification = new VerificationResult(
         status: VerificationStatus::ProofFailed,
@@ -453,6 +529,64 @@ it('requires approved translated obligations to match the expected generated obl
     expect($matching->experimental)->toBeFalse();
     expect($matching->failureLocation)->toBeNull();
     expect($matching->details['obligationMatches'])->toBeTrue();
+});
+
+it('rejects approved translated obligations from another method source or with mismatched bindings', function (): void {
+    $approved = new SourceTranslationAssessment(decision: TranslationDecision::Go);
+    $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
+    $contract = (new SubtractionModelAdapter)->adapt($source);
+    $reporter = new ContractEvidenceReporter(assessment: $approved);
+
+    $wrongExtraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(OtherSub::class, 'sub');
+    expect($wrongExtraction->translationApproved)->toBeTrue();
+
+    $wrongProperty = (new PropertyParser)->parse(
+        'translated source with wrong target',
+        $wrongExtraction->bindings,
+        fn ($a, $b) => 0 <= $b,
+        fn ($a, $b) => $a + $b === $a - $b,
+    );
+    $wrongEvidence = $reporter->translatedObligation(
+        $contract,
+        $wrongExtraction,
+        verifiedResultForProperty($wrongProperty),
+    );
+
+    expect($wrongEvidence->kind)->toBe(ContractEvidenceKind::TranslatedObligation);
+    expect($wrongEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($wrongEvidence->isSuccessful())->toBeFalse();
+    expect($wrongEvidence->details['correspondenceProblem'])
+        ->toContain('target')
+        ->toContain(OtherSub::class.'::sub')
+        ->toContain(SubtractionMethod::class.'::sub');
+    expect($wrongEvidence->summary)->toContain('extracted source does not correspond');
+
+    $matchingExtraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(SubtractionMethod::class, 'sub');
+    $wrongBindings = new MethodExtraction(
+        source: $source,
+        status: ExtractionStatus::Extracted,
+        translationApproved: true,
+        bindings: [
+            new VariableBinding('x', ExpressionType::Integer),
+            new VariableBinding('y', ExpressionType::Integer),
+        ],
+        expression: $matchingExtraction->expression,
+    );
+    $bindingEvidence = $reporter->translatedObligation($contract, $wrongBindings);
+    expect($bindingEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($bindingEvidence->isSuccessful())->toBeFalse();
+    expect($bindingEvidence->details['correspondenceProblem'])->toContain('binding');
+
+    $tooFewBindings = new MethodExtraction(
+        source: $source,
+        status: ExtractionStatus::Extracted,
+        translationApproved: true,
+        bindings: [new VariableBinding('a', ExpressionType::Integer)],
+        expression: $matchingExtraction->expression,
+    );
+    $countEvidence = $reporter->translatedObligation($contract, $tooFewBindings);
+    expect($countEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($countEvidence->details['correspondenceProblem'])->toContain('binding(s)');
 });
 
 it('reports a changed method body without editing the contract as stale or as a changed sampled result', function (): void {

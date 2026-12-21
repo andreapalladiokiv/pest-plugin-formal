@@ -8,6 +8,8 @@ use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Contract\ContractClause;
 use Pest\Formal\Contract\ContractResult;
+use Pest\Formal\Arithmetic\ArithmeticSafetyObligation;
+use Pest\Formal\Arithmetic\ArithmeticSafetyObligationGenerator;
 use Pest\Formal\Arithmetic\ArithmeticSafetyReport;
 use Pest\Formal\Arithmetic\ArithmeticSafetySpecification;
 use Pest\Formal\Contract\MethodContract;
@@ -150,13 +152,18 @@ final class ContractEvidenceReporter
             'arithmetic safety precondition: '.$report->generated->precondition,
             'model-only arithmetic safety obligations; no PHP source translation claim (ADR 0001 no_go)',
         ]));
-        $proven = $report->isVerified() && $report->results !== [];
-        $status = $proven
-            ? VerificationOutcomeStatus::Proven
-            : VerificationOutcomeStatus::fromVerificationStatus($report->status());
-        $summary = $proven
-            ? "Model-only arithmetic safety obligations verified for \"{$specification->name}\" (range and valid-divisor obligations; source extraction unavailable does not affect model-only reporting, no PHP source translation claim)."
-            : "Arithmetic safety obligations did not verify for \"{$specification->name}\": {$report->status()->value}.";
+        $correspondenceProblem = $this->arithmeticSafetyCorrespondenceProblem($specification, $report);
+        $proven = $correspondenceProblem === null && $report->isVerified() && $report->results !== [];
+        $status = $correspondenceProblem !== null
+            ? VerificationOutcomeStatus::InvalidSpecification
+            : ($proven
+                ? VerificationOutcomeStatus::Proven
+                : VerificationOutcomeStatus::fromVerificationStatus($report->status()));
+        $summary = match (true) {
+            $proven => "Model-only arithmetic safety obligations verified for \"{$specification->name}\" (range and valid-divisor obligations; source extraction unavailable does not affect model-only reporting, no PHP source translation claim).",
+            $correspondenceProblem !== null => "Arithmetic safety obligations for \"{$specification->name}\" did not verify: report does not correspond to the supplied specification: {$correspondenceProblem}",
+            default => "Arithmetic safety obligations did not verify for \"{$specification->name}\": {$report->status()->value}.",
+        };
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::ModelProof,
@@ -168,14 +175,15 @@ final class ContractEvidenceReporter
             experimental: false,
             details: [
                 'property' => $specification->name,
-                'expression' => $report->generated->expression,
-                'precondition' => $report->generated->precondition,
+                'expression' => $specification->expression->format(),
+                'precondition' => ExpressionFormatter::format($specification->precondition),
                 'modelOnly' => true,
                 'sourceExtraction' => $extractionDetails,
                 'rangeObligations' => count($report->rangeResults()),
                 'validDivisorObligations' => count($report->divisorResults()),
                 'verificationStatus' => $report->status()->value,
                 'obligations' => $report->toArray()['obligations'],
+                'correspondenceProblem' => $correspondenceProblem,
             ],
         );
     }
@@ -424,6 +432,28 @@ final class ContractEvidenceReporter
             );
         }
 
+        $correspondenceProblem = $this->translatedExtractionCorrespondenceProblem($contract, $extraction, $currentSource);
+
+        if ($correspondenceProblem !== null) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::TranslatedObligation,
+                status: VerificationOutcomeStatus::InvalidSpecification,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: "Translated obligation did not verify: extracted source does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: [
+                    'translationDecision' => $assessment->decision->value,
+                    'extractionStatus' => $extraction->status->value,
+                    'underlyingVerificationStatus' => $result?->status->value,
+                    'extractionTarget' => $extraction->source->target(),
+                    'contractTarget' => $contract->source->target(),
+                    'correspondenceProblem' => $correspondenceProblem,
+                ],
+            );
+        }
+
         if ($result === null) {
             return new ContractEvidence(
                 kind: ContractEvidenceKind::TranslatedObligation,
@@ -471,6 +501,218 @@ final class ContractEvidenceReporter
         );
     }
 
+    private function translatedExtractionCorrespondenceProblem(
+        MethodContract $contract,
+        MethodExtraction $extraction,
+        ?MethodSource $currentSource,
+    ): ?string {
+        $problem = $this->methodSourceCorrespondenceProblem($extraction->source, $contract->source, 'contract source');
+
+        if ($problem !== null) {
+            return $problem;
+        }
+
+        if ($currentSource !== null) {
+            $problem = $this->methodSourceCorrespondenceProblem($extraction->source, $currentSource, 'current source');
+
+            if ($problem !== null) {
+                return $problem;
+            }
+        }
+
+        $parameters = $contract->parameters;
+
+        if (count($extraction->bindings) !== count($parameters)) {
+            return sprintf(
+                'extraction has %d binding(s) but contract has %d parameter(s)',
+                count($extraction->bindings),
+                count($parameters),
+            );
+        }
+
+        foreach ($parameters as $index => $parameter) {
+            $binding = $extraction->bindings[$index] ?? null;
+
+            if ($binding === null) {
+                return "extraction is missing binding for contract parameter \${$parameter->name}";
+            }
+
+            if ($binding->name !== $parameter->name) {
+                return "extraction binding {$index} is \${$binding->name}, contract parameter is \${$parameter->name}";
+            }
+
+            if ($binding->type !== $parameter->type) {
+                return "extraction binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$parameter->type->value}";
+            }
+        }
+
+        if ($extraction->expression === null) {
+            return 'extraction has no expression for the translated obligation';
+        }
+
+        if ($extraction->expression->type() !== $contract->result->type) {
+            return "extraction expression has type {$extraction->expression->type()->value}, contract result has type {$contract->result->type->value}";
+        }
+
+        return null;
+    }
+
+    private function methodSourceCorrespondenceProblem(
+        MethodSource $actual,
+        MethodSource $expected,
+        string $label,
+    ): ?string {
+        if (strcasecmp($actual->className, $expected->className) !== 0
+            || strcasecmp($actual->methodName, $expected->methodName) !== 0) {
+            return "extracted source target {$actual->target()} does not match {$label} target {$expected->target()}";
+        }
+
+        $change = $actual->changesFrom($expected);
+
+        if ($change->hasChanged()) {
+            return "extracted source {$actual->target()} does not match {$label} {$expected->target()} ({$change->describe()})";
+        }
+
+        return null;
+    }
+
+    private function arithmeticSafetyCorrespondenceProblem(
+        ArithmeticSafetySpecification $specification,
+        ArithmeticSafetyReport $report,
+    ): ?string {
+        $reported = $report->specification;
+
+        if ($reported->name !== $specification->name) {
+            return "report specification name \"{$reported->name}\" does not match \"{$specification->name}\"";
+        }
+
+        if (! $this->modelBindingsEqual($specification->bindings, $reported->bindings)) {
+            return 'report specification bindings do not match the supplied specification';
+        }
+
+        if (! $this->arithmeticExpressionsEqual($specification->expression, $reported->expression)) {
+            return 'report specification expression does not match the supplied specification';
+        }
+
+        if (\Pest\Formal\Expression\ExpressionCanonicalizer::canonical($specification->precondition)
+            !== \Pest\Formal\Expression\ExpressionCanonicalizer::canonical($reported->precondition)) {
+            return 'report specification precondition does not match the supplied specification';
+        }
+
+        $expected = (new ArithmeticSafetyObligationGenerator)->generate($specification);
+
+        if ($report->generated->specificationName !== $expected->specificationName
+            || $report->generated->expression !== $expected->expression
+            || $report->generated->precondition !== $expected->precondition) {
+            return 'report generated metadata does not match the supplied specification';
+        }
+
+        if (count($report->results) !== count($expected->obligations)) {
+            return sprintf(
+                'report has %d result(s) but the specification generates %d obligation(s)',
+                count($report->results),
+                count($expected->obligations),
+            );
+        }
+
+        foreach ($expected->obligations as $index => $obligation) {
+            $result = $report->results[$index] ?? null;
+
+            if ($result === null) {
+                return "report is missing a result for generated obligation {$obligation->declaration}";
+            }
+
+            if (! $this->arithmeticObligationsEqual($result->obligation, $obligation)) {
+                return "report result {$index} does not match generated obligation {$obligation->declaration}";
+            }
+
+            if ($result->verification->declaration !== $obligation->declaration
+                || $result->verification->expectedProposition !== $obligation->proposition) {
+                return "report verification result {$index} does not match generated obligation {$obligation->declaration}";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<VariableBinding>  $expected
+     * @param  list<VariableBinding>  $actual
+     */
+    private function modelBindingsEqual(array $expected, array $actual): bool
+    {
+        if (count($expected) !== count($actual)) {
+            return false;
+        }
+
+        foreach ($expected as $index => $binding) {
+            $other = $actual[$index] ?? null;
+
+            if (! $other instanceof VariableBinding) {
+                return false;
+            }
+
+            if ($binding->name !== $other->name || $binding->type !== $other->type) {
+                return false;
+            }
+
+            $leftEnum = $binding->enumClass;
+            $rightEnum = $other->enumClass;
+
+            if ($leftEnum === null || $rightEnum === null) {
+                if ($leftEnum !== $rightEnum) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (strcasecmp($leftEnum, $rightEnum) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function arithmeticExpressionsEqual(
+        \Pest\Formal\Arithmetic\ArithmeticExpression $expected,
+        \Pest\Formal\Arithmetic\ArithmeticExpression $actual,
+    ): bool {
+        if ($expected instanceof \Pest\Formal\Arithmetic\ArithmeticLiteral) {
+            return $actual instanceof \Pest\Formal\Arithmetic\ArithmeticLiteral
+                && $expected->value === $actual->value;
+        }
+
+        if ($expected instanceof \Pest\Formal\Arithmetic\ArithmeticVariable) {
+            return $actual instanceof \Pest\Formal\Arithmetic\ArithmeticVariable
+                && $expected->name === $actual->name;
+        }
+
+        if ($expected instanceof \Pest\Formal\Arithmetic\ArithmeticBinary) {
+            return $actual instanceof \Pest\Formal\Arithmetic\ArithmeticBinary
+                && $expected->operation === $actual->operation
+                && $this->arithmeticExpressionsEqual($expected->left, $actual->left)
+                && $this->arithmeticExpressionsEqual($expected->right, $actual->right);
+        }
+
+        return false;
+    }
+
+    private function arithmeticObligationsEqual(
+        ArithmeticSafetyObligation $actual,
+        ArithmeticSafetyObligation $expected,
+    ): bool {
+        return $actual->kind === $expected->kind
+            && $actual->path === $expected->path
+            && $actual->theorem === $expected->theorem
+            && $actual->declaration === $expected->declaration
+            && $actual->proposition === $expected->proposition
+            && $actual->description === $expected->description
+            && $actual->module === $expected->module
+            && $actual->source === $expected->source;
+    }
+
     private function modelProofCorrespondenceProblem(MethodContract $contract, PropertySpecification $property): ?string
     {
         $contractParameters = [];
@@ -513,17 +755,36 @@ final class ContractEvidenceReporter
             }
         }
 
-        $propertyConjuncts = $this->conjunctionCanonical($property->assumption);
-        $requires = array_map(
-            static fn (ContractClause $clause): string => $clause->canonical(),
-            $contract->requires,
-        );
-        $ensures = array_map(
-            static fn (ContractClause $clause): string => $clause->canonical(),
-            $contract->ensures,
-        );
+        $ensuresReferenceResult = false;
+        $ensuresConjuncts = [];
 
-        foreach ($requires as $clause) {
+        foreach ($contract->ensures as $clause) {
+            if ($this->expressionReferencesVariable($clause->expression, ContractResult::NAME)) {
+                $ensuresReferenceResult = true;
+            }
+
+            $ensuresConjuncts = [
+                ...$ensuresConjuncts,
+                ...$this->conjunctionCanonical($clause->expression),
+            ];
+        }
+
+        if ($ensuresReferenceResult && ! isset($bindings[ContractResult::NAME])) {
+            return 'property is missing contract result binding $result referenced by contract Ensures';
+        }
+
+        $requiresConjuncts = [];
+
+        foreach ($contract->requires as $clause) {
+            $requiresConjuncts = [
+                ...$requiresConjuncts,
+                ...$this->conjunctionCanonical($clause->expression),
+            ];
+        }
+
+        $propertyConjuncts = $this->conjunctionCanonical($property->assumption);
+
+        foreach ($requiresConjuncts as $clause) {
             if (! in_array($clause, $propertyConjuncts, true)) {
                 return "property assumption does not include contract Requires clause {$clause}";
             }
@@ -534,12 +795,51 @@ final class ContractEvidenceReporter
                 continue;
             }
 
-            if (! in_array($conjunct, $requires, true) && ! in_array($conjunct, $ensures, true)) {
-                return "property assumption clause {$conjunct} does not correspond to a contract Requires or Ensures clause";
+            if (! in_array($conjunct, $requiresConjuncts, true)) {
+                return "property assumption clause {$conjunct} does not correspond to a contract Requires clause";
             }
         }
 
+        $conclusionConjuncts = $this->conjunctionCanonical($property->conclusion);
+        $expectedConclusions = array_values(array_unique($ensuresConjuncts));
+        $actualConclusions = array_values(array_unique($conclusionConjuncts));
+        sort($expectedConclusions, SORT_STRING);
+        sort($actualConclusions, SORT_STRING);
+
+        if ($actualConclusions !== $expectedConclusions) {
+            $expected = $expectedConclusions === [] ? 'bool:true' : implode(' && ', $expectedConclusions);
+            $actual = $actualConclusions === [] ? 'bool:true' : implode(' && ', $actualConclusions);
+
+            return "property conclusion {$actual} does not correspond to contract Ensures {$expected}";
+        }
+
         return null;
+    }
+
+    private function expressionReferencesVariable(Expression $expression, string $name): bool
+    {
+        if ($expression instanceof VariableReference) {
+            return $expression->name === $name;
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return $this->expressionReferencesVariable($expression->left, $name)
+                || $this->expressionReferencesVariable($expression->right, $name);
+        }
+
+        if ($expression instanceof MatchExpression) {
+            if ($this->expressionReferencesVariable($expression->subject, $name)) {
+                return true;
+            }
+
+            foreach ($expression->arms as $arm) {
+                if ($this->expressionReferencesVariable($arm->result, $name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

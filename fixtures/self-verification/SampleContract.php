@@ -10,7 +10,7 @@ use Pest\Formal\Contract\Requires;
 final class SampleContract
 {
     #[Requires('$flag')]
-    #[Ensures('$result && $flag')]
+    #[Ensures('false')]
     public function sub(bool $flag): bool
     {
         return $flag;

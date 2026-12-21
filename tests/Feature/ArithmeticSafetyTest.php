@@ -248,6 +248,71 @@ it('preserves model-only contract evidence when extraction is unavailable or rej
     expect($failed->describe())->toContain('Failure location:');
 })->group('lean');
 
+it('rejects arithmetic safety reports that do not correspond to the supplied specification', function (): void {
+    $report = safeAverageReport();
+    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
+    $reporter = new ContractEvidenceReporter;
+
+    $renamed = new ArithmeticSafetySpecification(
+        'different arithmetic specification',
+        averageBindings(),
+        averageExpression(),
+        safeAverageSpecification()->precondition,
+    );
+    $nameMismatch = $reporter->arithmeticSafety($contract, $renamed, $report);
+    expect($nameMismatch->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($nameMismatch->isSuccessful())->toBeFalse();
+    expect($nameMismatch->details['correspondenceProblem'])->toContain('name');
+
+    $otherExpression = new ArithmeticSafetySpecification(
+        $report->specification->name,
+        averageBindings(),
+        new ArithmeticBinary(
+            ArithmeticOperation::Add,
+            new ArithmeticVariable('a'),
+            new ArithmeticLiteral(7),
+        ),
+        safeAverageSpecification()->precondition,
+    );
+    $expressionMismatch = $reporter->arithmeticSafety($contract, $otherExpression, $report);
+    expect($expressionMismatch->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($expressionMismatch->isSuccessful())->toBeFalse();
+    expect($expressionMismatch->details['correspondenceProblem'])->toContain('expression');
+
+    $otherBindings = new ArithmeticSafetySpecification(
+        $report->specification->name,
+        [new VariableBinding('b', ExpressionType::Integer), new VariableBinding('a', ExpressionType::Integer)],
+        averageExpression(),
+        safeAverageSpecification()->precondition,
+    );
+    $bindingMismatch = $reporter->arithmeticSafety($contract, $otherBindings, $report);
+    expect($bindingMismatch->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($bindingMismatch->isSuccessful())->toBeFalse();
+    expect($bindingMismatch->details['correspondenceProblem'])->toContain('bindings');
+
+    $otherPrecondition = new ArithmeticSafetySpecification(
+        $report->specification->name,
+        averageBindings(),
+        averageExpression(),
+        unsafeAverageSpecification()->precondition,
+    );
+    $preconditionMismatch = $reporter->arithmeticSafety($contract, $otherPrecondition, $report);
+    expect($preconditionMismatch->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($preconditionMismatch->isSuccessful())->toBeFalse();
+    expect($preconditionMismatch->details['correspondenceProblem'])->toContain('precondition');
+
+    $specification = safeAverageSpecification();
+    $generated = (new ArithmeticSafetyObligationGenerator)->generate($specification);
+    $swapped = $reporter->arithmeticSafety(
+        $contract,
+        $specification,
+        new ArithmeticSafetyReport($specification, $generated, array_reverse($report->results)),
+    );
+    expect($swapped->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($swapped->isSuccessful())->toBeFalse();
+    expect($swapped->details['correspondenceProblem'])->toContain('does not match generated obligation');
+});
+
 it('rejects invalid arithmetic safety specifications', function (): void {
     $bindings = averageBindings();
     $precondition = safeAverageSpecification()->precondition;

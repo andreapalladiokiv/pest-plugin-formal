@@ -90,3 +90,13 @@ final class DuplicateSubtractionAttributes
         return $a - $b;
     }
 }
+
+final class ProvableSubtractionContract
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('0 <= $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}

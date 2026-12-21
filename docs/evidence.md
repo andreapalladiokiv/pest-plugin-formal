@@ -13,26 +13,31 @@ claim:
 | Kind | Meaning | Can it prove a universal contract? |
 | --- | --- | --- |
 | `model_proof` | Lean checked a named obligation over the typed model (`PropertyVerifier` / declared assumptions), mapped to the contract. | Yes, only when `status = proven` and no experimental flag is set. |
-| `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. If a future approved translation is injected explicitly, `proven` additionally requires the verified declaration and proposition to match the expected generated obligation. |
+| `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. If a future approved translation is injected explicitly, `proven` additionally requires the extracted source target/file/fingerprint and bindings/types to correspond to the contract (and current source when supplied) and the verified declaration and proposition to match the expected generated obligation. |
 | `sampled_php_check` | Concrete PHP calls on supplied sample inputs pass the `Requires` and `Ensures` clauses. | No: passing samples remain `unknown` evidence and are labelled as not a universal proof. |
 
 Model proofs display assumptions from the contract's `Requires` clauses, the
 property's own assumption expression, and any explicit model assumptions.
 `modelProof()` reports `proven` only when the property bindings and types
-correspond to the contract parameters/result, the property assumption includes
-every contract `Requires` clause and introduces only clauses represented by the
-contract, the verification result passes the strengthened `isVerified()`
-invariants, and its declaration and expected proposition match the property's
-generated obligation; malformed, unrelated or mismatched properties and results
-are reported as `invalid_specification`. The
-proof-claims audit and adversarial fixtures are in
+correspond to the contract parameters/result (including a `$result` binding
+whenever `Ensures` references `$result`), the property assumption includes every
+contract `Requires` clause and introduces only `Requires` clauses (contract
+`Ensures` clauses are never accepted as assumptions), the property conclusion
+canonically corresponds to the contract `Ensures` clauses, the verification
+result passes the strengthened `isVerified()` invariants, and its declaration
+and expected proposition match the property's generated obligation; malformed,
+unrelated or mismatched properties and results are reported as
+`invalid_specification`. The proof-claims audit and adversarial fixtures are in
 [proof-audit.md](proof-audit.md). Arithmetic range/divisor safety reports use the
-`model_proof` kind with `details.modelOnly = true` and record the
-source-extraction status: when extraction is unavailable or rejected, the
-model-only safety evidence is still reported and never upgraded to a source
-proof (see [php-semantics.md](php-semantics.md)). Sampled checks evaluate preconditions and
-postconditions with `DeclaredSemantics` (unbounded mathematical integers, never
-PHP floating point) and execute the real PHP callable separately.
+`model_proof` kind with `details.modelOnly = true`; `arithmeticSafety()` also
+requires the verified report's specification (name, bindings, expression and
+precondition) and every obligation result to match the supplied explicit
+specification, and records the source-extraction status: when extraction is
+unavailable or rejected, the model-only safety evidence is still reported and
+never upgraded to a source proof (see [php-semantics.md](php-semantics.md)).
+Sampled checks evaluate preconditions and postconditions with
+`DeclaredSemantics` (unbounded mathematical integers, never PHP floating point)
+and execute the real PHP callable separately.
 
 ## Failures map to PHP source
 
