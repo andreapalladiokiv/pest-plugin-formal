@@ -13,9 +13,15 @@ use Pest\Formal\Lean\Diagnostic;
  */
 final readonly class VerificationResult
 {
+    /** @var list<Diagnostic> */
+    public readonly array $diagnostics;
+
+    /** @var list<string> */
+    public readonly array $disallowedAxioms;
+
     /**
-     * @param  list<Diagnostic>  $diagnostics
-     * @param  list<string>  $disallowedAxioms
+     * @param  array<array-key, Diagnostic>  $diagnostics
+     * @param  array<array-key, string>  $disallowedAxioms
      */
     public function __construct(
         public VerificationStatus $status,
@@ -23,12 +29,15 @@ final readonly class VerificationResult
         public string $declaration,
         public ?string $expectedProposition = null,
         public ?DeclarationInspection $inspection = null,
-        public array $diagnostics = [],
-        public array $disallowedAxioms = [],
+        array $diagnostics = [],
+        array $disallowedAxioms = [],
         public ?string $message = null,
         public ?string $cacheKey = null,
         public bool $cacheHit = false,
-    ) {}
+    ) {
+        $this->diagnostics = array_values($diagnostics);
+        $this->disallowedAxioms = array_values($disallowedAxioms);
+    }
 
     public function isVerified(): bool
     {

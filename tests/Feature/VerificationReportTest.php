@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Pest\Formal\Cache\ProofVerificationCache;
 use Pest\Formal\Contract\MethodContractDiscovery;
+use Pest\Formal\Lean\DeclarationInspection;
+use Pest\Formal\Lean\DeclarationKind;
 use Pest\Formal\Lean\Diagnostic;
 use Pest\Formal\Lean\DiagnosticSeverity;
 use Pest\Formal\Lean\SourceLocation;
@@ -74,6 +77,93 @@ it('builds a versioned JSON report with evidence kind, locations, diagnostics an
     expect($decoded->exitCode)->toBe(ReportExitCode::VerificationFailed);
     expect(fn () => VerificationReport::fromJson('{"schema":"pest-formal-report","version":2}'))
         ->toThrow(InvalidArgumentException::class, 'Unsupported report version');
+});
+
+it('normalizes associative evidence collections to lists in reports and cache payloads', function (): void {
+    $inspection = new DeclarationInspection(
+        name: 'Demo.cap',
+        kind: DeclarationKind::Theorem,
+        proposition: 'True',
+        axioms: [4 => 'propext', 9 => 'Classical.choice'],
+        statementMatches: true,
+    );
+    $diagnostic = new Diagnostic(
+        DiagnosticSeverity::Error,
+        new SourceLocation('/project/Demo.lean', 2, 1),
+        'disallowed axiom',
+        'Demo.lean:2:1: error: disallowed axiom',
+    );
+    $result = new VerificationResult(
+        status: VerificationStatus::DisallowedAxiom,
+        module: 'Demo',
+        declaration: 'Demo.cap',
+        expectedProposition: 'True',
+        inspection: $inspection,
+        diagnostics: [5 => $diagnostic],
+        disallowedAxioms: [7 => 'sorryAx'],
+        message: 'Disallowed axiom used.',
+    );
+
+    expect($inspection->axioms)->toBe(['propext', 'Classical.choice']);
+    expect($result->diagnostics)->toBe([$diagnostic]);
+    expect($result->disallowedAxioms)->toBe(['sorryAx']);
+
+    $check = ReportCheck::fromVerificationResult($result, 'demo', 'Demo.cap', true);
+    $serialized = $check->toArray();
+    expect($serialized['details']['inspection']['axioms'])->toBe(['propext', 'Classical.choice']);
+    expect($serialized['details']['disallowedAxioms'])->toBe(['sorryAx']);
+    expect(json_encode($serialized, JSON_THROW_ON_ERROR))
+        ->toContain('"axioms":[')
+        ->not->toContain('"axioms":{"')
+        ->toContain('"disallowedAxioms":[')
+        ->not->toContain('"disallowedAxioms":{"');
+
+    $directCheck = new ReportCheck(
+        id: 'direct',
+        name: 'Direct check',
+        required: true,
+        status: 'disallowed_axiom',
+        evidenceKind: ReportEvidenceKind::LeanProof,
+        passed: false,
+        locations: [3 => new ReportLocation('/project/Demo.lean', 2, 1)],
+        diagnostics: [8 => \Pest\Formal\Report\ReportDiagnostic::fromLeanDiagnostic($diagnostic)],
+    );
+    expect($directCheck->locations)->toHaveCount(1);
+    expect($directCheck->diagnostics)->toHaveCount(1);
+    expect(json_encode($directCheck->toArray(), JSON_THROW_ON_ERROR))
+        ->toContain('"locations":[')
+        ->toContain('"diagnostics":[');
+
+    $encoded = ProofVerificationCache::encodeResult($result);
+    expect($encoded['inspection'])->toBeArray();
+    expect($encoded['inspection']['axioms'])->toBe(['propext', 'Classical.choice']);
+    expect($encoded['diagnostics'])->toBeArray();
+    expect($encoded['diagnostics'])->toHaveCount(1);
+    expect($encoded['disallowedAxioms'])->toBe(['sorryAx']);
+    expect(json_encode($encoded, JSON_THROW_ON_ERROR))
+        ->toContain('"axioms":[')
+        ->not->toContain('"axioms":{"')
+        ->toContain('"diagnostics":[')
+        ->toContain('"disallowedAxioms":[');
+
+    $decoded = ProofVerificationCache::decodeResult($encoded);
+    expect($decoded)->not->toBeNull();
+    expect($decoded?->inspection?->axioms)->toBe(['propext', 'Classical.choice']);
+    expect($decoded?->diagnostics)->toHaveCount(1);
+    expect($decoded?->disallowedAxioms)->toBe(['sorryAx']);
+
+    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
+    $evidence = new ContractEvidence(
+        kind: ContractEvidenceKind::SampledPhpCheck,
+        status: VerificationOutcomeStatus::Refuted,
+        contract: $contract,
+        assumptions: [6 => 'a >= b'],
+        summary: 'sample mismatch',
+    );
+    expect($evidence->assumptions)->toBe(['a >= b']);
+    expect($evidence->toArray()['assumptions'])->toBe(['a >= b']);
+    $evidenceCheck = ReportCheck::fromContractEvidence($evidence, 'sample', 'subtraction sample', true);
+    expect($evidenceCheck->toArray()['details']['assumptions'])->toBe(['a >= b']);
 });
 
 it('separates required and optional failures and documents empty and error exit codes', function (): void {

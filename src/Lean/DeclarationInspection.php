@@ -9,15 +9,20 @@ namespace Pest\Formal\Lean;
  */
 final readonly class DeclarationInspection
 {
+    /** @var list<string> */
+    public readonly array $axioms;
+
     /**
-     * @param  list<string>  $axioms
+     * @param  array<array-key, string>  $axioms
      */
     public function __construct(
         public string $name,
         public DeclarationKind $kind,
         public string $proposition,
-        public array $axioms,
+        array $axioms,
         public ?bool $statementMatches = null,
         public ?string $expectedError = null,
-    ) {}
+    ) {
+        $this->axioms = array_values($axioms);
+    }
 }

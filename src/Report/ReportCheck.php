@@ -17,9 +17,15 @@ use Pest\Formal\Verification\VerificationStatus;
  */
 final readonly class ReportCheck
 {
+    /** @var list<ReportLocation> */
+    public readonly array $locations;
+
+    /** @var list<ReportDiagnostic> */
+    public readonly array $diagnostics;
+
     /**
-     * @param  list<ReportLocation>  $locations
-     * @param  list<ReportDiagnostic>  $diagnostics
+     * @param  array<array-key, ReportLocation>  $locations
+     * @param  array<array-key, ReportDiagnostic>  $diagnostics
      * @param  array<string, mixed>  $details
      */
     public function __construct(
@@ -29,12 +35,15 @@ final readonly class ReportCheck
         public string $status,
         public ReportEvidenceKind $evidenceKind,
         public bool $passed,
-        public array $locations = [],
-        public array $diagnostics = [],
+        array $locations = [],
+        array $diagnostics = [],
         public ?ReplayHint $replay = null,
         public ?string $message = null,
         public array $details = [],
-    ) {}
+    ) {
+        $this->locations = array_values($locations);
+        $this->diagnostics = array_values($diagnostics);
+    }
 
     /**
      * @param  array<string, mixed>  $details

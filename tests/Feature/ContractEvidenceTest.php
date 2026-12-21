@@ -348,6 +348,21 @@ it('distinguishes sampled PHP checks from proofs and maps failures to method sou
     }
 });
 
+it('normalizes associative sample keys to zero-based failure indices', function (): void {
+    $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
+    $contract = (new SubtractionModelAdapter)->adapt($source);
+    $evidence = (new ContractEvidenceReporter)->sampledPhpCheck(
+        contract: $contract,
+        method: fn (int $a, int $b): int => $a + $b,
+        samples: ['first' => ['a' => 5, 'b' => 3]],
+    );
+
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Refuted);
+    expect($evidence->details['failure']['index'])->toBe(0);
+    expect($evidence->summary)->toContain('sample index 0')
+        ->not->toContain('sample index first');
+});
+
 it('keeps unvalidated translated obligations experimental and unsupported', function (): void {
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
     $contract = (new SubtractionModelAdapter)->adapt($source);

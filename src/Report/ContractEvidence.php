@@ -14,20 +14,25 @@ use Pest\Formal\Verification\VerificationOutcomeStatus;
  */
 final readonly class ContractEvidence
 {
+    /** @var list<string> */
+    public readonly array $assumptions;
+
     /**
-     * @param  list<string>  $assumptions
+     * @param  array<array-key, string>  $assumptions
      * @param  array<string, mixed>  $details
      */
     public function __construct(
         public ContractEvidenceKind $kind,
         public VerificationOutcomeStatus $status,
         public MethodContract $contract,
-        public array $assumptions,
+        array $assumptions,
         public string $summary,
         public ?SourceSpan $failureLocation = null,
         public bool $experimental = false,
         public array $details = [],
-    ) {}
+    ) {
+        $this->assumptions = array_values($assumptions);
+    }
 
     public function isSuccessful(): bool
     {

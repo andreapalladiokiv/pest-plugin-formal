@@ -193,7 +193,7 @@ final class ContractEvidenceReporter
      * sampled evidence only, never a universal proof.
      *
      * @param  Closure(mixed...): mixed  $method
-     * @param  list<mixed>  $samples
+     * @param  array<array-key, mixed>  $samples
      * @param  list<string>  $extraAssumptions
      */
     public function sampledPhpCheck(
@@ -209,6 +209,8 @@ final class ContractEvidenceReporter
         if ($stale !== null) {
             return $stale;
         }
+
+        $samples = array_values($samples);
 
         if ($samples === []) {
             return new ContractEvidence(
