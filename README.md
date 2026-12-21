@@ -3,10 +3,14 @@
 Pest Formal is a planned Pest plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: v0.1.** The package is installable as a Pest 5 plugin, runs a pinned
-Lean 4 project as a bounded process, verifies named theorems with an explicit
-axiom policy, and exposes `Pest\Formal\prove()` to verify named proofs from
-Pest tests. The property DSL sketch below is still planned.
+**Status: v0.3 development.** The package runs a pinned Lean 4 project as a
+bounded process, verifies named theorems with an explicit axiom policy, and
+exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
+(`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean
+obligations checked with `omega`. The refund example also has a self-contained
+Lean outcome model, deterministic replayable JSON scenario export, and a Pest
+`conform()` adapter that compares an independent PHP implementation with Lean
+scenarios while reporting conformance counts separately from proven theorems.
 
 ## Quickstart
 
@@ -63,11 +67,17 @@ prove('an accepted refund preserves the captured amount limit')
     );
 ```
 
-The proposed DSL reads the closures as symbolic expressions over mathematical
-integers. Lean would check the implication for every assignment satisfying the
-assumptions. The implication alone says nothing about which requests a PHP
-method actually accepts. A method that rejects every request could still obey
-the cap. That is why the example also needs a successful boundary case.
+The DSL reads the closures symbolically as typed expressions over unbounded
+mathematical integers without executing them; Lean checks the implication for
+every assignment satisfying the assumptions. The implication alone says
+nothing about which requests a PHP method actually accepts. A method that
+rejects every request could still obey the cap, which is why the example also
+needs scenario conformance checks against an independent PHP implementation.
+See [docs/expressions.md](docs/expressions.md),
+[docs/properties.md](docs/properties.md),
+[docs/refund-model.md](docs/refund-model.md),
+[docs/scenarios.md](docs/scenarios.md) and
+[docs/conformance.md](docs/conformance.md).
 
 ## What a result means
 

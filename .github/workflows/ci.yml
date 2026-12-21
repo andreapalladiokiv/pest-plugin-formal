@@ -104,3 +104,72 @@ jobs:
           grep -q "Theorem: Broken.failed" "$RUNNER_TEMP/red-pest.log"
           grep -q "Broken.lean:4:" "$RUNNER_TEMP/red-pest.log"
           grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red-pest.log"
+
+  refund-conformance:
+    name: PHP conformance against Lean refund scenarios
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install refund fixture dependencies via path repository
+        working-directory: fixtures/refund
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run correct refund fixture (must pass)
+        working-directory: fixtures/refund
+        env:
+          REFUND_VARIANT: correct
+        run: |
+          vendor/bin/pest --colors=always | tee "$RUNNER_TEMP/refund-correct.log"
+          grep -q "Conformance: 8/8 scenarios, 23/23 steps passed, 0 failures" "$RUNNER_TEMP/refund-correct.log"
+          grep -q "separate from Lean theorem proofs" "$RUNNER_TEMP/refund-correct.log"
+
+      - name: Detect injected off-by-one defect
+        working-directory: fixtures/refund
+        env:
+          REFUND_VARIANT: off-by-one
+        run: |
+          set +e
+          vendor/bin/pest --colors=always > "$RUNNER_TEMP/refund-off-by-one.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/refund-off-by-one.log"
+          test "$status" -ne 0
+          grep -q "Seed: 42" "$RUNNER_TEMP/refund-off-by-one.log"
+          grep -q "Scenario: one-over" "$RUNNER_TEMP/refund-off-by-one.log"
+          grep -q "Step: 1" "$RUNNER_TEMP/refund-off-by-one.log"
+          grep -q "Expected: kind=declinedExceedsCap" "$RUNNER_TEMP/refund-off-by-one.log"
+          grep -q "Observed: kind=processed" "$RUNNER_TEMP/refund-off-by-one.log"
+          grep -q "Replay: " "$RUNNER_TEMP/refund-off-by-one.log"
+
+      - name: Detect injected declined-refund accounting defect
+        working-directory: fixtures/refund
+        env:
+          REFUND_VARIANT: declined-accounting
+        run: |
+          set +e
+          vendor/bin/pest --colors=always > "$RUNNER_TEMP/refund-declined.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/refund-declined.log"
+          test "$status" -ne 0
+          grep -q "Seed: 42" "$RUNNER_TEMP/refund-declined.log"
+          grep -q "Scenario: decline" "$RUNNER_TEMP/refund-declined.log"
+          grep -q "Step: 0" "$RUNNER_TEMP/refund-declined.log"
+          grep -q "Expected: kind=declinedByGateway" "$RUNNER_TEMP/refund-declined.log"
+          grep -q '"refunded":"0"' "$RUNNER_TEMP/refund-declined.log"
+          grep -q '"refunded":"300"' "$RUNNER_TEMP/refund-declined.log"
+          grep -q "Replay: " "$RUNNER_TEMP/refund-declined.log"

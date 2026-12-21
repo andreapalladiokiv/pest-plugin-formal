@@ -124,4 +124,8 @@ Composer and Lean via elan, then:
 - installs and runs the clean consumer fixture directly;
 - installs and runs the green quickstart fixture expecting exit code `0`;
 - installs and runs the red quickstart fixture expecting a failing exit code and
-  checks the reported theorem diagnostics.
+  checks the reported theorem diagnostics;
+- runs the `refund-conformance` job against `fixtures/refund`: the correct
+  independent PHP implementation must pass with separate conformance counts,
+  while the injected off-by-one and declined-refund accounting variants must
+  fail with seed, step, expected, observed and replay-command diagnostics.
