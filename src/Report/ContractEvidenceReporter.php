@@ -8,6 +8,8 @@ use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Contract\ContractClause;
 use Pest\Formal\Contract\ContractResult;
+use Pest\Formal\Arithmetic\ArithmeticSafetyReport;
+use Pest\Formal\Arithmetic\ArithmeticSafetySpecification;
 use Pest\Formal\Contract\MethodContract;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BigInteger;
@@ -68,6 +70,76 @@ final class ContractEvidenceReporter
                 'module' => $result->module,
                 'verificationStatus' => $result->status->value,
                 'verificationMessage' => $result->message,
+            ],
+        );
+    }
+
+    /**
+     * Reports verified range and valid-divisor obligations over an explicitly
+     * supplied arithmetic expression. These remain model-only evidence even
+     * when source extraction is unavailable, rejected or experimental, because
+     * automatic PHP source translation is no-go in ADR 0001.
+     *
+     * @param  list<string>  $extraAssumptions
+     */
+    public function arithmeticSafety(
+        MethodContract $contract,
+        ArithmeticSafetySpecification $specification,
+        ArithmeticSafetyReport $report,
+        ?MethodExtraction $extraction = null,
+        array $extraAssumptions = [],
+    ): ContractEvidence {
+        $extractionDetails = match (true) {
+            $extraction === null => [
+                'available' => false,
+                'status' => 'unavailable',
+                'modelOnly' => true,
+            ],
+            $extraction->isRejected() => [
+                'available' => true,
+                'status' => $extraction->status->value,
+                'rejectionCode' => $extraction->rejection?->code,
+                'modelOnly' => true,
+            ],
+            default => [
+                'available' => true,
+                'status' => $extraction->status->value,
+                'experimental' => $extraction->isExperimental(),
+                'modelOnly' => true,
+            ],
+        };
+        $assumptions = array_values(array_unique([
+            ...$contract->assumptions(),
+            ...$extraAssumptions,
+            'arithmetic safety precondition: '.$report->generated->precondition,
+            'model-only arithmetic safety obligations; no PHP source translation claim (ADR 0001 no_go)',
+        ]));
+        $proven = $report->isVerified() && $report->results !== [];
+        $status = $proven
+            ? VerificationOutcomeStatus::Proven
+            : VerificationOutcomeStatus::fromVerificationStatus($report->status());
+        $summary = $proven
+            ? "Model-only arithmetic safety obligations verified for \"{$specification->name}\" (range and valid-divisor obligations; source extraction unavailable does not affect model-only reporting, no PHP source translation claim)."
+            : "Arithmetic safety obligations did not verify for \"{$specification->name}\": {$report->status()->value}.";
+
+        return new ContractEvidence(
+            kind: ContractEvidenceKind::ModelProof,
+            status: $status,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: $summary,
+            failureLocation: $proven ? null : $contract->source->span,
+            experimental: false,
+            details: [
+                'property' => $specification->name,
+                'expression' => $report->generated->expression,
+                'precondition' => $report->generated->precondition,
+                'modelOnly' => true,
+                'sourceExtraction' => $extractionDetails,
+                'rangeObligations' => count($report->rangeResults()),
+                'validDivisorObligations' => count($report->divisorResults()),
+                'verificationStatus' => $report->status()->value,
+                'obligations' => $report->toArray()['obligations'],
             ],
         );
     }
