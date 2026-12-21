@@ -136,13 +136,25 @@ final readonly class VerificationReport
             throw new InvalidArgumentException('Unsupported report version; expected '.self::VERSION.'.');
         }
 
+        $status = $data['status'] ?? null;
         $exitCode = is_int($data['exitCode'] ?? null) ? ReportExitCode::tryFrom($data['exitCode']) : null;
+        $summary = $data['summary'] ?? null;
         $checksData = $data['checks'] ?? null;
         $selection = $data['selection'] ?? [];
         $error = $data['error'] ?? null;
 
-        if ($exitCode === null || ! is_array($checksData) || ! is_array($selection) || ($error !== null && ! is_string($error))) {
+        if ($exitCode === null
+            || ! is_string($status)
+            || ! is_array($summary)
+            || ! is_array($checksData)
+            || ! array_is_list($checksData)
+            || ! is_array($selection)
+            || ($error !== null && ! is_string($error))) {
             throw new InvalidArgumentException('Report JSON is missing required fields.');
+        }
+
+        if ($status !== $exitCode->reportStatus()) {
+            throw new InvalidArgumentException('Report status does not match exitCode.');
         }
 
         $checks = [];
@@ -155,13 +167,54 @@ final readonly class VerificationReport
             $check = ReportCheck::fromArray($checkData);
 
             if ($check === null) {
-                throw new InvalidArgumentException('Report check is malformed.');
+                throw new InvalidArgumentException('Report check is malformed or inconsistent.');
             }
 
             $checks[] = $check;
         }
 
-        return new self($checks, $exitCode, $selection, $error);
+        if ($checks === []) {
+            if ($error === null || ! in_array($exitCode, [ReportExitCode::EmptySelection, ReportExitCode::UsageError], true)) {
+                throw new InvalidArgumentException('Empty report must describe an empty selection or usage error.');
+            }
+
+            if ($exitCode === ReportExitCode::EmptySelection && $error !== 'The selection matched no checks.') {
+                throw new InvalidArgumentException('Empty selection report has an inconsistent error message.');
+            }
+        } else {
+            $hasRequiredFailure = false;
+
+            foreach ($checks as $check) {
+                if ($check->required && ! $check->passed) {
+                    $hasRequiredFailure = true;
+
+                    break;
+                }
+            }
+
+            $expectedExitCode = $hasRequiredFailure
+                ? ReportExitCode::VerificationFailed
+                : ReportExitCode::Success;
+
+            if ($error !== null || $exitCode !== $expectedExitCode) {
+                throw new InvalidArgumentException('Report exitCode or error is inconsistent with its checks.');
+            }
+        }
+
+        $report = new self($checks, $exitCode, $selection, $error);
+        $expectedSummary = $report->summary();
+
+        if (count($summary) !== count($expectedSummary)) {
+            throw new InvalidArgumentException('Report summary is inconsistent with its checks.');
+        }
+
+        foreach ($expectedSummary as $key => $value) {
+            if (! array_key_exists($key, $summary) || $summary[$key] !== $value) {
+                throw new InvalidArgumentException('Report summary is inconsistent with its checks.');
+            }
+        }
+
+        return $report;
     }
 
     public function describe(): string

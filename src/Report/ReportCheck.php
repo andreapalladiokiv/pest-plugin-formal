@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Report;
 
+use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
+use Pest\Formal\Verification\VerificationStatus;
 
 /**
  * One check entry in a versioned verification report. It carries the evidence
@@ -276,6 +278,10 @@ final readonly class ReportCheck
             }
         }
 
+        if (! self::isStatusConsistent($evidenceKind, $status, $passed, $details)) {
+            return null;
+        }
+
         return new self(
             id: $id,
             name: $name,
@@ -289,5 +295,66 @@ final readonly class ReportCheck
             message: $message,
             details: $details,
         );
+    }
+
+    /**
+     * Rejects parsed checks whose pass/fail flag contradicts their status,
+     * evidence kind or recorded evidence details.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private static function isStatusConsistent(
+        ReportEvidenceKind $evidenceKind,
+        string $status,
+        bool $passed,
+        array $details,
+    ): bool {
+        $verificationStatus = VerificationStatus::tryFrom($status);
+        $outcomeStatus = VerificationOutcomeStatus::tryFrom($status);
+
+        if ($verificationStatus === null && $outcomeStatus === null) {
+            return false;
+        }
+
+        if ($evidenceKind === ReportEvidenceKind::LeanProof && $verificationStatus === null) {
+            return false;
+        }
+
+        if (array_key_exists('experimental', $details) && ! is_bool($details['experimental'])) {
+            return false;
+        }
+
+        $experimental = ($details['experimental'] ?? false) === true;
+
+        if ($experimental) {
+            return $passed === false;
+        }
+
+        if ($evidenceKind === ReportEvidenceKind::SampledPhpCheck) {
+            if ($status === 'unknown') {
+                $evidence = $details['evidence'] ?? null;
+                $counters = is_array($evidence) && is_array($evidence['details'] ?? null)
+                    ? $evidence['details']
+                    : null;
+
+                if ($counters !== null
+                    && is_int($counters['checkedSamples'] ?? null)
+                    && is_int($counters['failedSamples'] ?? null)) {
+                    return $passed === ($counters['checkedSamples'] > 0 && $counters['failedSamples'] === 0);
+                }
+
+                return $passed === false;
+            }
+
+            if (in_array($status, ['refuted', 'unsupported', 'timeout', 'invalid_specification'], true)) {
+                return $passed === false;
+            }
+        }
+
+        if ($verificationStatus === VerificationStatus::Verified || $outcomeStatus === VerificationOutcomeStatus::Proven) {
+            return $passed === true;
+        }
+
+        return $passed === false;
     }
 }

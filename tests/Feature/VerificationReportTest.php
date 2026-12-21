@@ -232,3 +232,84 @@ it('runs checks through the runner API and records optional failures without fai
     expect($empty->exitCode)->toBe(ReportExitCode::EmptySelection);
     expect($empty->checks)->toBe([]);
 });
+
+it('rejects malicious or inconsistent parsed report fields', function (): void {
+    $pass = new ReportCheck('pass', 'passing proof', true, 'verified', ReportEvidenceKind::LeanProof, true);
+    $fail = new ReportCheck('fail', 'failing proof', true, 'timeout', ReportEvidenceKind::LeanProof, false);
+    $valid = VerificationReport::fromChecks([$pass, $fail], ['manifest' => 'checks.json'])->toArray();
+
+    $inconsistentExit = $valid;
+    $inconsistentExit['exitCode'] = 0;
+    $inconsistentExit['status'] = 'passed';
+    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentExit, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'inconsistent with its checks');
+
+    $inconsistentStatus = $valid;
+    $inconsistentStatus['status'] = 'passed';
+    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentStatus, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'status does not match exitCode');
+
+    $inconsistentSummary = $valid;
+    $inconsistentSummary['summary']['passed'] = 2;
+    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentSummary, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'summary is inconsistent');
+
+    $inconsistentSummaryTotal = $valid;
+    $inconsistentSummaryTotal['summary']['total'] = 99;
+    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentSummaryTotal, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'summary is inconsistent');
+
+    $forgedPassed = $valid;
+    // Claim a timeout check passed while keeping the aggregate fields
+    // internally consistent; only status versus passed is contradictory.
+    $forgedPassed['checks'][1]['passed'] = true;
+    $forgedPassed['exitCode'] = 0;
+    $forgedPassed['status'] = 'passed';
+    $forgedPassed['summary'] = [
+        'total' => 2,
+        'passed' => 2,
+        'failed' => 0,
+        'requiredTotal' => 2,
+        'requiredPassed' => 2,
+        'requiredFailed' => 0,
+        'optionalTotal' => 0,
+        'optionalPassed' => 0,
+        'optionalFailed' => 0,
+    ];
+    expect(fn () => VerificationReport::fromJson(json_encode($forgedPassed, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
+
+    $forgedFailed = $valid;
+    $forgedFailed['checks'][0]['passed'] = false;
+    expect(fn () => VerificationReport::fromJson(json_encode($forgedFailed, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
+
+    $unknownStatus = $valid;
+    $unknownStatus['checks'][0]['status'] = 'definitely_verified';
+    expect(fn () => VerificationReport::fromJson(json_encode($unknownStatus, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
+
+    $emptySuccess = $valid;
+    $emptySuccess['checks'] = [];
+    $emptySuccess['error'] = null;
+    $emptySuccess['exitCode'] = 0;
+    $emptySuccess['status'] = 'passed';
+    $emptySuccess['summary'] = [
+        'total' => 0,
+        'passed' => 0,
+        'failed' => 0,
+        'requiredTotal' => 0,
+        'requiredPassed' => 0,
+        'requiredFailed' => 0,
+        'optionalTotal' => 0,
+        'optionalPassed' => 0,
+        'optionalFailed' => 0,
+    ];
+    expect(fn () => VerificationReport::fromJson(json_encode($emptySuccess, JSON_THROW_ON_ERROR)))
+        ->toThrow(InvalidArgumentException::class, 'Empty report must describe');
+
+    $empty = VerificationReport::fromChecks([]);
+    expect(VerificationReport::fromJson($empty->toJson())->toArray())->toBe($empty->toArray());
+    $usage = VerificationReport::error('bad manifest', ['manifest' => 'missing.json']);
+    expect(VerificationReport::fromJson($usage->toJson())->toArray())->toBe($usage->toArray());
+});
