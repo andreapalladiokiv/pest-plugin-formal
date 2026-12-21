@@ -16,7 +16,7 @@ in [CONTRIBUTING.md](CONTRIBUTING.md). The package runs a pinned Lean 4 project 
 bounded process, verifies named theorems with an explicit axiom policy, and
 exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
 (`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean
-obligations checked with `omega`. The refund example also has a self-contained
+obligations checked with propositional simplification and `omega`. The refund example also has a self-contained
 Lean outcome model, deterministic replayable JSON scenario export, and a Pest
 `conform()` adapter that compares an independent PHP implementation with Lean
 scenarios while reporting conformance counts separately from proven theorems.

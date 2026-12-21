@@ -83,7 +83,10 @@ Every enum case becomes a distinct Lean constructor (`PaymentState.pending`,
 `PaymentState.refunded`, and so on), derived with decidable equality. Strict
 case identity is preserved: `===` and `!==` compare enum cases only within the
 same PHP enum class, and comparing cases from two different enums is rejected
-rather than approximated through backing scalar values.
+rather than approximated through backing scalar values. An empty finite enum
+domain (an enum with no declared cases) is rejected as an invalid
+specification instead of vacuously proving a universal property over an
+uninhabited domain.
 
 `match ($state) { ... }` is supported only for finite enum subjects and must
 enumerate every declared case explicitly at the match's own nesting level. The

@@ -38,8 +38,14 @@ deterministic index-prefixed, sanitized binder such as `v0_captured`, preventing
 collisions with Lean keywords or user names that look like generated names.
 
 The theorem proposition is fully parenthesized and deterministically formatted;
-the proof script introduces the variables and closes the linear integer goal
-with `omega`. Reviewed fixture output lives under `tests/Fixtures/obligations/`.
+the proof script introduces the variables and closes supported goals with sound
+propositional simplification (`try simp_all`) followed by `omega` (and enum
+case splits for finite domains). Reviewed fixture output lives under
+`tests/Fixtures/obligations/`.
+
+Empty finite enum domains (an enum declaring no cases) are rejected as
+`invalid_statement`/`invalid_specification` before Lean rather than vacuously
+proving a universal implication over an uninhabited Lean type.
 
 Generated property proofs use a temporary Lean project pinned to the package's
 `lean-toolchain`. Passing `->in($directory)` on a property proof selects the base
@@ -49,8 +55,9 @@ directory for that temporary project; it does not modify an existing project.
 
 - `verified`: Lean checked the implication and the axiom policy passed.
 - `contradictory_assumptions`: a separate Lean contradiction probe proved that
-  no assignment satisfies the assumptions. The implication is vacuously true,
-  so it is flagged instead of being reported as a useful verified property.
+  no assignment satisfies the assumptions, including Boolean/literal
+  contradictions simplified by `try simp_all`. The implication is vacuously
+  true, so it is flagged instead of being reported as a useful verified property.
 - `proof_failed`: Lean's tactic could not prove the obligation. This is only a
   failed proof attempt; no counterexample or refuting assignment is produced.
 

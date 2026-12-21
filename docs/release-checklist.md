@@ -82,7 +82,7 @@ Recorded on the final preparation commit in this environment (PHP 8.4 only;
 no tag, push or publication follows):
 
 - `lake build Formal`: `Build completed successfully (21 jobs).`
-- `vendor/bin/pest --colors=never`: `Tests: 204 passed (3247 assertions).`
+- `vendor/bin/pest --colors=never`: `Tests: 224 passed (3404 assertions).`
   Includes Lean tests, self-verification, proof-audit adversarials, clean
   manual fixture, compatibility fixtures, domain contracts, refund/stateful/
   arithmetic/counterexample tests and release preparation/release-candidate
@@ -91,7 +91,7 @@ no tag, push or publication follows):
   `Self-verification manifest check passed: 15 theorem(s) matched reviewed
   names, types and allowed axioms.`
 - `php fixtures/self-verification/check.php`: green conformance
-  `3/3 translation samples, 7/7 assignment samples, 10/10 reporting samples
+  `4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples
   matched`. Red mutations all exited `1` with the expected diagnostics:
   `reversed-comparison` (`Kind: translation`, `Sample: refund-cap`),
   `timeout-as-proven` (`Expected: timeout`, `Observed: proven`) and

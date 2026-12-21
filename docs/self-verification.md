@@ -40,7 +40,7 @@ manifest [`lean/self-verification-manifest.json`](../lean/self-verification-mani
 | `Formal.SelfVerification.leanTranslateBool_iff_evalBool` | **Structural induction on `BoolExpr`**: for every Boolean expression and every well-typed assignment, the modeled Lean proposition holds iff reference evaluation returns `true`. |
 | `Formal.SelfVerification.leanTranslateObligation_iff_evalObligation` | The modeled translated implication is equivalent to reference obligation truth for every assignment, including assumptions and implication. |
 | `Formal.SelfVerification.translated_obligation_sound` | For every assignment, if the assumption evaluates to `true` and the modeled translation of the implication holds, the conclusion evaluates to `true`. |
-| `Formal.SelfVerification.reportPolicy_proven_iff` | `reportPolicy` emits `Proven` iff the evidence status is `complete`, it is fresh, declaration and proposition exactly match the request, and every transitive axiom is accepted. |
+| `Formal.SelfVerification.reportPolicy_proven_iff` | `reportPolicy` emits `Proven` iff the evidence status is `complete`, it is fresh, declaration and proposition exactly match the request, the generated property obligation identity matches the request, and every transitive axiom is accepted. |
 | `Formal.SelfVerification.reportPolicy_proven_implies_complete_requested_evidence` | The forward soundness direction of the reporting policy, stated as a conjunction of all required conditions. |
 | `Formal.SelfVerification.mismatched_declaration_not_proven` | A different declaration can never be reported as `Proven`. |
 | `Formal.SelfVerification.mismatched_proposition_not_proven` | A different proposition can never be reported as `Proven`. |
@@ -54,15 +54,19 @@ manifest [`lean/self-verification-manifest.json`](../lean/self-verification-mani
 
 The reporting model also contains concrete `decide`-checked transitions
 (`timeout_sample_is_timeout`, `search_only_sample_is_unknown`,
-`stale_sample_is_unsupported`, mismatched/rejected samples) used by the fixture
-exporter and documentation. Proved theorems use no `sorry` and no custom
+`search_only_refuted_sample_is_refuted`, `search_only_timeout_sample_is_timeout`,
+`search_only_invalid_sample_is_invalid`, `stale_sample_is_unsupported`,
+mismatched/rejected samples) used by the fixture exporter and documentation. Proved theorems use no `sorry` and no custom
 axioms; their dependencies are a subset of the allowed standard axioms
 `propext`, `Classical.choice` and `Quot.sound`.
 
 The modeled reporting policy `reportPolicy` mirrors the PHP outcome vocabulary:
-timeout → `timeout`; search-only and incomplete → `unknown`; stale → `unsupported`;
-mismatched declaration/proposition or rejected axiom → `invalid_specification`;
-only complete, fresh, matching, accepted evidence → `proven`.
+timeout → `timeout`; search-only evidence maps the bounded-search outcome
+(`refuted` → `refuted`, `unknown` → `unknown`, `timeout` → `timeout`,
+`invalid_specification` → `invalid_specification`); incomplete → `unknown`;
+stale → `unsupported`; mismatched declaration/proposition, mismatched generated
+property obligation or rejected axiom → `invalid_specification`; only complete,
+fresh, matching, accepted evidence → `proven`.
 
 ## Bootstrap and trusted components
 
@@ -137,15 +141,17 @@ The plugin exposes a conformance API under `Pest\Formal\SelfVerification`:
 The current report is:
 
 ```
-Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 10/10 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)
+Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)
 ```
 
 The reported samples cover the refund-cap obligation (including assumptions and
 implication), a mixed Boolean/integer expression with negative literals and
-`≠`, Boolean literals, and reporting cases: complete requested evidence,
-mismatched declaration, mismatched proposition, rejected custom axiom,
-`sorryAx` even when allowlisted, explicitly trusted custom axiom, stale
-evidence, timeout, search-only and incomplete evidence.
+`≠`, Boolean literals, underscore/collision-prone hygienic names, and reporting
+cases: complete requested evidence, complete evidence for an unrelated request
+(rejected as `invalid_specification`), mismatched declaration, mismatched
+proposition, rejected custom axiom, `sorryAx` even when allowlisted, explicitly
+trusted custom axiom, stale evidence, timeout, search-only evidence from a
+violating property (bounded search `refuted`) and incomplete evidence.
 
 These samples are finite integration checks of the PHP implementations. They
 do **not** upgrade the Lean universal theorems to claims about PHP source
@@ -195,13 +201,15 @@ The proofs are deliberately bounded and do not eliminate the following gaps:
   negation, or other DSL features accepted by the translator. It also models
   unbounded mathematical `Int`, not PHP's 64-bit overflow/exception behavior
   (which has its separate `Formal.PhpInt` model and differential checks).
-- **Rendering gap.** The modeled proposition renderer is checked against the
-  actual generator only on reviewed samples with simple identifier names. It is
-  not a proof of hygiene, precedence or formatting for every possible AST and
-  variable name.
+- **Rendering gap.** The modeled proposition renderer and sanitization are
+  checked against the actual generator on reviewed samples including
+  underscore/collision-prone names. It is not a proof of hygiene, precedence or
+  formatting for every possible AST and variable name.
 - **Reporting abstraction gap.** The policy model assumes evidence fields were
   produced truthfully by a Lean `declare`/build/axiom collector and fresh
-  source detection. It does not prove the Lean kernel, parser, elaborator,
+  source detection. It models the bounded-search outcome supplied as
+  `searchOutcome`; finite sampling exercises the violating-property `refuted`
+  path, not every possible timeout or budget-exhaustion path. It does not prove the Lean kernel, parser, elaborator,
   `collectAxioms` implementation, process timeout handling, filesystem/cache
   integrity, or that every PHP code path constructs evidence matching the
   model fields. Cache hits, cache keys, report serialization, contradictory

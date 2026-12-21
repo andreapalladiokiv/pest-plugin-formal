@@ -147,7 +147,7 @@ registry in a clean project.
 The supported/tested matrix is PHP 8.4 and 8.5, Pest 5.4.x, Lean 4.37.1 via
 elan on 64-bit Linux/POSIX; optional PHPStan 2.1 and pinned Z3 4.13.4 are not
 required. Local release preparation on PHP 8.4 passed the full Pest suite
-(`204 passed`, `3247 assertions`), `lake build Formal`, the independent
+(`224 passed`, `3404 assertions`), `lake build Formal`, the independent
 self-verification Lean check (`15 theorem(s)`), self-verification red
 mutations, proof-audit adversarial script, manual clean fixture,
 release-candidate validation, release-1.0 path repository and local dist zip

@@ -6,9 +6,20 @@ and versions follow semantic versioning.
 
 ## [Unreleased]
 
-No unreleased changes after the 1.0.0 preparation; tagging and publication are
-**BLOCKED** pending maintainer authorization (see
+Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 [docs/release-checklist.md](docs/release-checklist.md)).
+
+### Fixed
+
+- Boolean property obligations now use sound propositional simplification before
+  `omega`, so Boolean tautologies prove and literal/Boolean contradictions reach
+  the contradiction probe instead of failing as `proof_failed`.
+- Self-verification reporting now preserves the requested declaration and
+  proposition, rejects complete evidence for an unrelated property request,
+  models bounded-search `refuted`/`timeout`/unknown outcomes truthfully, and
+  aligns Lean fixture name sanitization for underscore/collision-prone bindings.
+- Empty finite enum domains are rejected as invalid specifications instead of
+  vacuously yielding `contradictory_assumptions`.
 
 ## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
 

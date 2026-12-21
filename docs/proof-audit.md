@@ -23,7 +23,7 @@ counterexample search never produce proofs.
 | Path | Success signal | Evidence | Assumptions | Axiom dependencies | Translation limits |
 | --- | --- | --- | --- | --- | --- |
 | `TheoremVerifier::verify()` / `prove()` named theorem | `VerificationStatus::Verified`; `VerificationResult::isVerified()` | `lake build <module>`, then `driver.lean` inspects the exact declaration: exists, kind `theorem`, expected proposition (when supplied) elaborates and is definitionally equal (`isDefEq`), and `Lean.collectAxioms` returns only allowed axioms | Lean project sources/imports are trusted inputs; pinned `lean-toolchain` (`v4.37.1`); Lean kernel/elaborator/tactics; project `.lake` build is serialized by a project lock; without `expect()`/`expectedProposition` the theorem's own type is accepted | Default allowlist `propext`, `Classical.choice`, `Quot.sound`; `sorryAx` is always rejected even if explicitly allowlisted; any other axiom requires an explicit `AxiomPolicy` allowlist | No PHP translation. `expect()` compares definitional equality, not source text; an omitted expected proposition asserts only that the named declaration is a theorem. Cached verdicts are validated against request, theorem invariants and policy; `ArtifactCache` checksums detect corruption, not a malicious writer with local write access |
-| `PropertyVerifier::verify()` typed property | `Verified` after main obligation and contradiction probe | Deterministic hygienic `LeanObligationGenerator` theorem for `assumption → conclusion` verified with its exact generated expected proposition; then a contradiction probe checks `assumption → False` | DSL closures are parsed symbolically from source, never executed; unbounded mathematical `Int`, `Bool`, finite enums with exhaustive `match`; parser rejects unsupported syntax fail-closed; proof tactic (`omega`; enum case split + `simp_all`/`decide`/`contradiction`) must close the generated obligation | Same `AxiomPolicy` as named verification (standard allowlist by default, `sorryAx` reserved) | Supported DSL fragment only; no PHP source translation; unbounded integers are not PHP 64-bit overflow/exception semantics; contradiction probe is a Lean tactic proof, not a complete satisfiability decision procedure — detected contradictions return `ContradictoryAssumptions`, while undecidable/unsupported contradiction forms fail closed at parsing or tactic proof rather than being silently approximated |
+| `PropertyVerifier::verify()` typed property | `Verified` after main obligation and contradiction probe | Deterministic hygienic `LeanObligationGenerator` theorem for `assumption → conclusion` verified with its exact generated expected proposition; then a contradiction probe checks `assumption → False` | DSL closures are parsed symbolically from source, never executed; unbounded mathematical `Int`, `Bool`, finite enums with exhaustive `match`; parser rejects unsupported syntax fail-closed; proof tactic (`(try simp_all) <;> omega`; enum case split + `(try simp_all)`/`decide`/`contradiction`) must close the generated obligation; empty finite enum domains are rejected as `invalid_statement`/`invalid_specification` | Same `AxiomPolicy` as named verification (standard allowlist by default, `sorryAx` reserved) | Supported DSL fragment only; no PHP source translation; unbounded integers are not PHP 64-bit overflow/exception semantics; contradiction probe is a Lean tactic proof, not a complete satisfiability decision procedure — detected contradictions return `ContradictoryAssumptions`, while undecidable/unsupported contradiction forms fail closed at parsing or tactic proof rather than being silently approximated |
 | `ContractEvidenceReporter::modelProof()` | `ContractEvidence` `status = proven`, `experimental = false`, `isSuccessful() = true` | Requires an accepted `VerificationResult` (`isVerified()`), declaration and expected proposition equal to the property's generated obligation, and no stale source change when `currentSource` is supplied | Contract `Requires`/`Ensures` assumptions plus explicit extra assumptions are reported; the caller supplies the current method source to detect a changed body | Axioms were checked when the `VerificationResult` was produced; the reporter does not re-run Lean or re-evaluate a policy | Model proof of the typed property, not of the PHP method body; without `currentSource` freshness is the caller's assertion; model-only evidence does not claim PHP source translation |
 | `ContractEvidenceReporter::arithmeticSafety()` | `modelProof` with `status = proven`, `details.modelOnly = true` | `ArithmeticSafetyReport::isVerified()` — non-empty range/valid-divisor obligations, every result accepted by `TheoremVerifier` | Explicit arithmetic expression and precondition; unbounded integer model; source extraction status is recorded but never upgrades the claim | Same verifier axiom policy | Model-only unbounded arithmetic safety; not PHP 64-bit runtime or source-translation evidence (ADR 0001 no-go) |
 | `ContractEvidenceReporter::translatedObligation()` | Never successful under ADR 0001 | Current assessment is `no_go` with empty supported syntax; returns `unsupported`, `experimental = true` even for a hypothetical verified result | Prototype extraction only | None while no-go | No PHP source translation; a future approved translation requires a new ADR and differential validation |
@@ -73,10 +73,15 @@ findings were found and fixed in code:
    a malicious local writer.
 4. **Vacuous assumptions are classified fail-closed.** Adversarial integer and
    equality contradictions return `contradictory_assumptions`
-   (`isVerified() = false`); a Boolean contradiction with literal `false` fails
-   the generated proof (`proof_failed`, not verified) rather than reporting a
-   meaningful proof. The contradiction probe remains a tactic proof limited to
-   the supported fragment, not a general satisfiability oracle.
+   (`isVerified() = false`). Boolean obligations use sound propositional
+   simplification (`try simp_all`) before `omega`, so Boolean properties such
+   as `a && b → a` and `a → true` prove, while Boolean contradictions such as
+   `a && false` or `x > 0 && false` reach the contradiction probe and return
+   `contradictory_assumptions` rather than `proof_failed`. Empty finite enum
+   domains (for example `enum Nothing {}`) are rejected before Lean as
+   `invalid_statement`/`invalid_specification` instead of vacuously proving
+   `assumption → False`. The contradiction probe remains a tactic proof limited
+   to the supported fragment, not a general satisfiability oracle.
 5. **Unsupported property syntax is rejected before Lean and classified
    correctly.** Multiplication, Boolean negation, function calls and loose
    comparisons throw `ParseException` with a `file:line:column` span. The
@@ -89,12 +94,19 @@ findings were found and fixed in code:
    conformance report requires non-empty sample categories and exact matched
    counts with no failures. Sampled PHP conformance remains labelled separate
    from proofs.
-7. **Self-verification PHP adapter alignment.** The reporting-policy sample
-   adapter now supplies a verified result matching the generated property
-   obligation to `ContractEvidenceReporter`, and checks `incomplete` status
-   before mismatch/freshness/axioms to match the Lean `reportPolicy` status
-   ordering. The green conformance counts remain `3/3` translation, `7/7`
-   assignment and `10/10` reporting samples.
+7. **Self-verification PHP adapter alignment.** The reporting-policy adapter
+   preserves the requested declaration/proposition in the constructed result
+   and inspection instead of fabricating evidence for its own property
+   obligation; `ContractEvidenceReporter` therefore rejects complete evidence
+   for an unrelated request as `invalid_specification`. The Lean model records
+   the generated property identity (`propertyDeclaration`/`propertyProposition`)
+   and bounded-search outcome (`refuted`, `unknown`, `timeout`,
+   `invalid_specification`) so search-only evidence matches PHP behavior.
+   Review checks `incomplete` status before mismatch/freshness/axioms to match
+   the Lean `reportPolicy` ordering. The Lean hygiene renderer now applies the
+   same underscore-trimming sanitization as the PHP generator, exercised by
+   underscore/collision-prone samples. The green conformance counts are `4/4`
+   translation, `9/9` assignment and `11/11` reporting samples.
 
 After these fixes the adversarial script passes:
 
@@ -119,7 +131,9 @@ green after the fixes above:
   proves `leanTranslateInt_eq_evalInt` and `leanTranslateBool_iff_evalBool`;
   the implication theorems cover assumptions and implication; reporting-policy
   theorems cover mismatched declaration/proposition, stale evidence, rejected
-  axioms, `sorryAx`, timeout, search-only and incomplete evidence.
+  axioms, `sorryAx`, timeout, search-only and incomplete evidence, plus
+  property-identity mismatch, unrelated complete evidence and refuted
+  search-only evidence.
 - The independent Lean checker reviews 15 required theorems from
   `lean/self-verification-manifest.json`. Actual recorded output of
   `php scripts/verify-self-theorems.php --manifest=lean/self-verification-manifest.json --project=.`:
@@ -130,18 +144,18 @@ green after the fixes above:
   autoloader, no plugin class and no proof cache; it elaborates expected types
   and checks `collectAxioms` directly in Lean.
 - Sampled PHP conformance passes its separate counts:
-  `Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 10/10 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)`.
+  `Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)`.
 - The three red mutations from #34 were re-run and fail as documented:
   - `SELF_VERIFICATION_MUTANT=reversed-comparison`: exit `1`, `Kind: translation`, `Sample: refund-cap`, expected `≤`/`<` observed `≥`/`>`, `2 divergence(s)`.
-  - `SELF_VERIFICATION_MUTANT=timeout-as-proven`: exit `1`, `Kind: reporting`, `Sample: timeout`, `Expected: timeout`, `Observed: proven`, `9/10 reporting samples matched`.
+  - `SELF_VERIFICATION_MUTANT=timeout-as-proven`: exit `1`, `Kind: reporting`, `Sample: timeout`, `Expected: timeout`, `Observed: proven`, `10/11 reporting samples matched`.
   - `SELF_VERIFICATION_MUTANT=skipped-theorem`: exit `1`, `PASS Skipped.present` and `FAIL Missing required theorem: Skipped.required`.
   Reproduction commands and the fixture files are in
   [self-verification.md](self-verification.md) and
   `fixtures/self-verification/check.php`; run them inside an environment with
   Lean available (CI does this with the pinned toolchain).
 - Remaining model/PHP gaps (finite conformance sampling, unsupported enum/match
-  coverage, rendering hygiene samples, reporting abstraction, trusted manifest
-  review, vacuous-assumption semantics) are listed in
+  coverage, rendering hygiene sampling, reporting abstraction, trusted manifest
+  review, vacuous-assumption semantics and empty-enum rejection) are listed in
   [self-verification.md](self-verification.md#remaining-gaps-between-model-and-php)
   and remain explicitly outside the proof claims.
 
