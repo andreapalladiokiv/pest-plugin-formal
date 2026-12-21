@@ -48,18 +48,50 @@ final class LeanRunner
             return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean project has no lean-toolchain file: {$project->directory}");
         }
 
-        $lake = $this->processes->resolveExecutable($project->lakeBinary);
+        $binaries = $this->resolveToolchainPaths($project);
 
-        if ($lake === null) {
-            return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean toolchain executable not found: {$project->lakeBinary}");
-        }
+        if ($binaries === null) {
+            $lake = $this->processes->resolveExecutable($project->lakeBinary);
 
-        $lean = $this->processes->resolveExecutable($project->leanBinary);
+            if ($lake === null) {
+                return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean toolchain executable not found: {$project->lakeBinary}");
+            }
 
-        if ($lean === null) {
             return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean executable not found: {$project->leanBinary}");
         }
 
+        $lake = $binaries['lake'];
+        $lean = $binaries['lean'];
+
+        return $this->withProjectLock($project->directory, fn (): LeanRunResult => $this->runToolchain($project, $declaration, $expectedProposition, $timeout, $lake, $lean));
+    }
+
+    /**
+     * Resolves the Lean and Lake executables used for a project. The cache
+     * fingerprint uses the same resolution as the runner.
+     *
+     * @return array{lean: string, lake: string}|null
+     */
+    public function resolveToolchainPaths(LeanProject $project): ?array
+    {
+        $lake = $this->processes->resolveExecutable($project->lakeBinary);
+        $lean = $this->processes->resolveExecutable($project->leanBinary);
+
+        if ($lake === null || $lean === null) {
+            return null;
+        }
+
+        return ['lean' => $lean, 'lake' => $lake];
+    }
+
+    private function runToolchain(
+        LeanProject $project,
+        string $declaration,
+        ?string $expectedProposition,
+        float $timeout,
+        string $lake,
+        string $lean,
+    ): LeanRunResult {
         $build = $this->processes->run(
             [$lake, 'build', $project->module],
             $project->directory,
@@ -230,6 +262,45 @@ final class LeanRunner
         }
 
         return $payload;
+    }
+
+    /**
+     * Serializes Lake build/inspect operations that share a project directory.
+     * Parallel Pest workers still have isolated temporary driver directories and
+     * independent cache locks for different projects; this lock only protects
+     * the project's shared .lake build tree from concurrent writers.
+     *
+     * @param callable(): LeanRunResult $callback
+     */
+    private function withProjectLock(string $directory, callable $callback): LeanRunResult
+    {
+        $real = realpath($directory);
+        $identity = $real === false ? $directory : $real;
+        $lockDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'pest-formal-locks';
+
+        if (! is_dir($lockDirectory)) {
+            @mkdir($lockDirectory, 0o777, true);
+        }
+
+        $lockPath = $lockDirectory.DIRECTORY_SEPARATOR.hash('sha256', $identity).'.lock';
+        $handle = @fopen($lockPath, 'ce');
+
+        if ($handle === false) {
+            return $callback();
+        }
+
+        if (! flock($handle, LOCK_EX)) {
+            fclose($handle);
+
+            return $callback();
+        }
+
+        try {
+            return $callback();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
     }
 
     private function failure(LeanProject $project, string $declaration, LeanRunStatus $status, string $message): LeanRunResult

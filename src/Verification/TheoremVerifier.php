@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Verification;
 
+use Pest\Formal\Cache\ArtifactCache;
+use Pest\Formal\Cache\ProofInputFingerprint;
+use Pest\Formal\Cache\ProofVerificationCache;
 use Pest\Formal\Lean\DeclarationKind;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Lean\LeanRunner;
@@ -14,6 +17,7 @@ final class TheoremVerifier
     public function __construct(
         private readonly LeanRunner $runner = new LeanRunner,
         private readonly AxiomPolicy $defaultPolicy = new AxiomPolicy,
+        private readonly ?ProofVerificationCache $cache = null,
     ) {}
 
     public function verify(
@@ -22,9 +26,58 @@ final class TheoremVerifier
         ?string $expectedProposition = null,
         ?AxiomPolicy $policy = null,
         ?float $timeoutSeconds = null,
+        ?string $cacheDirectory = null,
+        bool $cacheEnabled = true,
     ): VerificationResult {
         $policy ??= $this->defaultPolicy;
 
+        $cache = null;
+
+        if ($cacheEnabled) {
+            $artifactCache = $cacheDirectory !== null
+                ? new ArtifactCache($cacheDirectory)
+                : null;
+
+            if ($artifactCache !== null) {
+                $cache = new ProofVerificationCache($artifactCache);
+            } elseif ($this->cache !== null) {
+                $cache = $this->cache;
+            } else {
+                $default = ArtifactCache::default();
+                $cache = $default === null ? null : new ProofVerificationCache($default);
+            }
+        }
+
+        if ($cache !== null) {
+            $fingerprint = ProofInputFingerprint::compute(
+                project: $project,
+                declaration: $declaration,
+                expectedProposition: $expectedProposition,
+                timeoutSeconds: $timeoutSeconds ?? $project->timeoutSeconds,
+                policy: $policy,
+                binaries: $this->runner->resolveToolchainPaths($project),
+            );
+
+            if ($fingerprint->isComplete() && $fingerprint->fingerprint !== null) {
+                $entry = $cache->remember(
+                    $fingerprint->fingerprint,
+                    fn (): VerificationResult => $this->verifyUncached($project, $declaration, $expectedProposition, $timeoutSeconds, $policy),
+                );
+
+                return $entry['result'];
+            }
+        }
+
+        return $this->verifyUncached($project, $declaration, $expectedProposition, $timeoutSeconds, $policy);
+    }
+
+    private function verifyUncached(
+        LeanProject $project,
+        string $declaration,
+        ?string $expectedProposition,
+        ?float $timeoutSeconds,
+        AxiomPolicy $policy,
+    ): VerificationResult {
         $run = $this->runner->run($project, $declaration, $expectedProposition, $timeoutSeconds);
 
         $status = match ($run->status) {

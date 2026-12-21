@@ -22,11 +22,34 @@ final readonly class VerificationResult
         public array $diagnostics = [],
         public array $disallowedAxioms = [],
         public ?string $message = null,
+        public ?string $cacheKey = null,
+        public bool $cacheHit = false,
     ) {}
 
     public function isVerified(): bool
     {
         return $this->status === VerificationStatus::Verified && $this->inspection !== null;
+    }
+
+    public function isCacheHit(): bool
+    {
+        return $this->cacheHit;
+    }
+
+    public function withCacheMetadata(?string $cacheKey, bool $cacheHit): self
+    {
+        return new self(
+            status: $this->status,
+            module: $this->module,
+            declaration: $this->declaration,
+            expectedProposition: $this->expectedProposition,
+            inspection: $this->inspection,
+            diagnostics: $this->diagnostics,
+            disallowedAxioms: $this->disallowedAxioms,
+            message: $this->message,
+            cacheKey: $cacheKey,
+            cacheHit: $cacheHit,
+        );
     }
 
     public function describe(): string

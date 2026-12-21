@@ -30,6 +30,8 @@ final class PropertyVerifier
         ?float $timeoutSeconds = null,
         ?string $temporaryBaseDirectory = null,
         ?string $leanToolchain = null,
+        ?string $cacheDirectory = null,
+        bool $cacheEnabled = true,
     ): VerificationResult {
         $obligation = $this->generator->generate($property);
         $result = $this->runObligation(
@@ -42,6 +44,8 @@ final class PropertyVerifier
             $temporaryBaseDirectory,
             $leanToolchain,
             replaceTacticFailureWithProofFailed: true,
+            cacheDirectory: $cacheDirectory,
+            cacheEnabled: $cacheEnabled,
         );
 
         if (! $result->isVerified()) {
@@ -59,6 +63,8 @@ final class PropertyVerifier
             $temporaryBaseDirectory,
             $leanToolchain,
             replaceTacticFailureWithProofFailed: false,
+            cacheDirectory: $cacheDirectory,
+            cacheEnabled: $cacheEnabled,
         );
 
         if ($probeResult->isVerified()) {
@@ -90,6 +96,8 @@ final class PropertyVerifier
         ?string $temporaryBaseDirectory,
         ?string $leanToolchain,
         bool $replaceTacticFailureWithProofFailed,
+        ?string $cacheDirectory = null,
+        bool $cacheEnabled = true,
     ): VerificationResult {
         $temporary = TemporaryDirectory::create($temporaryBaseDirectory, 'pest-formal-property-');
 
@@ -106,6 +114,8 @@ final class PropertyVerifier
                 declaration: $declaration,
                 expectedProposition: $proposition,
                 timeoutSeconds: $timeoutSeconds,
+                cacheDirectory: $cacheDirectory,
+                cacheEnabled: $cacheEnabled,
             );
 
             if ($replaceTacticFailureWithProofFailed && $result->status === VerificationStatus::ElaborationFailed) {

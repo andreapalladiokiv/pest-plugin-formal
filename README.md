@@ -87,6 +87,10 @@ Stateful properties, replay/snapshot equivalence, history shrinking and the
 standalone `examples/refund` project are documented in
 [docs/stateful.md](docs/stateful.md).
 
+Proof verification artifacts use a content-addressed cache keyed by source,
+transitive imports, toolchain, options and axiom policy, with atomic writes,
+locks and parallel-worker isolation; see [docs/caching.md](docs/caching.md).
+
 Bounded deterministic counterexample search and the opt-in Z3 adapter are
 documented in [docs/counterexamples.md](docs/counterexamples.md).
 Counterexample replay, minimization, the Pest `counterexample()` helper and the

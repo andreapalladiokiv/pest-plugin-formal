@@ -55,7 +55,9 @@ vendor/bin/pest
 ```
 
 `lake build Formal` compiles the pinned Lean library and smoke theorem
-`Formal.smoke : 2 + 2 = 4`.
+`Formal.smoke : 2 + 2 = 4`. Proof verification results are cached under
+`.formal-cache/`; see [caching.md](caching.md) for cache keys, incomplete-input
+bypass, cancellation and parallel-worker isolation.
 
 ## Green quickstart fixture
 
