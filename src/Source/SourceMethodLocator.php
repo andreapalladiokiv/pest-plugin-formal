@@ -104,7 +104,7 @@ final class SourceMethodLocator
             throw new SourceResolutionException("Unable to locate method {$declaringClass}::{$method} in {$file}.");
         }
 
-        $source = $this->buildSource($declaringClass, $methodNode, $file, $sourceCode, $tokens);
+        $source = $this->buildSource($declaringClass, $classNode, $methodNode, $file, $sourceCode, $tokens);
 
         return new LocatedMethod(
             source: $source,
@@ -122,6 +122,7 @@ final class SourceMethodLocator
      */
     private function buildSource(
         string $className,
+        ClassLike $classNode,
         ClassMethod $methodNode,
         string $file,
         string $sourceCode,
@@ -140,10 +141,21 @@ final class SourceMethodLocator
         $signatureHash = hash('sha256', $signature);
         $body = $this->bodyText($methodNode, $sourceCode, $tokens);
         $bodyHash = hash('sha256', $body);
+        $classModifiers = $this->classModifiers($classNode);
+        $classAttributesHash = hash('sha256', $this->attributeText($classNode->attrGroups, $sourceCode));
+        $methodAttributesHash = hash('sha256', $this->attributeText($methodNode->attrGroups, $sourceCode));
+        $declaration = $this->nodeText($methodNode, $sourceCode);
+        $declarationHash = hash('sha256', $declaration);
         $fingerprint = hash('sha256', implode("\n", [
-            'pest-formal-method/v1',
+            'pest-formal-method/v2',
             'class='.$className,
             'method='.$methodNode->name->toString(),
+            'file='.$file,
+            'fileHash='.$fileHash,
+            'classModifiers='.$classModifiers,
+            'classAttributes='.$classAttributesHash,
+            'methodAttributes='.$methodAttributesHash,
+            'declaration='.$declarationHash,
             'signature='.$signatureHash,
             'body='.$bodyHash,
         ]));
@@ -164,7 +176,65 @@ final class SourceMethodLocator
             bodyHash: $bodyHash,
             fingerprint: $fingerprint,
             span: $span,
+            classModifiers: $classModifiers,
+            classAttributesHash: $classAttributesHash,
+            methodAttributesHash: $methodAttributesHash,
+            declarationHash: $declarationHash,
         );
+    }
+
+    private function classModifiers(ClassLike $classNode): string
+    {
+        if (! $classNode instanceof \PhpParser\Node\Stmt\Class_) {
+            return $classNode->name?->toString() ?? '';
+        }
+
+        $parts = [];
+
+        if ($classNode->isAbstract()) {
+            $parts[] = 'abstract';
+        }
+
+        if ($classNode->isFinal()) {
+            $parts[] = 'final';
+        }
+
+        if ($classNode->isReadonly()) {
+            $parts[] = 'readonly';
+        }
+
+        if ($classNode->extends !== null) {
+            $parts[] = 'extends '.$classNode->extends->toString();
+        }
+
+        foreach ($classNode->implements as $interface) {
+            $parts[] = 'implements '.$interface->toString();
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * @param  list<\PhpParser\Node\AttributeGroup>  $groups
+     */
+    private function attributeText(array $groups, string $sourceCode): string
+    {
+        return implode("\n", array_map(
+            fn (\PhpParser\Node\AttributeGroup $group): string => $this->nodeText($group, $sourceCode),
+            $groups,
+        ));
+    }
+
+    private function nodeText(Node $node, string $sourceCode): string
+    {
+        $start = $node->getStartFilePos();
+        $end = $node->getEndFilePos();
+
+        if ($start < 0 || $end < $start) {
+            return '';
+        }
+
+        return substr($sourceCode, $start, $end - $start + 1);
     }
 
     /**

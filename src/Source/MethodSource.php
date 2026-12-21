@@ -25,6 +25,10 @@ final readonly class MethodSource
         public string $bodyHash,
         public string $fingerprint,
         public SourceSpan $span,
+        public string $classModifiers = '',
+        public string $classAttributesHash = '',
+        public string $methodAttributesHash = '',
+        public string $declarationHash = '',
     ) {}
 
     public static function resolve(string $class, string $method): self

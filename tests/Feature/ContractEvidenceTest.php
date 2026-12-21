@@ -320,6 +320,80 @@ it('keeps unvalidated translated obligations experimental and unsupported', func
     expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'translated_obligation');
 });
 
+it('marks contract evidence stale when class modifiers or contract attributes change', function (): void {
+    $directory = Tools::buildDirectory('contract-source-class-changes');
+    $file = $directory.'/ModifierChange.php';
+    $initial = <<<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace PestFormalFixture\EvidenceModifiers;
+
+final class ModifierChange
+{
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+PHP;
+    file_put_contents($file, $initial."\n");
+    require_once $file;
+    $class = \PestFormalFixture\EvidenceModifiers\ModifierChange::class;
+    $oldSource = MethodSource::resolve($class, 'sub');
+    $contract = (new SubtractionModelAdapter)->adapt($oldSource);
+    $reporter = new ContractEvidenceReporter;
+    $samples = [['a' => 5, 'b' => 3]];
+
+    file_put_contents($file, str_replace('final class ModifierChange', 'class ModifierChange', $initial)."\n");
+    $nonFinal = MethodSource::resolve($class, 'sub');
+    $modifierChange = $nonFinal->changesFrom($oldSource);
+    expect($nonFinal->fingerprint)->not->toBe($oldSource->fingerprint);
+    expect($modifierChange->fileChanged)->toBeTrue();
+    expect($modifierChange->bodyChanged)->toBeFalse();
+    expect($modifierChange->fingerprintChanged)->toBeTrue();
+    expect($modifierChange->hasChanged())->toBeTrue();
+
+    $staleModifier = $reporter->sampledPhpCheck(
+        $contract,
+        fn (int $a, int $b): int => $a - $b,
+        $samples,
+        currentSource: $nonFinal,
+    );
+    expect($staleModifier->status)->toBe(VerificationOutcomeStatus::Unsupported);
+    expect($staleModifier->isSuccessful())->toBeFalse();
+    expect($staleModifier->details['sourceChange'])->toContain('fileChanged=yes')
+        ->toContain('fingerprintChanged=yes');
+
+    $withAttribute = str_replace(
+        "    public function sub(int \$a, int \$b): int",
+        "    #[\\Pest\\Formal\\Contract\\Requires('0 <= \$b')]\n    public function sub(int \$a, int \$b): int",
+        $initial,
+    );
+    file_put_contents($file, $withAttribute."\n");
+    $attributed = MethodSource::resolve($class, 'sub');
+    expect($attributed->fingerprint)->not->toBe($oldSource->fingerprint);
+    expect($attributed->methodAttributesHash)->not->toBe($oldSource->methodAttributesHash);
+    expect($attributed->changesFrom($oldSource)->hasChanged())->toBeTrue();
+
+    $staleAttribute = $reporter->sampledPhpCheck(
+        $contract,
+        fn (int $a, int $b): int => $a - $b,
+        $samples,
+        currentSource: $attributed,
+    );
+    expect($staleAttribute->status)->toBe(VerificationOutcomeStatus::Unsupported);
+    expect($staleAttribute->isSuccessful())->toBeFalse();
+    expect($staleAttribute->details['sourceChange'])->toContain('fingerprintChanged=yes');
+
+    file_put_contents($file, $initial."\n");
+    $removedAttribute = MethodSource::resolve($class, 'sub');
+    expect($removedAttribute->fingerprint)->toBe($oldSource->fingerprint);
+    expect($removedAttribute->changesFrom($attributed)->hasChanged())->toBeTrue();
+    expect($removedAttribute->changesFrom($attributed)->fingerprintChanged)->toBeTrue();
+});
+
 it('reports a changed method body without editing the contract as stale or as a changed sampled result', function (): void {
     $directory = Tools::buildDirectory('contract-evidence-change');
     $file = $directory.'/ChangedSubtraction.php';

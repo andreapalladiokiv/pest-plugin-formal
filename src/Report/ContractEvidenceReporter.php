@@ -559,11 +559,15 @@ final class ContractEvidenceReporter
         ?MethodSource $currentSource,
         bool $experimental,
     ): ?ContractEvidence {
-        if ($currentSource === null || $currentSource->fingerprint === $contract->source->fingerprint) {
+        if ($currentSource === null) {
             return null;
         }
 
         $change = $currentSource->changesFrom($contract->source);
+
+        if (! $change->hasChanged()) {
+            return null;
+        }
 
         return new ContractEvidence(
             kind: $kind,

@@ -7,10 +7,12 @@ methods:
 - `Pest\Formal\Source\StraightLineMethodExtractor` resolves the exact source
   method through `nikic/php-parser` without executing it.
 - `Pest\Formal\Source\MethodSource` records the file identity (path and
-  content hash), canonical method signature, raw body hash and a combined
+  content hash), canonical method signature, raw body hash, class modifiers,
+  class/method attributes and the full method declaration inside a combined
   method fingerprint. `MethodSource::changesFrom()` reports file, signature and
-  body changes separately, so changing a method body without editing a contract
-  changes the recorded source fingerprint.
+  body changes separately, and the combined fingerprint also changes when
+  modifiers, attributes/contracts or declarations change, so staleness checks
+  fail closed on any recorded source change.
 - Unsupported constructs fail closed with `file:line:column`. Rejections cover
   side effects and mutations, dynamic and ordinary calls, unsupported control
   flow (`if`, loops, `match`, `try`/`catch`, `throw`, `goto`), casts, loose
