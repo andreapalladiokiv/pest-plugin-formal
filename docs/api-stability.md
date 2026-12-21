@@ -47,7 +47,7 @@ and contract evidence, with explicit experimental flags and source locations.
 | Packagist publication and distribution-channel install | **Blocked** in [release-checklist.md](release-checklist.md) (#33): the `1.0.0` candidate is validated from a path repository and local dist archive; no registry publication or `v1.0.0` tag is performed pending maintainer authorization/credentials/registry decision. |
 | Support policy, deprecation process and final 1.0 manual | **Published** for 1.0 in [support-policy.md](support-policy.md), [manual.md](manual.md) and [troubleshooting.md](troubleshooting.md); clean manual fixture validation is part of tests/CI (#32). |
 | Additional SMT solvers / general solver abstraction | **Deferred**; only the pinned opt-in Z3 adapter is approved. |
-| PHP < 8.4, Pest < 5.4, unpinned Lean toolchains, Windows/non-POSIX | **Deferred / unsupported**; tests and process isolation rely on PHP 8.4+ features and POSIX process groups/Lean `v4.37.1`. |
+| PHP < 8.4, Pest outside 5.4.x, unpinned Lean toolchains, Windows/non-POSIX | **Deferred / unsupported**; tests and process isolation rely on PHP 8.4+ features and POSIX process groups/Lean `v4.37.1`. |
 
 ## Breaking-change policy after 1.0
 

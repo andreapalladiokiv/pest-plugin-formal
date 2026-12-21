@@ -13,14 +13,14 @@ Only combinations exercised by the repository tests and CI are supported:
 | Component | Supported range | Tested in CI/fixtures | Notes |
 | --- | --- | --- | --- |
 | PHP | `^8.4` — PHP 8.4 and 8.5 | PHP 8.4 and 8.5 on 64-bit Linux/POSIX | PHP < 8.4 is unsupported; code uses typed class constants, strict types and PHP 8.4 semantics |
-| Pest | `^5.4` — Pest 5.4.x | Pest 5.4.x with bundled ParaTest `--parallel` | Pest < 5.4 unsupported; plugin registration uses `extra.pest.plugins` |
+| Pest | `~5.4.0` — Pest 5.4.x | Pest 5.4.x with bundled ParaTest `--parallel` | Outside Pest 5.4.x is unsupported; plugin registration uses `extra.pest.plugins` |
 | Lean | Pinned `leanprover/lean4:v4.37.1` via elan | Lean 4.37.1 via elan | Toolchain is pinned by `lean-toolchain`; arbitrary/unpinned Lean versions are unsupported and may change diagnostics or proof behavior |
 | OS / target | Linux/POSIX, 64-bit PHP integer target | Ubuntu CI runners and Debian bookworm PHP containers | Process-group cleanup, paths with spaces and POSIX tooling are used; Windows is unsupported |
 | Composer | Composer 2 | Composer 2 (`preferred-install: dist`) | Path-repository installs are supported for candidate validation |
 | PHPStan | Optional `^2.1` | Domain-contract rule jobs | Never auto-registered; optional integration failure does not affect core proofs |
 | Z3 | Optional pinned 4.13.4 | Opt-in only, not required by CI or Composer | Experimental adapter; see experimental list below |
 
-Unsupported combinations (PHP < 8.4, Pest < 5.4, unpinned Lean, Windows, Z3 as
+Unsupported combinations (PHP < 8.4, Pest outside 5.4.x, unpinned Lean, Windows, Z3 as
 a required dependency, automatic PHP source translation) must fail closed or be
 rejected, not approximated. The compatibility matrix in
 [compatibility.md](compatibility.md) and `.github/workflows/ci.yml` is the
@@ -75,7 +75,7 @@ Decisions for the 1.0 package:
   2026 Sanchous98) and `composer.json` `"license": "MIT"`. Contributions are
   accepted under the same MIT terms.
 - **Composer metadata:** PHP `^8.4`, `nikic/php-parser ^5.6`,
-  `pestphp/pest ^5.4`, `pestphp/pest-plugin ^5.0`,
+  `pestphp/pest ~5.4.0`, `pestphp/pest-plugin ^5.0`,
   `symfony/process ^8.2`; optional dev `phpstan/phpstan ^2.1`; plugin entry
   `Pest\Formal\Plugin`; binary `bin/pest-formal`; PSR-4 `Pest\Formal\` → `src/`.
   Support/source URLs point to the upstream GitHub project; metadata is

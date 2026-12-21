@@ -148,13 +148,16 @@ function writeFreshComposerJson(string $project, string $root, string $name): vo
         'license' => 'MIT',
         'require' => [
             'php' => '^8.4',
-            'pestphp/pest' => '^5.4',
+            'pestphp/pest' => '~5.4.0',
             RC_PACKAGE => RC_VERSION,
         ],
         'repositories' => [[
             'type' => 'path',
             'url' => $root,
-            'options' => ['symlink' => true],
+            'options' => [
+                'symlink' => true,
+                'versions' => [RC_PACKAGE => RC_VERSION],
+            ],
         ]],
         'minimum-stability' => 'RC',
         'prefer-stable' => true,

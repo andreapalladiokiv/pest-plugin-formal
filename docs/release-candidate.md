@@ -66,7 +66,7 @@ The same validation runs in the `release-candidate` CI job and through
    {
      "require": {
        "php": "^8.4",
-       "pestphp/pest": "^5.4",
+       "pestphp/pest": "~5.4.0",
        "sanchous98/pest-plugin-formal": "1.0.0-RC.1"
      },
      "repositories": [

@@ -14,7 +14,7 @@
     "require": {
         "php": "^8.4",
         "nikic/php-parser": "^5.6",
-        "pestphp/pest": "^5.4",
+        "pestphp/pest": "~5.4.0",
         "pestphp/pest-plugin": "^5.0",
         "symfony/process": "^8.2"
     },
@@ -69,7 +69,8 @@
         "test": "pest --colors=always",
         "test:unit": "pest --colors=always --exclude-group=lean",
         "analyse": "phpstan analyse --memory-limit=1G",
-        "validate:manual": "php fixtures/manual/validate.php"
+        "validate:manual": "php fixtures/manual/validate.php",
+        "check:toolchain": "php scripts/check-toolchain.php"
     },
     "extra": {
         "pest": {

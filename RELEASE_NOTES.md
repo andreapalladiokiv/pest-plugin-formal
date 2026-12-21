@@ -87,7 +87,7 @@ Lean 4.37.1 through elan (`leanprover/lean4:v4.37.1`, pinned by
 {
   "require": {
     "php": "^8.4",
-    "pestphp/pest": "^5.4",
+    "pestphp/pest": "~5.4.0",
     "sanchous98/pest-plugin-formal": "1.0.0"
   },
   "repositories": [
@@ -176,7 +176,7 @@ remains a CI-only matrix entry. Detailed final local results are recorded in
 - **Method-source freshness** for model proofs requires `currentSource`; without
   it freshness is the caller's assertion. The proof cache is trusted local
   storage (corruption/request validation, not malicious-writer protection).
-- **Unsupported environments:** PHP < 8.4, Pest < 5.4, unpinned/arbitrary Lean
+- **Unsupported environments:** PHP < 8.4, Pest outside 5.4.x, unpinned/arbitrary Lean
   toolchains, Windows/non-POSIX, Z3 as a required dependency. Z3 is experimental
   and opt-in; general SMT abstraction is deferred.
 - **Distribution blockers:** no Packagist/registry publication, no `v1.0.0`
