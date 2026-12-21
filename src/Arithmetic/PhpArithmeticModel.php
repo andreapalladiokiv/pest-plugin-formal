@@ -14,7 +14,7 @@ use RuntimeException;
  * decimal integers and then checked against the declared target bounds, so the
  * model is independent of native PHP overflow promotion.
  */
-final readonly class PhpArithmeticModel
+final readonly class PhpArithmeticModel implements ArithmeticModel
 {
     public function __construct(
         public PhpTargetPlatform $platform = new PhpTargetPlatform,

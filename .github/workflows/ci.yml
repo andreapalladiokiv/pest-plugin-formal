@@ -173,3 +173,60 @@ jobs:
           grep -q '"refunded":"0"' "$RUNNER_TEMP/refund-declined.log"
           grep -q '"refunded":"300"' "$RUNNER_TEMP/refund-declined.log"
           grep -q "Replay: " "$RUNNER_TEMP/refund-declined.log"
+
+  integer-differential:
+    name: PHP integer differential suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Match all integer boundary cases against native PHP
+        run: |
+          php fixtures/php-semantics/differential.php | tee "$RUNNER_TEMP/arithmetic-correct.log"
+          grep -q "324 cases, 324 matched, 0 discrepancies" "$RUNNER_TEMP/arithmetic-correct.log"
+
+      - name: Catch injected rounding mutation and retain replayable discrepancies
+        env:
+          ARITHMETIC_MUTANT: rounding
+          ARITHMETIC_DISCREPANCY_FILE: ${{ runner.temp }}/rounding-discrepancies.json
+        run: |
+          set +e
+          php fixtures/php-semantics/differential.php > "$RUNNER_TEMP/arithmetic-rounding.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/arithmetic-rounding.log"
+          test "$status" -ne 0
+          grep -q "discrepancies" "$RUNNER_TEMP/arithmetic-rounding.log"
+          grep -q "operation=intdiv" "$RUNNER_TEMP/arithmetic-rounding.log"
+          grep -q "mismatch=expected value" "$RUNNER_TEMP/arithmetic-rounding.log"
+          test -s "$RUNNER_TEMP/rounding-discrepancies.json"
+          php fixtures/php-semantics/arithmetic-probe.php "$RUNNER_TEMP/rounding-discrepancies.json" > "$RUNNER_TEMP/rounding-replay.json"
+          grep -q '"operation":"intdiv"' "$RUNNER_TEMP/rounding-replay.json"
+
+      - name: Catch injected bound mutation and retain replayable discrepancies
+        env:
+          ARITHMETIC_MUTANT: bound
+          ARITHMETIC_DISCREPANCY_FILE: ${{ runner.temp }}/bound-discrepancies.json
+        run: |
+          set +e
+          php fixtures/php-semantics/differential.php > "$RUNNER_TEMP/arithmetic-bound.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/arithmetic-bound.log"
+          test "$status" -ne 0
+          grep -q "operation=add" "$RUNNER_TEMP/arithmetic-bound.log"
+          grep -q "mismatch=expected overflow runtime type float, observed int" "$RUNNER_TEMP/arithmetic-bound.log"
+          test -s "$RUNNER_TEMP/bound-discrepancies.json"
+          php fixtures/php-semantics/arithmetic-probe.php "$RUNNER_TEMP/bound-discrepancies.json" > "$RUNNER_TEMP/bound-replay.json"
+          grep -q '"operation":"add"' "$RUNNER_TEMP/bound-replay.json"

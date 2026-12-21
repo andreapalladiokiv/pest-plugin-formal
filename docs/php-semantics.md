@@ -120,3 +120,59 @@ source extraction is unavailable (or rejected/experimental under the ADR 0001
 no-go decision), the evidence still reports the verified model-only
 obligations and never claims a proof about extracted PHP source.
 
+## Differential suite (#21)
+
+`Pest\Formal\Arithmetic\ArithmeticDifferentialSuite` compares the formal
+`PhpArithmeticModel` with a real PHP 8.4 process over deterministic boundary
+inputs. It uses the same `ArithmeticEdgeCases` values in fixed order:
+`PHP_INT_MIN`, `PHP_INT_MIN + 1`, `-2`, `-1`, `0`, `1`, `2`,
+`PHP_INT_MAX - 1`, `PHP_INT_MAX`. The Cartesian product of those values is
+tested for `add`, `subtract`, `multiply` and `intdiv` in that order (324
+deterministic cases).
+
+Each observation comes from `fixtures/php-semantics/arithmetic-probe.php` in a
+separate PHP process and records the PHP version, word size, signed bounds,
+runtime value/type or exception class/message. Comparison checks:
+
+- in-range outcomes: exact decimal value and runtime type `int`;
+- overflow outcomes: PHP runtime type `float` (the rounded float value is
+  retained in the observation, not compared as a mathematical integer);
+- zero divisors: exception class `DivisionByZeroError`;
+- `PHP_INT_MIN / -1`: exception class `ArithmeticError`;
+- observer target metadata against `PhpTargetPlatform`.
+
+A clean suite run is sampled runtime agreement, not a proof. Divergences are
+retained as `ArithmeticDiscrepancy` objects (case, expected outcome, observed
+observation, reason) and `ArithmeticDifferentialReport::saveDiscrepancies()`
+writes a versioned JSON file containing both the rich discrepancy records and a
+`replayCases` array. The file is directly replayable by the probe:
+
+```bash
+php fixtures/php-semantics/arithmetic-probe.php discrepancies.json
+```
+
+`ArithmeticDifferentialReport::replayCommand($file)` prints the equivalent
+shell command and `ArithmeticDifferentialSuite::replay($discrepancy)` runs a
+single discrepancy again.
+
+### CI mutants and excluded arithmetic
+
+`fixtures/php-semantics/differential.php` is the CI entry point
+(`ARITHMETIC_MUTANT=none|rounding|bound`). The `integer-differential` CI job
+requires the real model to report `324 cases, 324 matched, 0 discrepancies`,
+then requires two deliberate mutants to fail with replayable discrepancies:
+
+- `RoundingDivisionModel` rounds negative non-divisible `intdiv` quotients
+  toward `-infinity` instead of PHP's truncation toward zero;
+- `BoundMutationModel` treats results equal to `PHP_INT_MAX` as overflow even
+  though they are inside the signed 64-bit range.
+
+`ArithmeticDifferentialSuite::EXCLUDED_ARITHMETIC` and this document record the
+excluded arithmetic: floating-point operators including `/` (float results,
+rounding, NaN/INF), modulo `%` and its `PHP_INT_MIN % -1` special case,
+exponentiation `**`, bitwise operators/shifts, increment/decrement and compound
+assignments, casts, numeric-string coercion and non-strict typing,
+arbitrary-precision extensions (bcmath/gmp), and userland overflow checks.
+The exact rounded decimal value of an overflow promotion to float is recorded
+but not modelled or compared.
+

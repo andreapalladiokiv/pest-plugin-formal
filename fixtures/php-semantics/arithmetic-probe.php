@@ -23,8 +23,22 @@ function readCases(string $input): array
         throw new InvalidArgumentException('Invalid probe JSON: '.$exception->getMessage(), 0, $exception);
     }
 
-    if (! is_array($decoded) || ! array_is_list($decoded)) {
-        throw new InvalidArgumentException('Probe input must be a JSON array of cases.');
+    if (! is_array($decoded)) {
+        throw new InvalidArgumentException('Probe input must be a JSON array of cases or a replayable discrepancy report.');
+    }
+
+    if (! array_is_list($decoded)) {
+        if (isset($decoded['replayCases']) && is_array($decoded['replayCases'])) {
+            $decoded = $decoded['replayCases'];
+        } elseif (isset($decoded['cases']) && is_array($decoded['cases'])) {
+            $decoded = $decoded['cases'];
+        } else {
+            throw new InvalidArgumentException('Probe input object must contain a replayCases or cases array.');
+        }
+
+        if (! array_is_list($decoded)) {
+            throw new InvalidArgumentException('Probe replay cases must be a JSON array.');
+        }
     }
 
     $cases = [];

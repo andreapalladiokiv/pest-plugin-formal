@@ -128,4 +128,7 @@ Composer and Lean via elan, then:
 - runs the `refund-conformance` job against `fixtures/refund`: the correct
   independent PHP implementation must pass with separate conformance counts,
   while the injected off-by-one and declined-refund accounting variants must
-  fail with seed, step, expected, observed and replay-command diagnostics.
+  fail with seed, step, expected, observed and replay-command diagnostics;
+- runs the `integer-differential` job: the real PHP arithmetic model must match
+  all 324 boundary cases, while injected rounding and bound mutants must fail
+  and leave replayable discrepancy files for the native probe.
