@@ -147,5 +147,10 @@ Composer and Lean via elan, then:
   fixtures run normally, filtered and with `--parallel`, plus the installed CLI
   JSON verification report; see [compatibility.md](compatibility.md) and
   [reports.md](reports.md).
+- runs the `examples` job: clean path-repository installs of `examples/refund`,
+  `examples/ledger`, `examples/checkout` and `examples/orders`, Pest suites
+  including real Lean proofs, the ledger PHPStan pass/fail fixtures, CLI report
+  and counterexample replays, and mutation detection; see the [examples
+  index](../README.md#examples).
 - installs pinned Z3 4.13.4 in the main PHP 8.4 job and runs the opt-in SMT
   benchmark/adapter tests alongside solver-absent behavior tests.

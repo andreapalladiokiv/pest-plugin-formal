@@ -1,5 +1,9 @@
 # Replaying and minimizing counterexamples
 
+See the standalone [`examples/checkout/`](../examples/checkout/) project for a
+bounded search, PHP predicate replay and minimized witness with a reproducible
+CLI command.
+
 For replayable stateful PHP histories, snapshot comparison, dependency-aware
 shrinking and the standalone refund example, see [stateful.md](stateful.md).
 

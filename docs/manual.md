@@ -343,7 +343,12 @@ See [conformance.md](conformance.md), [scenarios.md](scenarios.md),
 [refund-model.md](refund-model.md) and [stateful.md](stateful.md). The
 standalone `examples/refund` project in the repository demonstrates replay
 history shrinking (repository-only example; it is not shipped in the dist
-archive).
+archive). Additional repository-only examples `examples/ledger`,
+`examples/checkout` and `examples/orders` demonstrate value objects/contracts
+with PHPStan, arithmetic safety with counterexample replay, and an exhaustive
+enum state machine with scenario conformance; validate them with
+`php scripts/verify-examples.php --run --clean` (see the [README examples
+index](../README.md#examples)).
 
 ## 5. Reports, manifests and CI
 
@@ -441,7 +446,10 @@ The script copies the shipped `examples/manual` project to clean directories,
 writes fresh `composer.json` files, installs the package both from the path
 repository and from a real `composer archive` dist zip archive, runs Pest
 (named proof, typed property, counterexample helper, conformance helper),
-checks installation metadata and runs the CLI counterexample replay. Use
+checks installation metadata and runs the CLI counterexample replay. The other
+repository-only examples (`examples/refund`, `examples/ledger`,
+`examples/checkout`, `examples/orders`) are validated by
+`scripts/verify-examples.php` and the CI `examples` job. Use
 `--channel=path`, `--channel=dist` or `--channel=both` (default) to select
 install channels and `--work-dir=<dir>` to choose another scratch directory;
 generated `vendor/`, `composer.lock`, `.lake/`, `.formal-cache/` and build

@@ -9,8 +9,26 @@ and versions follow semantic versioning.
 Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 [docs/release-checklist.md](docs/release-checklist.md)).
 
+### Added
+
+- Standalone realistic examples `examples/ledger` (Money/Currency value objects,
+  attribute and Pest contracts, optional PHPStan rule, Lean accounting and
+  replay-split proofs, stateful ledger exploration, duplicate-id mutation and
+  CLI report manifest), `examples/checkout` (arithmetic range/divisor safety,
+  PHP overflow risk, bounded counterexample search/replay/minimization and
+  proofs) and `examples/orders` (exhaustive enum match proofs, terminal
+  transition mutation rejection, scenario conformance and a stateful
+  property), each with its own Composer manifest/lock, README and tests.
+  Added `scripts/verify-examples.php` for metadata checks and clean end-to-end
+  example runs, an `examples` CI job, archive exclusions for repository-only
+  examples, and a README examples index.
+
 ### Fixed
 
+- Arithmetic safety range obligations for bounded non-negative multiplication
+  now generate explicit interval proof steps using `Int.mul_le_mul_*` lemmas
+  instead of relying on linear `omega` alone; unsupported nonlinear intervals
+  still fall back to `omega` and fail closed.
 - Packaging now excludes vendor/build/tests/scratch paths via
   `composer archive` configuration and `.gitattributes`; the real dist zip
   ships `lean/`, `lakefile.toml`, `lean-toolchain`, runtime fixtures,

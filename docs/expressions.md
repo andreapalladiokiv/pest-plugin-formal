@@ -59,6 +59,10 @@ decision for automatic source translation.
 
 ## Finite enums and exhaustive match
 
+The standalone [`examples/orders/`](../examples/orders/) project embeds these
+exhaustive enum matches in an order/inventory finite state machine with proofs
+and scenario conformance.
+
 A PHP enum can be declared as a finite variable domain with
 `finiteEnum(EnumClass::class)`:
 

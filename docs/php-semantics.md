@@ -111,6 +111,20 @@ Without the upper bound, the range obligation fails while the literal divisor
 obligation still succeeds. `tests/Feature/ArithmeticSafetyTest.php` checks both
 cases against real Lean and confirms the PHP `TypeError` observation.
 
+### Bounded multiplication ranges
+
+The range obligation for variable multiplication cannot be discharged by
+`omega` alone because that tactic is linear. For direct interval constraints in
+a conjunction precondition (`0 <= $a`, `$a <= A`, `0 <= $b`, `$b <= B`, and
+strict/equality variants), the generator derives bounded intervals and emits
+an explicit proof using `Int.mul_le_mul_of_nonneg_right`,
+`Int.mul_le_mul_of_nonneg_left` and `Int.le_trans` for bounded non-negative
+factors. Unsupported nonlinear intervals (for example unbounded or negative
+factors) fall back to `omega` and therefore fail closed rather than being
+reported as proven. `examples/checkout` exercises this with
+`intdiv(($subtotalMinor * $percentBasisPoints), 10000)` and the corresponding
+PHP overflow at `PHP_INT_MAX * 10000`.
+
 ### Model-only reporting
 
 Arithmetic safety obligations are explicit model evidence, not translated PHP

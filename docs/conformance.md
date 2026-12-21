@@ -1,5 +1,9 @@
 # PHP conformance against exported scenarios
 
+Besides the refund fixture below, [`examples/orders/`](../examples/orders/)
+compares an independent PHP order service with transitions generated from an
+explicit stateful specification and includes a terminal-transition mutation.
+
 Pest Formal compares an independent PHP implementation with the scenarios
 exported from the Lean refund model. Conformance counts are always reported
 separately from Lean theorem verification.

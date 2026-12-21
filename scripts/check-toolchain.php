@@ -89,7 +89,7 @@ $composerFiles = array_values(array_unique(array_filter(array_merge(
     [$root.'/composer.json'],
     glob($root.'/fixtures/*/composer.json') ?: [],
     glob($root.'/fixtures/*/*/composer.json') ?: [],
-    [$root.'/examples/refund/composer.json'],
+    glob($root.'/examples/*/composer.json') ?: [],
 ), 'is_file')));
 
 if ($composerFiles === []) {

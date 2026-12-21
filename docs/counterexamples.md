@@ -67,5 +67,8 @@ wraps `Z3Solver` into the same `SearchResult`/`Witness` model:
 No unavailable solver, timeout or exhausted bound can yield `proven`, and the
 adapter is never constructed automatically.
 
+The standalone [`examples/checkout/`](../examples/checkout/) project searches for
+a rounding-splitter witness, replays it with a PHP predicate and minimizes it.
+
 Replay, minimization, the Pest helper and CLI commands are documented in
 [replay.md](replay.md).

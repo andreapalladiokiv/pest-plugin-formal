@@ -1,5 +1,10 @@
 # Stateful properties, replay and history shrinking
 
+See [`examples/ledger/`](../examples/ledger/) for a custom ledger stateful
+specification with replay/snapshot equivalence, and
+[`examples/orders/`](../examples/orders/) for a custom order/inventory
+specification with bounded exploration and a terminal-transition mutation.
+
 Pest Formal describes the refund transition system once and reuses that
 description for proof obligations, bounded scenario generation, replay checks
 and shrinking. Automatic PHP source translation remains **no-go**

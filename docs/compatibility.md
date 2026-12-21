@@ -37,6 +37,10 @@ combinations as unsupported; do not approximate them.
 - `fixtures/counterexample`: witness replay CLI and Pest helper.
 - `fixtures/refund`: PHP scenario conformance variants.
 - `examples/refund`: standalone history replay/shrinking example.
+- `examples/ledger`, `examples/checkout`, `examples/orders`: repository-only
+  realistic examples (value objects/contracts/PHPStan, arithmetic safety/
+  counterexamples, enum FSM/conformance/stateful) validated from clean installs
+  by `scripts/verify-examples.php` and the CI `examples` job.
 
 - `fixtures/manual`: self-contained 1.0 manual clean fixture (installation,
   first proof, typed property, counterexample replay and conformance); validate

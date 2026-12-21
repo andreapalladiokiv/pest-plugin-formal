@@ -169,6 +169,44 @@ documented in [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP sour
 translation is currently **no-go**; see
 [docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
 
+## Examples
+
+Runnable standalone Pest 5 projects live under `examples/`. Each has its own
+`composer.json` and lock, installs this package through a path repository, and
+is never required to run the package itself. The shipped `examples/manual/`
+project is also included in the dist archive; the other examples are
+repository-only (excluded from the archive like `examples/refund`).
+
+| Example | Focus | Docs |
+| --- | --- | --- |
+| [`examples/manual/`](examples/manual/) | First named Lean proof, typed property, witness replay and refund conformance; validated from clean path and dist installs. | [manual](docs/manual.md), [quickstart](docs/quickstart.md), [conformance](docs/conformance.md) |
+| [`examples/refund/`](examples/refund/) | Stateful refund history replay, snapshot restoration, trace shrinking and mutation detection without Lean. | [stateful](docs/stateful.md), [replay](docs/replay.md) |
+| [`examples/ledger/`](examples/ledger/) | Double-entry ledger with immutable Money/Entry/Transaction value objects, attribute and Pest contracts, optional PHPStan rule, Lean accounting/replay-split proofs, stateful exploration and a duplicate-id mutation. | [domain types](docs/domain-types.md), [domain contracts](docs/domain-contracts.md), [contracts](docs/contracts.md), [stateful](docs/stateful.md), [reports](docs/reports.md) |
+| [`examples/checkout/`](examples/checkout/) | Integer-cent checkout pricing with arithmetic range/divisor safety, PHP overflow risk, bounded counterexample search, witness replay/minimization and proofs. | [PHP semantics](docs/php-semantics.md), [counterexamples](docs/counterexamples.md), [replay](docs/replay.md), [witnesses](docs/witnesses.md) |
+| [`examples/orders/`](examples/orders/) | Order/inventory finite state machine with enums and `match`, exhaustive branch proofs, terminal transition mutation rejection, scenario conformance and a stateful property. | [expressions](docs/expressions.md), [scenarios](docs/scenarios.md), [conformance](docs/conformance.md), [stateful](docs/stateful.md) |
+
+Run each example from its own directory with its own Composer install and lock:
+
+```bash
+cd examples/ledger
+composer install --no-interaction --prefer-dist
+vendor/bin/pest
+```
+
+Validate example metadata/locks (fast) or all clean installs, Pest suites,
+real Lean proofs, PHPStan and mutation checks end-to-end:
+
+```bash
+php scripts/verify-examples.php
+php scripts/verify-examples.php --run --clean
+# equivalent Composer script:
+composer validate:examples
+```
+
+The `examples` CI job runs the clean example installs and mutation checks; the
+shipped manual is validated separately from path and dist installs by
+`composer validate:manual`.
+
 ## What a result means
 
 | Check | Evidence | Limit |

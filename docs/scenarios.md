@@ -1,5 +1,9 @@
 # Deterministic replayable scenarios
 
+The order/inventory FSM in [`examples/orders/`](../examples/orders/) has its own
+small scenario fixture and conformance runner; the exported Lean refund
+scenarios remain documented below.
+
 `lean/Formal/Scenarios.lean` exports replayable refund scenarios by evaluating
 the Lean model in `lean/Formal/Refund.lean`. The PHP wrapper
 `Pest\Formal\Refund\ScenarioExporter` runs the exporter and returns a parsed

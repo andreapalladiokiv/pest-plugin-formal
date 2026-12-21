@@ -35,3 +35,8 @@ build/
 /fixtures/manual/composer.lock
 /fixtures/manual/lean/.lake/
 /fixtures/manual/lean/lake-manifest.json
+
+/examples/*/lean/lake-manifest.json
+/examples/*/.lake/
+/examples/*/.formal-cache/
+/examples/*/build/

@@ -10,7 +10,7 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
         [$root.'/composer.json'],
         glob($root.'/fixtures/*/composer.json') ?: [],
         glob($root.'/fixtures/*/*/composer.json') ?: [],
-        [$root.'/examples/refund/composer.json'],
+        glob($root.'/examples/*/composer.json') ?: [],
     );
 
     expect($manifests)->not->toBeEmpty();

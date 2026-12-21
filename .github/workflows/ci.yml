@@ -414,6 +414,35 @@ jobs:
           grep -q "Unknown enum case" "$RUNNER_TEMP/domain-phpstan.json"
           grep -q "incompatible operand types" "$RUNNER_TEMP/domain-phpstan.json"
 
+
+  examples:
+    name: Standalone examples (clean installs, Lean, PHPStan, mutations)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install repository dependencies for example validation script
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Validate and run all examples from clean installs
+        run: php scripts/verify-examples.php --run --clean
+
+      - name: Verify resolved Pest 5.4.x in an installed example
+        run: php scripts/check-toolchain.php --skip-lean --project=examples/ledger
+
   compatibility-matrix:
     name: PHP ${{ matrix.php }} / Pest 5.4 / Lean v4.37.1 clean fixtures
     runs-on: ubuntu-latest

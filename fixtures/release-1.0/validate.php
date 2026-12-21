@@ -279,6 +279,9 @@ function inspectArchive(string $archive): void
         'vendor/',
         'tests/',
         'examples/refund/',
+        'examples/ledger/',
+        'examples/checkout/',
+        'examples/orders/',
     ];
     $forbiddenSegments = [
         '/vendor/',

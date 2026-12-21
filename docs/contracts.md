@@ -50,6 +50,10 @@ conflicting declarations throw `ConflictingContractDeclaration` and show both
 source locations. Declarations with unsupported types, unknown references or
 reserved names fail closed with a `ParseException` carrying a source span.
 
+The standalone [`examples/ledger/`](../examples/ledger/) project combines
+attribute contracts over mapped value objects with a Pest `contract()` helper
+on integer transfer limits.
+
 ## Model-only path
 
 Attributes and source contracts are never required. A method without either

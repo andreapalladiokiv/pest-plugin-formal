@@ -56,6 +56,10 @@ message and an exact `SourceSpan`. `DomainContractReport::describe()` lists the
 method, clauses, resolved parameter/result types and every diagnostic;
 `assertValid()` throws `DomainContractViolation` with that report.
 
+The standalone [`examples/ledger/`](../examples/ledger/) project applies the
+same adapter and optional PHPStan rule to nested ledger value objects and a
+failing contract fixture.
+
 ## Pest adapter
 
 Use `DomainContractValidator` directly in a Pest test or register a normal Pest

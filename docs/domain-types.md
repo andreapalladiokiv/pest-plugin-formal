@@ -99,6 +99,10 @@ yield the explicit `.currencyMismatch` outcome, and structural equality is
 provable by `decide` for distinct equal-valued terms. Automatic PHP source
 translation remains no-go per ADR 0001; these are explicit model mappings.
 
+A fuller runnable example with `Currency`, `Money`, `Entry` and nested
+`Transaction` mappings, contracts, PHPStan checks and Lean structural/property
+proofs is in [`examples/ledger/`](../examples/ledger/).
+
 ## Validation boundary
 
 The PHPStan rule and the Pest validation adapter share the same name, enum
