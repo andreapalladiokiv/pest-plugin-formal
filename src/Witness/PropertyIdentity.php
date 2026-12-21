@@ -21,7 +21,7 @@ final readonly class PropertyIdentity
     public const string ALGORITHM = 'sha256-v1';
 
     /**
-     * @param  list<array{name: string, type: ExpressionType}>  $bindings
+     * @param  list<array{name: string, type: ExpressionType, enumClass?: string|null}>  $bindings
      */
     public function __construct(
         public string $name,
@@ -43,6 +43,11 @@ final readonly class PropertyIdentity
                 throw new InvalidArgumentException("Invalid binding at property identity index {$index}.");
             }
 
+            if (array_key_exists('enumClass', $binding) && $binding['enumClass'] !== null
+                && (! is_string($binding['enumClass']) || trim($binding['enumClass']) === '')) {
+                throw new InvalidArgumentException("Invalid enum class at property identity index {$index}.");
+            }
+
             if (isset($seen[$binding['name']])) {
                 throw new InvalidArgumentException("Duplicate property binding in identity: {$binding['name']}");
             }
@@ -57,8 +62,15 @@ final readonly class PropertyIdentity
         $canonicalBindings = [];
 
         foreach ($property->bindings as $binding) {
-            $bindings[] = ['name' => $binding->name, 'type' => $binding->type];
-            $canonicalBindings[] = $binding->name.':'.$binding->type->value;
+            $identityBinding = ['name' => $binding->name, 'type' => $binding->type];
+
+            if ($binding->enumClass !== null) {
+                $identityBinding['enumClass'] = $binding->enumClass;
+            }
+
+            $bindings[] = $identityBinding;
+            $canonicalBindings[] = $binding->name.':'.$binding->type->value
+                .($binding->enumClass !== null ? ':'.$binding->enumClass : '');
         }
 
         $canonical = implode("\n", [
@@ -83,7 +95,7 @@ final readonly class PropertyIdentity
     }
 
     /**
-     * @return array{name: string, fingerprint: string, algorithm: string, bindings: list<array{name: string, type: string}>}
+     * @return array{name: string, fingerprint: string, algorithm: string, bindings: list<array{name: string, type: string, enumClass?: string}>}
      */
     public function toArray(): array
     {
@@ -92,7 +104,15 @@ final readonly class PropertyIdentity
             'fingerprint' => $this->fingerprint,
             'algorithm' => self::ALGORITHM,
             'bindings' => array_map(
-                static fn (array $binding): array => ['name' => $binding['name'], 'type' => $binding['type']->value],
+                static function (array $binding): array {
+                    $result = ['name' => $binding['name'], 'type' => $binding['type']->value];
+
+                    if (($binding['enumClass'] ?? null) !== null) {
+                        $result['enumClass'] = $binding['enumClass'];
+                    }
+
+                    return $result;
+                },
                 $this->bindings,
             ),
         ];
@@ -133,10 +153,24 @@ final readonly class PropertyIdentity
             }
 
             $type = ExpressionType::tryFrom($bindingData['type']) ?? throw new InvalidWitnessException("Unknown binding type in {$field}.bindings[{$index}].type: {$bindingData['type']}");
-            $bindings[] = ['name' => $bindingData['name'], 'type' => $type];
+            $binding = ['name' => $bindingData['name'], 'type' => $type];
+
+            if (array_key_exists('enumClass', $bindingData) && $bindingData['enumClass'] !== null) {
+                if (! is_string($bindingData['enumClass']) || trim($bindingData['enumClass']) === '') {
+                    throw new InvalidWitnessException("Field {$field}.bindings[{$index}].enumClass must be a non-empty string.");
+                }
+
+                $binding['enumClass'] = $bindingData['enumClass'];
+            }
+
+            $bindings[] = $binding;
         }
 
-        return new self($data['name'], $data['fingerprint'], $bindings);
+        try {
+            return new self($data['name'], $data['fingerprint'], $bindings);
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidWitnessException($exception->getMessage(), 0, $exception);
+        }
     }
 
     private static function canonicalExpression(Expression $expression): string

@@ -52,6 +52,20 @@ final readonly class Witness
                 if ($assignments[$binding['name']]->type !== $binding['type']) {
                     throw new InvalidWitnessException("Witness assignment {$binding['name']} has the wrong type.");
                 }
+
+                $enumClass = $binding['enumClass'] ?? null;
+
+                if ($binding['type'] === ExpressionType::Enum && is_string($enumClass)) {
+                    $value = $assignments[$binding['name']]->value;
+
+                    $actualClass = $value instanceof \UnitEnum ? $value::class : null;
+
+                    if ($actualClass === null || $actualClass !== ltrim($enumClass, '\\')) {
+                        throw new InvalidWitnessException(
+                            "Witness assignment {$binding['name']} must be an enum case of {$enumClass}.",
+                        );
+                    }
+                }
             }
 
             foreach (array_keys($assignments) as $name) {
@@ -87,7 +101,7 @@ final readonly class Witness
     }
 
     /**
-     * @return array<string, int|bool>
+     * @return array<string, int|bool|\UnitEnum>
      */
     public function values(): array
     {
@@ -282,8 +296,43 @@ final readonly class Witness
                 if (! is_int($value)) {
                     throw new InvalidWitnessException("Witness assignment {$name} must be an integer, got ".get_debug_type($value).'.');
                 }
-            } elseif (! is_bool($value)) {
-                throw new InvalidWitnessException("Witness assignment {$name} must be a bool, got ".get_debug_type($value).'.');
+            } elseif ($binding->type === ExpressionType::Boolean) {
+                if (! is_bool($value)) {
+                    throw new InvalidWitnessException("Witness assignment {$name} must be a bool, got ".get_debug_type($value).'.');
+                }
+            } elseif ($binding->type === ExpressionType::Enum) {
+                if (! $value instanceof \UnitEnum || ! enum_exists($value::class)) {
+                    throw new InvalidWitnessException(
+                        "Witness assignment {$name} must be an actual enum case of {$binding->enumClass}, got ".get_debug_type($value).'.',
+                    );
+                }
+
+                $actualClass = $value::class;
+                $expectedClass = ltrim((string) $binding->enumClass, '\\');
+
+                if ($actualClass !== $expectedClass) {
+                    throw new InvalidWitnessException(
+                        "Witness assignment {$name} must be an enum case of {$expectedClass}, got {$actualClass}.",
+                    );
+                }
+
+                $matched = false;
+
+                foreach ($expectedClass::cases() as $case) {
+                    if ($case === $value) {
+                        $matched = true;
+
+                        break;
+                    }
+                }
+
+                if (! $matched) {
+                    throw new InvalidWitnessException(
+                        "Witness assignment {$name} must be a declared case of {$expectedClass}.",
+                    );
+                }
+            } else {
+                throw new InvalidWitnessException("Unsupported witness assignment type for {$name}: {$binding->type->value}");
             }
 
             $result[$name] = new TypedAssignment($name, $binding->type, $value);

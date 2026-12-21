@@ -310,3 +310,88 @@ it('constructs outcomes with witnesses only for refuted and validates freshness'
         expect($outcome->isRefuted())->toBeFalse();
     }
 });
+
+it('round-trips actual enum cases in versioned witness assignments and rejects invalid enum bindings', function (): void {
+    require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
+
+    $property = (new Pest\Formal\Dsl\PropertyParser)->parse(
+        'enum witness round-trip',
+        [Pest\Formal\Dsl\VariableDeclaration::finiteEnum(PestFormalFixture\Domain\PaymentState::class)->bind('state')],
+        fn ($state) => $state === PestFormalFixture\Domain\PaymentState::Pending,
+        fn ($state) => $state !== PestFormalFixture\Domain\PaymentState::Pending,
+    );
+    $witness = Witness::forProperty(
+        $property,
+        ['state' => PestFormalFixture\Domain\PaymentState::Pending],
+        witnessMetadata(),
+    );
+
+    expect($witness->values())->toBe(['state' => PestFormalFixture\Domain\PaymentState::Pending]);
+    expect($witness->assignment('state')->type)->toBe(ExpressionType::Enum);
+    expect($witness->property->toArray()['bindings'][0]['enumClass'])
+        ->toBe(PestFormalFixture\Domain\PaymentState::class);
+
+    $json = $witness->toJson();
+    expect($json)->toContain('"type":"enum"')
+        ->toContain('"format":"pest-formal-enum-case"')
+        ->toContain('"version":1')
+        ->toContain('"case":"Pending"');
+    expect(json_decode($json, true, 512, JSON_THROW_ON_ERROR)['assignments'][0]['value']['enumClass'])
+        ->toBe(PestFormalFixture\Domain\PaymentState::class);
+
+    $decoded = Witness::fromJson($json, $property);
+    expect($decoded->values())->toBe(['state' => PestFormalFixture\Domain\PaymentState::Pending]);
+    expect($decoded->toJson())->toBe($json);
+    expect(Witness::fromJson($json)->values())->toBe(['state' => PestFormalFixture\Domain\PaymentState::Pending]);
+
+    expect(fn () => Witness::forProperty($property, ['state' => true], witnessMetadata()))
+        ->toThrow(InvalidWitnessException::class, 'must be an actual enum case');
+    expect(fn () => Witness::forProperty($property, ['state' => 1], witnessMetadata()))
+        ->toThrow(InvalidWitnessException::class, 'must be an actual enum case');
+    expect(fn () => Witness::forProperty($property, ['state' => 'PaymentState::Pending'], witnessMetadata()))
+        ->toThrow(InvalidWitnessException::class, 'must be an actual enum case');
+
+
+    expect(fn () => Witness::forProperty(
+        $property,
+        ['state' => PestFormalFixture\Domain\OtherState::Open],
+        witnessMetadata(),
+    ))->toThrow(InvalidWitnessException::class, 'must be an enum case of');
+
+    $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    $otherClassData = $data;
+    $otherClassData['assignments'][0]['value']['enumClass'] = PestFormalFixture\Domain\OtherState::class;
+    $otherClassData['assignments'][0]['value']['case'] = 'Open';
+    expect(fn () => Witness::fromJson(json_encode($otherClassData, JSON_THROW_ON_ERROR), $property))
+        ->toThrow(InvalidWitnessException::class, 'must be an enum case of');
+
+    $boolData = $data;
+    $boolData['assignments'][0]['value'] = true;
+    expect(fn () => Witness::fromArray($boolData))
+        ->toThrow(InvalidWitnessException::class, 'enum-case object');
+
+    $badFormat = $data;
+    $badFormat['assignments'][0]['value']['format'] = 'other-enum-format';
+    expect(fn () => Witness::fromArray($badFormat))
+        ->toThrow(InvalidWitnessException::class, 'Unsupported enum assignment format');
+
+    $badVersion = $data;
+    $badVersion['assignments'][0]['value']['version'] = 2;
+    expect(fn () => Witness::fromArray($badVersion))
+        ->toThrow(InvalidWitnessException::class, 'Unsupported enum assignment version');
+
+    $unknownClass = $data;
+    $unknownClass['assignments'][0]['value']['enumClass'] = 'No\\Such\\EnumClass';
+    expect(fn () => Witness::fromArray($unknownClass))
+        ->toThrow(InvalidWitnessException::class, 'Unknown enum class');
+
+    $unknownCase = $data;
+    $unknownCase['assignments'][0]['value']['case'] = 'NoSuchCase';
+    expect(fn () => Witness::fromArray($unknownCase))
+        ->toThrow(InvalidWitnessException::class, 'Unknown case');
+
+    $extra = $data;
+    $extra['assignments'][0]['value']['extra'] = true;
+    expect(fn () => Witness::fromArray($extra))
+        ->toThrow(InvalidWitnessException::class, 'exactly format, version, enumClass and case');
+});
