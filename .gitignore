@@ -18,7 +18,6 @@ build/
 /fixtures/refund/vendor/
 /fixtures/refund/composer.lock
 /examples/refund/vendor/
-/examples/refund/composer.lock
 /examples/refund/build/
 /examples/refund/.phpunit.cache/
 /examples/refund/.phpunit.result.cache
