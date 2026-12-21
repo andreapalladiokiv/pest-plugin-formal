@@ -318,14 +318,7 @@ final readonly class ReportCheck
         bool $passed,
         array $details,
     ): bool {
-        $verificationStatus = VerificationStatus::tryFrom($status);
-        $outcomeStatus = VerificationOutcomeStatus::tryFrom($status);
-
-        if ($verificationStatus === null && $outcomeStatus === null) {
-            return false;
-        }
-
-        if ($evidenceKind === ReportEvidenceKind::LeanProof && $verificationStatus === null) {
+        if (! in_array($status, self::allowedStatuses($evidenceKind), true)) {
             return false;
         }
 
@@ -339,31 +332,154 @@ final readonly class ReportCheck
             return $passed === false;
         }
 
+        $isProofVerdict = in_array($status, [
+            VerificationStatus::Verified->value,
+            VerificationOutcomeStatus::Proven->value,
+        ], true);
+
         if ($evidenceKind === ReportEvidenceKind::SampledPhpCheck) {
-            if ($status === 'unknown') {
-                $evidence = $details['evidence'] ?? null;
-                $counters = is_array($evidence) && is_array($evidence['details'] ?? null)
-                    ? $evidence['details']
-                    : null;
-
-                if ($counters !== null
-                    && is_int($counters['checkedSamples'] ?? null)
-                    && is_int($counters['failedSamples'] ?? null)) {
-                    return $passed === ($counters['checkedSamples'] > 0 && $counters['failedSamples'] === 0);
-                }
-
-                return $passed === false;
-            }
-
-            if (in_array($status, ['refuted', 'unsupported', 'timeout', 'invalid_specification'], true)) {
-                return $passed === false;
-            }
+            return self::sampledCheckConsistent($status, $passed, $details);
         }
 
-        if ($verificationStatus === VerificationStatus::Verified || $outcomeStatus === VerificationOutcomeStatus::Proven) {
+        if ($isProofVerdict) {
             return $passed === true;
         }
 
         return $passed === false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function allowedStatuses(ReportEvidenceKind $evidenceKind): array
+    {
+        $verification = array_map(
+            static fn (VerificationStatus $status): string => $status->value,
+            VerificationStatus::cases(),
+        );
+        $outcome = array_map(
+            static fn (VerificationOutcomeStatus $status): string => $status->value,
+            VerificationOutcomeStatus::cases(),
+        );
+        $nonProofOutcome = array_values(array_filter(
+            $outcome,
+            static fn (string $status): bool => $status !== VerificationOutcomeStatus::Proven->value,
+        ));
+
+        return match ($evidenceKind) {
+            ReportEvidenceKind::LeanProof => $verification,
+            ReportEvidenceKind::ModelProof => array_values(array_unique([...$verification, ...$outcome])),
+            ReportEvidenceKind::TranslatedObligation => $outcome,
+            ReportEvidenceKind::SampledPhpCheck,
+            ReportEvidenceKind::Counterexample,
+            ReportEvidenceKind::Conformance,
+            ReportEvidenceKind::DomainContract => $nonProofOutcome,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private static function sampledCheckConsistent(string $status, bool $passed, array $details): bool
+    {
+        $counters = self::sampledCounters($details);
+
+        if ($counters === false) {
+            return false;
+        }
+
+        if ($status === VerificationOutcomeStatus::Unknown->value) {
+            if ($counters === null) {
+                return $passed === false;
+            }
+
+            $expectedPassed = $counters['checkedSamples'] > 0
+                && $counters['failedSamples'] === 0
+                && $counters['passedSamples'] === $counters['checkedSamples'];
+
+            return $passed === $expectedPassed;
+        }
+
+        if ($status === VerificationOutcomeStatus::Refuted->value) {
+            if ($passed) {
+                return false;
+            }
+
+            if ($counters === null) {
+                return true;
+            }
+
+            return $counters['checkedSamples'] > 0 && $counters['failedSamples'] > 0;
+        }
+
+        return $passed === false;
+    }
+
+    /**
+     * Returns null when no sample counters are present, false when counters are
+     * malformed and the normalized counters otherwise.
+     *
+     * @param  array<string, mixed>  $details
+     * @return array{checkedSamples: int, passedSamples: int, failedSamples: int, skippedSamples: int}|false|null
+     */
+    private static function sampledCounters(array $details): array|false|null
+    {
+        if (! array_key_exists('evidence', $details)) {
+            return null;
+        }
+
+        $evidence = $details['evidence'];
+
+        if (! is_array($evidence)) {
+            return false;
+        }
+
+        $evidenceDetails = $evidence['details'] ?? null;
+
+        if ($evidenceDetails === null) {
+            return null;
+        }
+
+        if (! is_array($evidenceDetails)) {
+            return false;
+        }
+
+        $keys = ['checkedSamples', 'passedSamples', 'failedSamples', 'skippedSamples'];
+        $present = false;
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $evidenceDetails)) {
+                $present = true;
+
+                break;
+            }
+        }
+
+        if (! $present) {
+            return null;
+        }
+
+        $counters = [];
+
+        foreach ($keys as $key) {
+            $value = $evidenceDetails[$key] ?? null;
+
+            if (! is_int($value) || $value < 0) {
+                return false;
+            }
+
+            $counters[$key] = $value;
+        }
+
+        if ($counters['passedSamples'] + $counters['failedSamples'] !== $counters['checkedSamples']) {
+            return false;
+        }
+
+        return [
+            'checkedSamples' => $counters['checkedSamples'],
+            'passedSamples' => $counters['passedSamples'],
+            'failedSamples' => $counters['failedSamples'],
+            'skippedSamples' => $counters['skippedSamples'],
+        ];
     }
 }

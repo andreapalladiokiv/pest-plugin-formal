@@ -233,6 +233,116 @@ it('runs checks through the runner API and records optional failures without fai
     expect($empty->checks)->toBe([]);
 });
 
+function reportCheckPayload(
+    string $evidenceKind,
+    string $status,
+    bool $passed,
+    array $details = [],
+): array {
+    return [
+        'id' => 'check',
+        'name' => 'check',
+        'required' => true,
+        'status' => $status,
+        'passed' => $passed,
+        'evidenceKind' => $evidenceKind,
+        'locations' => [],
+        'diagnostics' => [],
+        'replay' => null,
+        'message' => null,
+        'details' => $details,
+    ];
+}
+
+function sampledEvidenceDetails(int $checked, int $passed, int $failed, int $skipped = 0): array
+{
+    return [
+        'evidence' => [
+            'details' => [
+                'checkedSamples' => $checked,
+                'passedSamples' => $passed,
+                'failedSamples' => $failed,
+                'skippedSamples' => $skipped,
+            ],
+        ],
+    ];
+}
+
+it('enforces allowed statuses and counter semantics for every evidence kind', function (): void {
+    $valid = [
+        [ReportEvidenceKind::LeanProof->value, 'verified', true, []],
+        [ReportEvidenceKind::LeanProof->value, 'timeout', false, []],
+        [ReportEvidenceKind::ModelProof->value, 'verified', true, []],
+        [ReportEvidenceKind::ModelProof->value, 'proven', true, []],
+        [ReportEvidenceKind::ModelProof->value, 'unknown', false, []],
+        [ReportEvidenceKind::TranslatedObligation->value, 'unsupported', false, []],
+        [ReportEvidenceKind::TranslatedObligation->value, 'proven', true, []],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, sampledEvidenceDetails(2, 2, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', false, sampledEvidenceDetails(0, 0, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'refuted', false, sampledEvidenceDetails(2, 1, 1)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unsupported', false, []],
+        [ReportEvidenceKind::Counterexample->value, 'refuted', false, []],
+        [ReportEvidenceKind::Counterexample->value, 'unknown', false, []],
+        [ReportEvidenceKind::Conformance->value, 'unknown', false, []],
+        [ReportEvidenceKind::DomainContract->value, 'invalid_specification', false, []],
+    ];
+
+    foreach ($valid as [$kind, $status, $passed, $details]) {
+        $check = ReportCheck::fromArray(reportCheckPayload($kind, $status, $passed, $details));
+        expect($check)->not->toBeNull("Expected valid {$kind}/{$status}/".($passed ? 'pass' : 'fail'));
+    }
+
+    $invalid = [
+        [ReportEvidenceKind::LeanProof->value, 'proven', true, []],
+        [ReportEvidenceKind::LeanProof->value, 'unknown', false, []],
+        [ReportEvidenceKind::LeanProof->value, 'verified', false, []],
+        [ReportEvidenceKind::ModelProof->value, 'verified', false, []],
+        [ReportEvidenceKind::TranslatedObligation->value, 'verified', true, []],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'verified', true, []],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'proven', true, []],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'proof_failed', false, []],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, sampledEvidenceDetails(0, 0, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', false, sampledEvidenceDetails(2, 2, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, sampledEvidenceDetails(2, 1, 1)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, sampledEvidenceDetails(2, 1, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, sampledEvidenceDetails(-1, -1, 0)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'unknown', true, [
+            'evidence' => ['details' => ['checkedSamples' => '2', 'passedSamples' => 2, 'failedSamples' => 0, 'skippedSamples' => 0]],
+        ]],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'refuted', true, sampledEvidenceDetails(2, 1, 1)],
+        [ReportEvidenceKind::SampledPhpCheck->value, 'refuted', false, sampledEvidenceDetails(2, 2, 0)],
+        [ReportEvidenceKind::Counterexample->value, 'proven', true, []],
+        [ReportEvidenceKind::Counterexample->value, 'verified', true, []],
+        [ReportEvidenceKind::Counterexample->value, 'refuted', true, []],
+        [ReportEvidenceKind::Conformance->value, 'proven', true, []],
+        [ReportEvidenceKind::Conformance->value, 'verified', true, []],
+        [ReportEvidenceKind::DomainContract->value, 'verified', true, []],
+        [ReportEvidenceKind::DomainContract->value, 'proven', true, []],
+    ];
+
+    foreach ($invalid as [$kind, $status, $passed, $details]) {
+        expect(ReportCheck::fromArray(reportCheckPayload($kind, $status, $passed, $details)))
+            ->toBeNull("Expected invalid {$kind}/{$status}/".($passed ? 'pass' : 'fail'));
+    }
+});
+
+it('rejects forged sampled and counterexample proof verdicts in serialized reports', function (string $kind, string $status): void {
+    $base = VerificationReport::fromChecks([
+        new ReportCheck('check', 'check', true, 'verified', ReportEvidenceKind::LeanProof, true),
+    ])->toArray();
+    $forged = $base;
+    $forged['checks'][0]['evidenceKind'] = $kind;
+    $forged['checks'][0]['status'] = $status;
+    $forged['checks'][0]['passed'] = true;
+    $forged['checks'][0]['details'] = [];
+
+    expect(fn () => VerificationReport::fromArray($forged))
+        ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
+})->with([
+    'sampled verified' => ['sampled_php_check', 'verified'],
+    'counterexample proven' => ['counterexample', 'proven'],
+]);
+
 it('rejects malicious or inconsistent parsed report fields', function (): void {
     $pass = new ReportCheck('pass', 'passing proof', true, 'verified', ReportEvidenceKind::LeanProof, true);
     $fail = new ReportCheck('fail', 'failing proof', true, 'timeout', ReportEvidenceKind::LeanProof, false);

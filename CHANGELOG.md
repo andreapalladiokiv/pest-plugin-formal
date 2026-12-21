@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Parsed verification reports now enforce allowed statuses per evidence kind
+  and sampled-check counter semantics, rejecting forged proof verdicts for
+  sampled PHP checks, counterexamples and other non-proof evidence.
 - Lean declaration checks now retain a valid structured driver payload even when
   Lean exits non-zero, so malformed expected propositions such as `True\njunk`
   are classified as `invalid_statement` instead of `elaboration_failed`.
