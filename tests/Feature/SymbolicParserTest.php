@@ -11,6 +11,7 @@ use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
 use Pest\Formal\Expression\VariableReference;
+use Pest\Formal\Tests\Support\Tools;
 
 function refundBindings(): array
 {
@@ -171,4 +172,33 @@ it('requires assumption and conclusion closures to be Boolean', function (): voi
     } catch (ParseException $exception) {
         expect($exception->getMessage())->toContain('The that closure must evaluate to a Boolean expression.');
     }
+});
+
+it('does not reuse a cached AST after a same-size source rewrite', function (): void {
+    $directory = Tools::buildDirectory('symbolic-parser-cache');
+    $sourceFile = $directory.'/RewriteProperty.php';
+    $source = "<?php\n\nreturn fn (\$x) => 0 < \$x;\n";
+    $replacement = "<?php\n\nreturn fn (\$x) => 0 > \$x;\n";
+    expect(strlen($replacement))->toBe(strlen($source));
+
+    file_put_contents($sourceFile, $source);
+    $mtime = filemtime($sourceFile);
+    $bindings = new VariableEnvironment([new VariableBinding('x', ExpressionType::Integer)]);
+    $parser = new SymbolicExpressionParser;
+
+    $firstClosure = require $sourceFile;
+    $first = $parser->parse($firstClosure, $bindings);
+    expect($first)->toBeInstanceOf(BinaryExpression::class);
+    expect($first->operator->value)->toBe('<');
+
+    file_put_contents($sourceFile, $replacement);
+    touch($sourceFile, (int) $mtime);
+    clearstatcache(true, $sourceFile);
+    expect(filesize($sourceFile))->toBe(strlen($source));
+    expect(filemtime($sourceFile))->toBe($mtime);
+
+    $secondClosure = require $sourceFile;
+    $second = $parser->parse($secondClosure, $bindings);
+    expect($second)->toBeInstanceOf(BinaryExpression::class);
+    expect($second->operator->value)->toBe('>');
 });

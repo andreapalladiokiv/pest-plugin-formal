@@ -127,7 +127,10 @@ final class SymbolicExpressionParser
             );
         }
 
-        $cacheKey = $file.'#'.filemtime($file).'#'.filesize($file);
+        // Key parsed ASTs by source content rather than mtime/size so a fast
+        // same-size rewrite can never reuse a stale AST within one file system
+        // timestamp tick.
+        $cacheKey = $file.'#'.hash('sha256', $source);
 
         if (! isset($this->closureCache[$cacheKey])) {
             $this->closureCache[$cacheKey] = $this->findClosures($file, $source);
