@@ -51,3 +51,11 @@ captured amount `captured >= 0`:
 
 It also proves transition lemmas specifying duplicate ids, invalid amounts,
 over-cap declines, missing outcomes and declines.
+
+`lean/Formal/Stateful.lean` adds explicit command events (`RefundEvent`,
+`eventFor`, `applyEvent`) and proves that event application equals `submit`.
+`lean/Formal/Replay.lean` proves snapshot restoration plus suffix replay agrees
+with full replay for every split, relates an optimized journal to full replay,
+and checks the mixed duplicate/decline/missing stream. The PHP stateful
+helpers, valid-stream assumptions and history example are documented in
+[stateful.md](stateful.md).

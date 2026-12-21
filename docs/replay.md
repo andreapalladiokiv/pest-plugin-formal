@@ -1,5 +1,8 @@
 # Replaying and minimizing counterexamples
 
+For replayable stateful PHP histories, snapshot comparison, dependency-aware
+shrinking and the standalone refund example, see [stateful.md](stateful.md).
+
 Counterexamples are useful only when they can be independently rechecked and
 reproduced. `Pest\Formal\Counterexample\CounterexampleReplay` performs that
 flow before any refutation is reported:
