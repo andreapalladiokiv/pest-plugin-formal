@@ -3,11 +3,13 @@
 Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: v1.0.0 release candidate prepared — tagging/publication BLOCKED.**
+**Status: 1.0.0 candidate validated; branch pushed for review — tagging/publication BLOCKED.**
 The 1.0 surface is frozen in [docs/api-stability.md](docs/api-stability.md);
-the exact 1.0.0 candidate is validated from a path repository and dist archive
-in clean fixtures, but no `v1.0.0` git tag or registry publication is performed
-until maintainer authorization and registry decisions are completed (see
+the exact 1.0.0 candidate is validated from a path repository and a real
+`composer archive` dist archive in clean fixtures. Branch `agent/pest-formal-1.0`
+is pushed to the fork `Sanchous98/pest-plugin-formal` for review, but no
+`v1.0.0` git tag or Packagist/registry publication is performed until
+maintainer authorization and registry decisions are completed (see
 [docs/release-checklist.md](docs/release-checklist.md)). See
 [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md). Start with the
 [1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
@@ -36,15 +38,21 @@ lake build Formal
 vendor/bin/pest
 ```
 
-Verify a named Lean theorem from a Pest test:
+Verify a named Lean theorem from a Pest test. The repository's root Lean
+project defines `Formal.smoke` in `lean/Formal/Basic.lean`:
 
 ```php
 use function Pest\Formal\prove;
 
-prove('Demo.cap')
+prove('Formal.smoke')
     ->in(__DIR__.'/../lean')
+    ->module('Formal.Basic')
     ->expect('2 + 2 = 4');
 ```
+
+The quickstart fixture also defines `Demo.cap` in
+`fixtures/quickstart/green/lean/Demo.lean` (useful when running commands from
+that fixture directory).
 
 Each `prove()` call registers a normal Pest test named after the theorem, so
 ordinary tests are unaffected and Pest `--filter` works as usual. A rejected
@@ -177,7 +185,11 @@ Required checks should fail CI when their evidence is missing.
 ## Roadmap
 
 Each milestone groups work by the first capability a user can try.
-Follow the [milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
+The upstream project `andreapalladiokiv/pest-plugin-formal` hosts the milestone
+and issue history (the links below point there); this fork
+`Sanchous98/pest-plugin-formal` carries the 1.0 review branch and package
+metadata. Follow the
+[milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
 for progress and the [open issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues)
 for dependencies and acceptance criteria.
 

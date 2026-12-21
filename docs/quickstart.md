@@ -8,13 +8,15 @@ test per named proof.
 
 - PHP 8.4
 - Composer 2
+- Pest 5.4.x (`~5.4.0`; the tested series)
 - Lean 4 through [elan](https://github.com/leanprover/elan). The repository pins
   Lean `v4.37.1` in `lean-toolchain`; run commands from the project directory so
   elan selects the pinned toolchain.
 
 ## Verify a named Lean theorem
 
-In a Pest test file:
+In a Pest test file (the standalone fixture `fixtures/quickstart/green` has
+`lean/Demo.lean` next to this test):
 
 ```php
 <?php
@@ -134,10 +136,16 @@ Composer and Lean via elan, then:
 - runs the `integer-differential` job: the real PHP arithmetic model must match
   all 324 boundary cases, while injected rounding and bound mutants must fail
   and leave replayable discrepancy files for the native probe.
-- runs the `release-candidate` job: installs `1.0.0-RC.1` from the path
-  repository into fresh Composer projects and runs the documented quickstart
-  and failing example; see [release-candidate.md](release-candidate.md).
-- runs the `compatibility-matrix` job on PHP 8.4 and 8.5 with Pest 5.4 and
-  pinned Lean 4.37.1: clean consumer fixtures run normally, filtered and with
-  `--parallel`, plus the installed CLI JSON verification report; see
-  [compatibility.md](compatibility.md) and [reports.md](reports.md).
+- runs the `release-candidate` job: installs the current `1.0.0` candidate
+  from the path repository into fresh Composer projects and runs the documented
+  quickstart and failing example; see [release-candidate.md](release-candidate.md).
+- runs the `release-1.0` job: builds the real `composer archive` dist zip and
+  validates path and dist installs with proof, conformance, replay and
+  default-path stable API smoke tests, plus the manual validation script.
+- runs the `compatibility-matrix` job on PHP 8.4 and 8.5 with Pest 5.4.x
+  (`~5.4.0`, verified resolved 5.4.x) and pinned Lean 4.37.1: clean consumer
+  fixtures run normally, filtered and with `--parallel`, plus the installed CLI
+  JSON verification report; see [compatibility.md](compatibility.md) and
+  [reports.md](reports.md).
+- installs pinned Z3 4.13.4 in the main PHP 8.4 job and runs the opt-in SMT
+  benchmark/adapter tests alongside solver-absent behavior tests.

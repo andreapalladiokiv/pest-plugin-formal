@@ -10,7 +10,7 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
-    expect($composer['version'])->toBe('1.0.0');
+    expect($composer)->not->toHaveKey('version');
     expect($composer['license'])->toBe('MIT');
     expect($composer['require']['php'])->toBe('^8.4');
     expect($composer['require']['pestphp/pest'])->toBe('~5.4.0');

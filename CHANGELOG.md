@@ -11,6 +11,19 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Packaging now excludes vendor/build/tests/scratch paths via
+  `composer archive` configuration and `.gitattributes`; the real dist zip
+  ships `lean/`, `lakefile.toml`, `lean-toolchain`, runtime fixtures,
+  `examples/manual` and scripts, and release validation installs the actual
+  `composer archive` output.
+- `ScenarioExporter` and `SelfVerificationExporter` build their Lean model
+  modules before running from a clean installed package without `.lake` output.
+- The 1.0 manual now uses the literal `lean/lean/Manual.lean` layout, ships
+  self-contained `examples/manual` files and defines all variables/classes in
+  its examples; path and dist manual validation are both exercised.
+- Pest is constrained to the tested `~5.4.0` series across the package,
+  fixtures and docs, with `scripts/check-toolchain.php` asserting the resolved
+  Pest 5.4.x and pinned Lean 4.37.1 pair.
 - Boolean property obligations now use sound propositional simplification before
   `omega`, so Boolean tautologies prove and literal/Boolean contradictions reach
   the contradiction probe instead of failing as `proof_failed`.
@@ -20,6 +33,13 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   aligns Lean fixture name sanitization for underscore/collision-prone bindings.
 - Empty finite enum domains are rejected as invalid specifications instead of
   vacuously yielding `contradictory_assumptions`.
+- Z3-dependent tests skip explicitly with a reason when pinned Z3 is absent
+  (instead of silently passing), solver-absent behavior is covered, and
+  Lean-dependent tests are grouped `lean` so `composer test:unit` genuinely
+  excludes them.
+- Release metadata drops the explicit `composer.json` `version` warning and
+  points support/source URLs at the review fork while documenting the upstream
+  project; push/tag/publication status is stated accurately.
 
 ## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
 
@@ -53,9 +73,11 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
   ([docs/self-verification.md](docs/self-verification.md)).
 - Release preparation (#33): draft [RELEASE_NOTES.md](RELEASE_NOTES.md),
   [docs/release-checklist.md](docs/release-checklist.md) with explicit BLOCKED
-  status, Composer version `1.0.0`, and `fixtures/release-1.0/validate.php`
-  verifying the candidate from a path repository and local dist zip archive in
-  clean fixtures with proof, conformance and counterexample smoke tests.
+  tag/publication status, candidate version `1.0.0` supplied through path
+  repository options/dist metadata, and `fixtures/release-1.0/validate.php`
+  verifying the candidate from a path repository and real `composer archive`
+  dist zip archive in clean fixtures with proof, conformance, replay and
+  default-path stable API smoke tests.
 
 ### Fixed
 
@@ -68,10 +90,10 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
 
 ### Changed
 
-- Composer package metadata now identifies version `1.0.0`, package
-  `sanchous98/pest-plugin-formal`, MIT license and support/source links; the
-  release-candidate validation script validates the current `composer.json`
-  version.
+- Composer package metadata identifies package `sanchous98/pest-plugin-formal`,
+  MIT license and support/source links on the `Sanchous98/pest-plugin-formal`
+  fork (upstream project documented); the release-candidate validation script
+  validates the current `1.0.0` candidate via path-repository options.
 - `RELEASE_NOTES.md`, `docs/release-checklist.md` and this changelog record the
   release decisions and unresolved blockers without creating a tag or
   publishing.

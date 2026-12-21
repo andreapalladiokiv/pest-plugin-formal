@@ -1,8 +1,10 @@
 # Pest Formal 1.0.0 — release notes (DRAFT, NOT TAGGED OR PUBLISHED)
 
-> **Release status: BLOCKED.** This is the exact 1.0.0 release-note draft for
-> maintainer approval. No `v1.0.0` git tag has been created, no branch has been
-> pushed, and no Packagist or any other registry publication has occurred. See [docs/release-checklist.md](docs/release-checklist.md) for the
+> **Release status: BLOCKED for tagging and publication.** This is the 1.0.0
+> release-note draft for maintainer approval. Branch `agent/pest-formal-1.0`
+> has been pushed to the fork `Sanchous98/pest-plugin-formal` for review; no
+> `v1.0.0` git tag and no Packagist or any other registry publication has been
+> performed. See [docs/release-checklist.md](docs/release-checklist.md) for the
 > unresolved authorization, owner/visibility/registry and credentials decisions
 > and the maintainer-only instructions that must be completed first.
 
@@ -67,12 +69,14 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   unsupported property syntax is classified `invalid_specification`; empty or
   partial conformance counts no longer report success.
 - Published the 1.0 manual, support policy, troubleshooting guide and
-  contribution policy; added the self-contained `fixtures/manual` clean
-  fixture validation.
+  contribution policy; shipped a self-contained `examples/manual` consumer
+  project used by the manual fixture and dist smoke tests.
 - Added the self-verification model proofs, conformance API, independent Lean
   manifest checker and red-test mutation coverage.
-- Set Composer package version to `1.0.0` for release preparation and added
-  path/dist release validation (`fixtures/release-1.0/validate.php`).
+- Prepared the `1.0.0` candidate without an explicit `composer.json` version
+  (path-repository `options.versions` and dist metadata supply `1.0.0`) and
+  rewrote `fixtures/release-1.0/validate.php` to build and install the real
+  `composer archive` dist zip with default-path runtime resource smoke tests.
 
 ## Install and verify
 
@@ -94,7 +98,10 @@ Lean 4.37.1 through elan (`leanprover/lean4:v4.37.1`, pinned by
     {
       "type": "path",
       "url": "../pest-plugin-formal",
-      "options": {"symlink": true}
+      "options": {
+        "symlink": true,
+        "versions": {"sanchous98/pest-plugin-formal": "1.0.0"}
+      }
     }
   ],
   "minimum-stability": "stable",
@@ -110,9 +117,9 @@ composer install --no-interaction --prefer-dist
 vendor/bin/pest --colors=never
 ```
 
-Verify the exact candidate from both a path repository and a local dist zip
-archive in fresh Composer projects (proof, conformance and counterexample smoke
-tests):
+Verify the exact candidate from both a path repository and a real
+`composer archive` dist zip archive in fresh Composer projects (proof,
+conformance, replay and default-path stable API smoke tests):
 
 ```bash
 php fixtures/release-1.0/validate.php
@@ -149,13 +156,14 @@ elan on 64-bit Linux/POSIX; optional PHPStan 2.1 and pinned Z3 4.13.4 are not
 required. Local release preparation on PHP 8.4 passed the full Pest suite
 (`224 passed`, `3404 assertions`), `lake build Formal`, the independent
 self-verification Lean check (`15 theorem(s)`), self-verification red
-mutations, proof-audit adversarial script, manual clean fixture,
-release-candidate validation, release-1.0 path repository and local dist zip
-archive validation (proof, conformance and counterexample smoke tests),
-arithmetic differential suite (`324/324`), refund history example and domain
-PHPStan passing/invalid fixtures. Remote CI matrix (PHP 8.4/8.5) runs after an
-authorized push; PHP 8.5 is not available in the local wrapper environment and
-remains a CI-only matrix entry. Detailed final local results are recorded in
+mutations, proof-audit adversarial script, manual clean fixture (path and dist
+channels), release-candidate validation, release-1.0 path repository and real
+composer dist archive validation (proof, conformance, replay and default-path
+stable API smoke tests), arithmetic differential suite (`324/324`), refund
+history example and domain PHPStan passing/invalid fixtures. The branch is
+pushed to the fork for review; PHP 8.5 and the remote GitHub Actions matrix
+remain CI-only entries because the local wrapper environment provides PHP 8.4.
+Detailed final local results are recorded in
 [docs/release-checklist.md](docs/release-checklist.md).
 
 ## Known limitations
@@ -185,7 +193,9 @@ remains a CI-only matrix entry. Detailed final local results are recorded in
 ## License, ownership and publication
 
 License: **MIT** (see [LICENSE](LICENSE); Copyright (c) 2026 Sanchous98).
-Composer package name: `sanchous98/pest-plugin-formal`. Upstream source
-repository: `andreapalladiokiv/pest-plugin-formal`. Publication authorization,
-package owner/visibility/registry alignment and credentials remain unresolved
-blockers; this draft is not an announcement of a published release.
+Composer package name: `sanchous98/pest-plugin-formal`. Source repository
+(fork used for review): `Sanchous98/pest-plugin-formal`; upstream project:
+`andreapalladiokiv/pest-plugin-formal`. The candidate branch is pushed to the
+fork for review, but `v1.0.0` tagging, publication authorization, registry
+alignment and credentials remain unresolved blockers; this draft is not an
+announcement of a published release.

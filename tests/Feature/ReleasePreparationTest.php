@@ -9,8 +9,11 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
-    expect($composer['version'])->toBe('1.0.0');
+    expect($composer)->not->toHaveKey('version');
     expect($composer['license'])->toBe('MIT');
+    expect($composer['homepage'] ?? '')->toBe('https://github.com/Sanchous98/pest-plugin-formal');
+    expect($composer['support']['source'] ?? '')->toBe('https://github.com/Sanchous98/pest-plugin-formal');
+    expect($composer['support']['issues'] ?? '')->toContain('Sanchous98/pest-plugin-formal/issues');
     expect($composer['archive']['exclude'] ?? [])->toContain('vendor')
         ->toContain('/fixtures')
         ->toContain('!/fixtures/php-semantics/arithmetic-probe.php');
@@ -18,7 +21,7 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
     expect((string) file_get_contents($root.'/fixtures/release-1.0/validate.php'))
         ->toContain("'archive'")
         ->toContain('--format=zip')
-        ->not->toContain("'zip',\n");
+        ->not->toContain("'-qr'");
 
     $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
     expect($changelog)->toContain('## [1.0.0]')
@@ -39,9 +42,14 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
         'MIT',
         'no Packagist or any other registry',
         'Automatic PHP source translation is no-go',
+        'pushed to the fork',
+        '`v1.0.0` git tag',
+        'upstream project',
     ] as $expected) {
         expect($notes)->toContain($expected);
     }
+
+    expect($notes)->not->toContain('no branch has been')->not->toContain('no branch was');
 
     $checklist = (string) file_get_contents($root.'/docs/release-checklist.md');
     foreach ([
@@ -57,12 +65,28 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
         'No registry/channel decision and no credentials',
         'git tag -a v1.0.0',
         'composer require sanchous98/pest-plugin-formal:1.0.0',
+        'pushed to the fork for review',
+        'Sanchous98/pest-plugin-formal',
+        'andreapalladiokiv/pest-plugin-formal',
         '#31',
         '#32',
         '#34',
     ] as $expected) {
         expect($checklist)->toContain($expected);
     }
+
+    expect($checklist)->not->toContain('Prepared state: no push')
+        ->not->toContain('No `v1.0.0` tag created** (and no push)')
+        ->not->toContain('because no push is authorized');
+
+    $quickstart = (string) file_get_contents($root.'/docs/quickstart.md');
+    expect($quickstart)->not->toContain('installs `1.0.0-RC.1`')
+        ->toContain('release-1.0')
+        ->toContain('real `composer archive`');
+    $readme = (string) file_get_contents($root.'/README.md');
+    expect($readme)->toContain("prove('Formal.smoke')")
+        ->toContain("->module('Formal.Basic')")
+        ->toContain('Sanchous98/pest-plugin-formal');
 
     $manual = (string) file_get_contents($root.'/docs/manual.md');
     expect($manual)->toContain('prepared candidate version is `1.0.0`')

@@ -4,12 +4,15 @@
 > validation. Release preparation for 1.0.0 and its blocked publication/tagging
 > decisions are in [release-checklist.md](release-checklist.md); the
 > `fixtures/release-candidate/validate.php` script now validates the current
-> `composer.json` version.
+> `1.0.0` candidate (supplied through path-repository `options.versions` and
+> dist metadata rather than an explicit `composer.json` version).
 
 Candidate version: **1.0.0-RC.1**  
 Package: `sanchous98/pest-plugin-formal`  
 License: MIT  
-Branch: `agent/pest-formal-1.0` (no push/publication performed by this milestone)
+Branch: `agent/pest-formal-1.0` (RC.1 milestone historically preceded the
+review push; the branch is now pushed to the fork for review, with no
+`v1.0.0` tag and no registry publication)
 
 This candidate freezes the supported surface in [api-stability.md](api-stability.md)
 and validates the package through real Composer path-repository installs.
@@ -70,7 +73,16 @@ The same validation runs in the `release-candidate` CI job and through
        "sanchous98/pest-plugin-formal": "1.0.0-RC.1"
      },
      "repositories": [
-       {"type": "path", "url": "../pest-plugin-formal", "options": {"symlink": true}}
+       {
+         "type": "path",
+         "url": "../pest-plugin-formal",
+         "options": {
+           "symlink": true,
+           "versions": {
+             "sanchous98/pest-plugin-formal": "1.0.0-RC.1"
+           }
+         }
+       }
      ],
      "minimum-stability": "RC",
      "prefer-stable": true,
@@ -129,4 +141,4 @@ The same validation runs in the `release-candidate` CI job and through
   of every PHP implementation path; remaining model/PHP gaps and the exact
   proved properties are stated in [self-verification.md](self-verification.md).
 - Lean toolchain versions other than `v4.37.1` and PHP < 8.4 are unsupported.
-- Z3 is optional and not required for any CI or release check.
+- Z3 remains optional and opt-in; the main CI job installs pinned Z3 to exercise benchmark/adapter tests, while solver-absent tests and Lean proofs do not depend on it.

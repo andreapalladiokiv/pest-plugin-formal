@@ -18,7 +18,7 @@ Only combinations exercised by the repository tests and CI are supported:
 | OS / target | Linux/POSIX, 64-bit PHP integer target | Ubuntu CI runners and Debian bookworm PHP containers | Process-group cleanup, paths with spaces and POSIX tooling are used; Windows is unsupported |
 | Composer | Composer 2 | Composer 2 (`preferred-install: dist`) | Path-repository installs are supported for candidate validation |
 | PHPStan | Optional `^2.1` | Domain-contract rule jobs | Never auto-registered; optional integration failure does not affect core proofs |
-| Z3 | Optional pinned 4.13.4 | Opt-in only, not required by CI or Composer | Experimental adapter; see experimental list below |
+| Z3 | Optional pinned 4.13.4 | Opt-in only; main CI job installs pinned Z3 and runs benchmark/adapter tests | Experimental adapter; not a Composer requirement, and solver-absent tests/Lean proofs remain independent; see experimental list below |
 
 Unsupported combinations (PHP < 8.4, Pest outside 5.4.x, unpinned Lean, Windows, Z3 as
 a required dependency, automatic PHP source translation) must fail closed or be
@@ -78,23 +78,28 @@ Decisions for the 1.0 package:
   `pestphp/pest ~5.4.0`, `pestphp/pest-plugin ^5.0`,
   `symfony/process ^8.2`; optional dev `phpstan/phpstan ^2.1`; plugin entry
   `Pest\Formal\Plugin`; binary `bin/pest-formal`; PSR-4 `Pest\Formal\` → `src/`.
-  Support/source URLs point to the upstream GitHub project; metadata is
-  validated by the manual fixture and release checks.
-- **Source repository / owner:** the upstream repository is
-  `andreapalladiokiv/pest-plugin-formal`; the Composer vendor name is
-  `sanchous98`. Maintainer ownership/registry alignment, publication
-  authorization and credentials are **not yet confirmed** and block #33
-  publication/tagging; see [release-checklist.md](release-checklist.md).
-- **Visibility / distribution:** source checkout is accessible to the
-  development workflow; the `1.0.0` candidate (`composer.json` version `1.0.0`)
-  is validated from path and local dist archive installs. Packagist/registry
-  publication is **not performed** and no `v1.0.0` tag is created by the
-  preparation commit; see [release-checklist.md](release-checklist.md).
+  Support/source URLs point to the `Sanchous98/pest-plugin-formal` fork used
+  for review; metadata is validated by the manual fixture and release checks.
+- **Source repository / owner:** the Composer vendor is `sanchous98` and the
+  review fork is `Sanchous98/pest-plugin-formal` (branch
+  `agent/pest-formal-1.0` pushed for review); the upstream project is
+  `andreapalladiokiv/pest-plugin-formal`. Maintainer registry ownership
+  alignment, publication authorization and credentials are **not yet
+  confirmed** and block #33 publication/tagging; see
+  [release-checklist.md](release-checklist.md).
+- **Visibility / distribution:** source checkout and review branch are
+  accessible to the development workflow; the `1.0.0` candidate is supplied
+  through path-repository `options.versions` and dist package metadata (the
+  root `composer.json` intentionally omits an explicit `version`) and is
+  validated from path and real `composer archive` dist archive installs.
+  Packagist/registry publication is **not performed** and no `v1.0.0` tag is
+  created; see [release-checklist.md](release-checklist.md).
 
 ## Experimental features (listed separately)
 
 These are opt-in prototypes, excluded from stable compatibility promises and
-never required for Proofs/CI:
+never required for Lean proofs (the main CI job installs pinned Z3 to exercise
+the optional benchmark/adapter tests; solver-absent paths are tested too):
 
 1. **Z3 counterexample backend** — `Pest\Formal\Smt\*`,
    `Counterexample\Z3CounterexampleSearch`, optional pinned Z3 4.13.4
