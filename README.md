@@ -118,11 +118,16 @@ for dependencies and acceptance criteria.
 | [0.9 · CI and release candidate](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/10) | Freeze the API after testing the candidate in clean consumer projects. |
 | [1.0 · Stable release](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/11) | Audit proof claims, publish the support policy and verify the distributed package. |
 
-The research issues decide whether to ship
+The research issues evaluated
 [PHP source translation](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/11)
-and [Z3 integration](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/12).
-If either is deferred, the roadmap continues with explicit model adapters and
-bounded counterexample search.
+and [Z3 integration](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/12):
+source translation is **no-go** (see
+[docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md)),
+while an optional pinned Z3 counterexample backend is approved as an opt-in
+adapter (see [docs/smt.md](docs/smt.md) and
+[docs/adr/0002-z3-counterexample-backend.md](docs/adr/0002-z3-counterexample-backend.md)).
+The roadmap continues with explicit model adapters and bounded counterexample
+search.
 
 ## Design constraints
 
