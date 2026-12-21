@@ -7,11 +7,12 @@ manual is the adopter guide for the 1.0 surface. The supported API is frozen in
 deprecation commitments are in [support-policy.md](support-policy.md), and
 diagnostic guidance is in [troubleshooting.md](troubleshooting.md).
 
-> **Distribution status.** The 1.0 candidate is validated from the source
-> checkout through a Composer path repository. No Packagist/registry
-> publication or `v1.0.0` git tag has been performed yet; see
-> [release-checklist.md](release-checklist.md) for the blocked release
-> decisions and maintainer instructions.
+> **Distribution status.** The 1.0 candidate (`1.0.0`) is validated from a
+> Composer path repository and from a real `composer archive` dist zip archive
+> in clean consumer projects. Branch `agent/pest-formal-1.0` has been pushed
+> to the fork for review; no Packagist/registry publication or `v1.0.0` git
+> tag has been performed. Tagging and publication remain **BLOCKED** pending
+> maintainer authorization; see [release-checklist.md](release-checklist.md).
 
 ## 1. Requirements and installation
 
@@ -20,44 +21,54 @@ Requirements:
 - PHP 8.4 or 8.5 on 64-bit Linux/POSIX (PHP 8.4 is the primary development
   target);
 - Composer 2;
-- Pest 5.4.x;
+- Pest 5.4.x (`~5.4.0` in examples so Composer stays on the tested 5.4
+  series);
 - Lean 4.37.1 installed through [elan](https://github.com/leanprover/elan).
   The package and fixtures pin `leanprover/lean4:v4.37.1` in `lean-toolchain`;
   run commands from the project root so elan selects the pinned toolchain.
 - Optional only: PHPStan 2.1 for the domain-contract rule, and pinned Z3 4.13.4
-  for the experimental opt-in adapter. Neither is required for proofs or CI.
+  for the experimental opt-in adapter. Neither is required for Lean proofs;
+  the repository CI installs pinned Z3 to exercise the optional adapter and
+  benchmark.
 
-Install the 1.0 candidate from a local checkout with a Composer path repository.
-The package name is `sanchous98/pest-plugin-formal` and the license is MIT.
+The package name is `sanchous98/pest-plugin-formal` and the license is MIT. The
+prepared candidate version is `1.0.0`; `composer.json` intentionally omits an
+explicit `version` field, so the candidate version is supplied explicitly by
+path-repository `options.versions` for local installs and by the dist archive
+package metadata for archive installs.
+
+Install the 1.0 candidate from a local checkout with a Composer path repository:
 
 ```json
 {
   "require": {
     "php": "^8.4",
-    "pestphp/pest": "^5.4",
+    "pestphp/pest": "~5.4.0",
     "sanchous98/pest-plugin-formal": "1.0.0"
   },
   "repositories": [
     {
       "type": "path",
       "url": "../pest-plugin-formal",
-      "options": {"symlink": true}
+      "options": {
+        "symlink": true,
+        "versions": {
+          "sanchous98/pest-plugin-formal": "1.0.0"
+        }
+      }
     }
   ],
-  "minimum-stability": "dev",
+  "minimum-stability": "stable",
   "prefer-stable": true,
   "config": {
-    "allow-plugins": {"pestphp/pest-plugin": true}
+    "allow-plugins": {
+      "pestphp/pest-plugin": true
+    }
   }
 }
 ```
 
-The prepared candidate version is `1.0.0` in this repository's `composer.json`;
-before tagging/publication, install it from the path repository or a local
-dist archive pinned to `1.0.0`. After a future authorized publication, use the
-approved registry with the same exact `1.0.0` version constraint. The release
-is currently **BLOCKED** pending maintainer authorization; see
-[release-checklist.md](release-checklist.md).
+Install and verify:
 
 ```bash
 composer install --no-interaction --prefer-dist
@@ -68,13 +79,21 @@ Composer registers `Pest\Formal\Plugin` through the package's `extra.pest`
 metadata. Confirm installation by checking that `vendor/pest-plugins.json`
 contains the plugin class and that `vendor/bin/pest-formal` exists. A working
 end-to-end installation is also exercised by the clean manual fixture below.
+After a future authorized registry publication, use the approved registry with
+the same exact `1.0.0` version constraint; Packagist/registry publication is
+currently blocked and not performed.
+
+The installed package ships a complete runnable example project under
+`vendor/sanchous98/pest-plugin-formal/examples/manual/` (the same files are in
+the repository at `examples/manual/`). Sections 2-4 work directly in a consumer
+project using those files.
 
 ## 2. First proof
 
 Create a small Lean project in your repository, for example `lean/`:
 
 ```lean
--- lean/Manual.lean
+-- lean/lean/Manual.lean
 namespace Manual
 
 theorem cap : 2 + 2 = 4 := by
@@ -95,10 +114,13 @@ name = "Manual"
 srcDir = "lean"
 ```
 
-and `lean/lean-toolchain` containing the pinned toolchain
+Because `srcDir = "lean"` is resolved relative to the directory containing
+`lakefile.toml`, the module file must live at `lean/lean/Manual.lean` as shown
+above. Create `lean/lean-toolchain` containing the pinned toolchain
 `leanprover/lean4:v4.37.1`.
 
-From a Pest test, prove the named theorem:
+From a Pest test, for example `tests/ManualProofTest.php`, prove the named
+theorem:
 
 ```php
 <?php
@@ -117,6 +139,13 @@ Run it:
 
 ```bash
 vendor/bin/pest
+```
+
+You can also build the Lean project directly from the directory containing
+`lakefile.toml`:
+
+```bash
+(cd lean && lake build Manual)
 ```
 
 `prove()` registers a normal Pest test named `Lean proof Manual.cap`. The
@@ -167,21 +196,76 @@ assignments. Replay independently rechecks the witness against the declared
 unbounded-integer semantics, optionally checks a PHP predicate, minimizes
 within a budget, and prints a reproducible replay command.
 
-`fixtures/manual/counterexample/property.php` defines a property, and
-`witness.json` contains a witness that violates it:
+Copy the shipped manual example files into your consumer project root:
+
+```bash
+cp -R vendor/sanchous98/pest-plugin-formal/examples/manual/lean .
+cp -R vendor/sanchous98/pest-plugin-formal/examples/manual/counterexample .
+cp -R vendor/sanchous98/pest-plugin-formal/examples/manual/scenarios .
+cp -R vendor/sanchous98/pest-plugin-formal/examples/manual/src .
+mkdir -p tests
+cp vendor/sanchous98/pest-plugin-formal/examples/manual/tests/ManualTest.php tests/ManualTest.php
+```
+
+The `lean/` copy contains the same `lean/lean/Manual.lean` layout from section
+2; if you already created it in section 2 this step simply keeps it in sync.
+
+The shipped `counterexample/property.php` defines a refund-cap property,
+`counterexample/witness.json` contains a witness that violates it, and
+`counterexample/predicate.php` is the optional concrete PHP predicate. The
+shipped `tests/ManualTest.php` is self-contained (it loads the example refund
+classes from `src/` and defines `$replayCommand` before using it):
 
 ```php
-use Pest\Formal\Counterexample\MinimizationBudget;
-use Pest\Formal\Witness\Witness;
+<?php
 
+declare(strict_types=1);
+
+require_once __DIR__.'/../src/ManualRefundService.php';
+require_once __DIR__.'/../src/ManualRefundImplementation.php';
+
+use Pest\Formal\Counterexample\MinimizationBudget;
+use Pest\Formal\Refund\Scenario;
+use Pest\Formal\Refund\ScenarioFixture;
+use Pest\Formal\Refund\ScenarioStep;
+use Pest\Formal\Witness\Witness;
+use PestFormalManual\ManualRefundImplementation;
+
+use function Pest\Formal\conform;
 use function Pest\Formal\counterexample;
+use function Pest\Formal\integer;
+use function Pest\Formal\prove;
+
+$packageRoot = dirname((new ReflectionClass(\Pest\Formal\Plugin::class))->getFileName(), 2);
+
+prove('Manual.cap')
+    ->in(__DIR__.'/../lean')
+    ->expect('2 + 2 = 4')
+    ->timeout(120);
+
+prove('non-negative stays non-negative')
+    ->forAll(x: integer())
+    ->assuming(
+        fn ($x) =>
+            $x >= 0
+    )
+    ->that(
+        fn ($x) =>
+            $x >= 0
+    );
 
 $property = require __DIR__.'/../counterexample/property.php';
-$witness = Witness::fromJson(
-    (string) file_get_contents(__DIR__.'/../counterexample/witness.json'),
-    $property,
-);
+$witness = Witness::fromJson((string) file_get_contents(__DIR__.'/../counterexample/witness.json'), $property);
 $phpPredicate = require __DIR__.'/../counterexample/predicate.php';
+
+$replayCommand = sprintf(
+    '%s %s replay --spec=%s --witness=%s --php=%s --budget=200',
+    escapeshellarg(PHP_BINARY),
+    escapeshellarg($packageRoot.'/bin/pest-formal'),
+    escapeshellarg(__DIR__.'/../counterexample/property.php'),
+    escapeshellarg(__DIR__.'/../counterexample/witness.json'),
+    escapeshellarg(__DIR__.'/../counterexample/predicate.php'),
+);
 
 counterexample(
     'manual off-by-one witness',
@@ -189,12 +273,31 @@ counterexample(
     $witness,
     $phpPredicate,
     new MinimizationBudget(200),
+    $replayCommand,
+);
+
+$fixturePath = __DIR__.'/../scenarios/refund.json';
+$scenarioFixture = ScenarioFixture::fromJson((string) file_get_contents($fixturePath));
+$conformanceReplay = static function (int $seed, Scenario $scenario, ScenarioStep $step, ?string $path): string {
+    return sprintf(
+        '%s vendor/bin/pest --colors=never --filter=%s',
+        escapeshellarg(PHP_BINARY),
+        escapeshellarg($scenario->name),
+    );
+};
+
+conform(
+    'manual refund scenarios',
+    $scenarioFixture,
+    new ManualRefundImplementation,
+    $fixturePath,
+    $conformanceReplay,
 );
 ```
 
-The test passes only when the fresh witness replays as `refuted` (the
-assumptions hold and the conclusion is false in the declared semantics). The
-same flow is available from the installed CLI:
+The `counterexample(...)` test passes only when the fresh witness replays as
+`refuted` (the assumptions hold and the conclusion is false in the declared
+semantics). The same flow is available from the installed CLI:
 
 ```bash
 vendor/bin/pest-formal replay \
@@ -218,22 +321,14 @@ Conformance compares an independent PHP implementation against scenarios
 exported from the Lean refund model. Conformance counts are printed separately
 from Lean theorem proofs and are never presented as a universal proof.
 
-```php
-use Pest\Formal\Refund\ScenarioFixture;
-
-use function Pest\Formal\conform;
-
-$fixturePath = __DIR__.'/../scenarios/refund.json';
-$fixture = ScenarioFixture::fromJson((string) file_get_contents($fixturePath));
-
-conform(
-    'manual refund scenarios',
-    $fixture,
-    new \PestFormalManual\ManualRefundImplementation,
-    $fixturePath,
-    $replayCommand, // optional closure building a replay command for failures
-);
-```
+The `conform(...)` call at the end of the complete `tests/ManualTest.php` above
+loads `scenarios/refund.json`, runs the independent
+`PestFormalManual\ManualRefundImplementation` from `src/ManualRefundImplementation.php`
+(which delegates to `PestFormalManual\ManualRefundService` in
+`src/ManualRefundService.php`) and builds replay commands for failures with the
+`$conformanceReplay` closure. The `use` imports and `require_once` lines are
+already part of that complete file; no additional classes or scripts are
+needed.
 
 Every scenario step compares the implementation's returned kind and state with
 the expected model state. A divergence throws `ConformanceFailed` with seed,
@@ -246,11 +341,15 @@ Conformance: 1/1 scenarios, 2/2 steps passed, 0 failures (independent PHP confor
 
 See [conformance.md](conformance.md), [scenarios.md](scenarios.md),
 [refund-model.md](refund-model.md) and [stateful.md](stateful.md). The
-standalone `examples/refund` project demonstrates replay history shrinking.
+standalone `examples/refund` project in the repository demonstrates replay
+history shrinking (repository-only example; it is not shipped in the dist
+archive).
 
 ## 5. Reports, manifests and CI
 
-For CI, declare checks in a versioned `pest-formal-checks` v1 manifest:
+For CI, declare checks in a versioned `pest-formal-checks` v1 manifest. Save
+this as `checks.json` in your project root (it refers to the `lean` project
+created in section 2):
 
 ```json
 {
@@ -306,7 +405,8 @@ required for a passing CI run):
 
 - opt-in pinned Z3 counterexample backend (`Pest\Formal\Smt\*` and
   `Counterexample\Z3CounterexampleSearch`); `unsat` remains search evidence,
-  never a proof;
+  never a proof. CI installs pinned Z3 4.13.4 for the benchmark/adapter tests
+  while other CI jobs and Lean proofs remain independent of Z3;
 - PHP source-extraction prototypes (`Pest\Formal\Source\*`); extracted
   obligations are always experimental non-proof evidence while ADR 0001 says
   no-go.
@@ -317,31 +417,47 @@ required for a passing CI run):
   explicit model adapters;
 - Packagist/registry publication and `v1.0.0` tag (blocked in
   [release-checklist.md](release-checklist.md));
-- general SMT solver abstraction; PHP < 8.4; Pest < 5.4; arbitrary unpinned
-  Lean toolchains; Windows/non-POSIX.
+- general SMT solver abstraction; PHP < 8.4; Pest outside 5.4.x; arbitrary
+  unpinned Lean toolchains; Windows/non-POSIX.
 
 ## 7. Validate the manual in a clean fixture
 
-`fixtures/manual` is a self-contained Pest project. Its validation script copies
-it to a clean directory, writes a fresh `composer.json`, installs the package
-from the path repository with Composer, runs Pest (named proof, typed property,
-counterexample helper, conformance helper), checks installation metadata and
-runs the CLI counterexample replay:
+> The commands in this section are **repository-only** (run from a checkout of
+> the package); an installed consumer should follow sections 1-4 directly.
+
+The repository ships `examples/manual` (also included in the dist archive) and
+a validation script `fixtures/manual/validate.php`. The Composer script
+`validate:manual` is defined in this repository's `composer.json` and runs that
+script:
 
 ```bash
+# Repository-only: from the package checkout
+composer validate:manual
+# equivalent direct command:
 php fixtures/manual/validate.php
 ```
 
-The script prints:
-
-```
-1.0 manual clean fixture validated for <version>: installation, first proof, counterexample replay and conformance passed.
-```
-
-The same validation runs as `tests/Feature/ManualFixtureTest.php` and in CI's
-`php-and-lean` job. Pass `--work-dir=<dir>` to choose another scratch directory;
+The script copies the shipped `examples/manual` project to clean directories,
+writes fresh `composer.json` files, installs the package both from the path
+repository and from a real `composer archive` dist zip archive, runs Pest
+(named proof, typed property, counterexample helper, conformance helper),
+checks installation metadata and runs the CLI counterexample replay. Use
+`--channel=path`, `--channel=dist` or `--channel=both` (default) to select
+install channels and `--work-dir=<dir>` to choose another scratch directory;
 generated `vendor/`, `composer.lock`, `.lake/`, `.formal-cache/` and build
 outputs are never committed.
+
+Successful validation prints one line per channel:
+
+```
+1.0 manual clean fixture validated for 1.0.0 (path repository): installation, first proof, counterexample replay and conformance passed.
+1.0 manual clean fixture validated for 1.0.0 (dist archive): installation, first proof, counterexample replay and conformance passed.
+```
+
+The literal section 2 layout (`lean/lean/Manual.lean` with
+`srcDir = "lean"`) is built and proved from a clean project by
+`tests/Feature/ManualFixtureTest.php`, which also runs this validation script;
+the same script runs in CI's `php-and-lean` job.
 
 ## 8. Proof-claims and trusted computing base
 

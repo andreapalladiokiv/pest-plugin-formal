@@ -9,13 +9,26 @@ use Symfony\Component\Process\Process;
 require_once dirname(__DIR__, 2).'/vendor/autoload.php';
 
 const MANUAL_PACKAGE = 'sanchous98/pest-plugin-formal';
+const MANUAL_VERSION = '1.0.0';
 
 $root = dirname(__DIR__, 2);
 $workDirectory = $root.'/build/manual-validation';
+$channels = ['path', 'dist'];
 
 foreach ($argv as $argument) {
     if (str_starts_with($argument, '--work-dir=')) {
         $workDirectory = substr($argument, strlen('--work-dir='));
+    }
+
+    if (str_starts_with($argument, '--channel=')) {
+        $channel = substr($argument, strlen('--channel='));
+
+        if (! in_array($channel, ['path', 'dist', 'both'], true)) {
+            fwrite(STDERR, "Manual validation failed: --channel must be path, dist or both.\n");
+            exit(1);
+        }
+
+        $channels = $channel === 'both' ? ['path', 'dist'] : [$channel];
     }
 }
 
@@ -43,7 +56,7 @@ function removeTree(string $directory): void
     rmdir($directory);
 }
 
-function copyFixtureTree(string $source, string $destination): void
+function copyExampleTree(string $source, string $destination): void
 {
     if (! is_dir($destination) && ! mkdir($destination, 0o777, true) && ! is_dir($destination)) {
         throw new RuntimeException("Unable to create {$destination}");
@@ -109,10 +122,11 @@ function composerCommand(): array
 
 /**
  * @param  list<string>  $command
+ * @param  array<string, string|false>|null  $environment
  */
-function runCommand(array $command, string $cwd, int $timeout = 300): Process
+function runCommand(array $command, string $cwd, int $timeout = 300, ?array $environment = null): Process
 {
-    $process = new Process($command, $cwd, null, null, $timeout);
+    $process = new Process($command, $cwd, $environment, null, $timeout);
     $process->run();
 
     return $process;
@@ -120,10 +134,11 @@ function runCommand(array $command, string $cwd, int $timeout = 300): Process
 
 /**
  * @param  list<string>  $command
+ * @param  array<string, string|false>|null  $environment
  */
-function requireSuccess(array $command, string $cwd, int $timeout = 300): string
+function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array $environment = null): string
 {
-    $process = runCommand($command, $cwd, $timeout);
+    $process = runCommand($command, $cwd, $timeout, $environment);
     $output = $process->getOutput().$process->getErrorOutput();
 
     if ($process->getExitCode() !== 0) {
@@ -133,43 +148,29 @@ function requireSuccess(array $command, string $cwd, int $timeout = 300): string
     return $output;
 }
 
-try {
-    $package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-    $version = $package['version'] ?? null;
-
-    if (($package['name'] ?? null) !== MANUAL_PACKAGE || ! is_string($version) || $version === '') {
-        manualFail('composer.json package name/version is invalid.');
+/**
+ * @param  list<array<string, mixed>>  $repositories
+ */
+function writeProjectComposerJson(string $project, string $name, array $repositories): void
+{
+    if (! is_dir($project) && ! mkdir($project, 0o777, true) && ! is_dir($project)) {
+        manualFail("Unable to create project directory: {$project}");
     }
-
-    if (($package['license'] ?? null) !== 'MIT') {
-        manualFail('composer.json license is not MIT.');
-    }
-
-    removeTree($workDirectory);
-    mkdir($workDirectory, 0o777, true);
-    $project = $workDirectory.'/project';
-    copyFixtureTree(__DIR__, $project);
-
-    $stability = str_contains($version, '-') ? 'dev' : 'stable';
 
     file_put_contents(
         $project.'/composer.json',
         json_encode([
-            'name' => 'pest-formal/manual-fixture',
+            'name' => 'pest-formal/manual-fixture-'.$name,
             'description' => 'Clean 1.0 manual fixture installation',
             'type' => 'project',
             'license' => 'MIT',
             'require' => [
                 'php' => '^8.4',
-                'pestphp/pest' => '^5.4',
-                MANUAL_PACKAGE => $version,
+                'pestphp/pest' => '~5.4.0',
+                MANUAL_PACKAGE => MANUAL_VERSION,
             ],
-            'repositories' => [[
-                'type' => 'path',
-                'url' => $root,
-                'options' => ['symlink' => true],
-            ]],
-            'minimum-stability' => $stability,
+            'repositories' => $repositories,
+            'minimum-stability' => 'stable',
             'prefer-stable' => true,
             'config' => [
                 'sort-packages' => true,
@@ -178,6 +179,11 @@ try {
             ],
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
     );
+}
+
+function validateProject(string $root, string $project, string $label): void
+{
+    copyExampleTree($root.'/examples/manual', $project);
 
     $install = runCommand([
         ...composerCommand(),
@@ -188,7 +194,7 @@ try {
     ], $project, 300);
 
     if ($install->getExitCode() !== 0) {
-        manualFail("Composer install failed:\n".$install->getOutput().$install->getErrorOutput());
+        manualFail("Composer install failed for {$label}:\n".$install->getOutput().$install->getErrorOutput());
     }
 
     $installed = json_decode((string) file_get_contents($project.'/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -201,14 +207,14 @@ try {
         }
     }
 
-    if ($installedVersion !== $version) {
-        manualFail('Unexpected installed package version: '.var_export($installedVersion, true));
+    if ($installedVersion !== MANUAL_VERSION) {
+        manualFail("Unexpected installed package version for {$label}: ".var_export($installedVersion, true));
     }
 
     $plugins = json_decode((string) file_get_contents($project.'/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
 
     if (! is_array($plugins) || ! in_array(\Pest\Formal\Plugin::class, $plugins, true)) {
-        manualFail('Pest Formal plugin was not registered by Composer.');
+        manualFail("Pest Formal plugin was not registered by Composer ({$label}).");
     }
 
     $pestOutput = requireSuccess([
@@ -227,7 +233,7 @@ try {
         'Status: refuted',
     ] as $expected) {
         if (! str_contains($pestOutput, $expected)) {
-            manualFail("Pest output is missing: {$expected}\n{$pestOutput}");
+            manualFail("Pest output is missing for {$label}: {$expected}\n{$pestOutput}");
         }
     }
 
@@ -243,11 +249,77 @@ try {
 
     foreach (['Status: refuted', 'Model replay:', 'PHP predicate: false', 'Replay classification: model_violation'] as $expected) {
         if (! str_contains($replayOutput, $expected)) {
-            manualFail("Replay output is missing: {$expected}\n{$replayOutput}");
+            manualFail("Replay output is missing for {$label}: {$expected}\n{$replayOutput}");
         }
     }
 
-    echo "1.0 manual clean fixture validated for {$version}: installation, first proof, counterexample replay and conformance passed.\n";
+    echo "1.0 manual clean fixture validated for ".MANUAL_VERSION." ({$label}): installation, first proof, counterexample replay and conformance passed.\n";
+}
+
+try {
+    $package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+
+    if (($package['name'] ?? null) !== MANUAL_PACKAGE) {
+        manualFail('composer.json package name is invalid.');
+    }
+
+    if (($package['license'] ?? null) !== 'MIT') {
+        manualFail('composer.json license is not MIT.');
+    }
+
+    if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
+        manualFail('The shipped examples/manual project is missing.');
+    }
+
+    removeTree($workDirectory);
+    mkdir($workDirectory, 0o777, true);
+
+    if (in_array('path', $channels, true)) {
+        $project = $workDirectory.'/project';
+        writeProjectComposerJson($project, 'path', [[
+            'type' => 'path',
+            'url' => $root,
+            'options' => [
+                'symlink' => true,
+                'versions' => [MANUAL_PACKAGE => MANUAL_VERSION],
+            ],
+        ]]);
+        validateProject($root, $project, 'path repository');
+    }
+
+    if (in_array('dist', $channels, true)) {
+        $artifactDirectory = $workDirectory.'/dist/artifacts';
+        mkdir($artifactDirectory, 0o777, true);
+        $baseName = 'sanchous98-pest-plugin-formal-'.MANUAL_VERSION;
+        $archive = $artifactDirectory.'/'.$baseName.'.zip';
+        requireSuccess([
+            ...composerCommand(),
+            'archive',
+            '--format=zip',
+            '--dir='.$artifactDirectory,
+            '--file='.$baseName,
+        ], $root, 180, ['COMPOSER_ROOT_VERSION' => MANUAL_VERSION]);
+
+        if (! is_file($archive)) {
+            manualFail('Composer archive did not create the manual validation archive.');
+        }
+
+        $project = $workDirectory.'/dist/project';
+        $distPackage = $package;
+        unset($distPackage['repositories'], $distPackage['archive']);
+        $distPackage['version'] = MANUAL_VERSION;
+        $encodedArchivePath = implode('/', array_map('rawurlencode', explode('/', (string) realpath($archive))));
+        $distPackage['dist'] = [
+            'type' => 'zip',
+            'url' => 'file://'.$encodedArchivePath,
+        ];
+        writeProjectComposerJson($project, 'dist', [[
+            'type' => 'package',
+            'package' => $distPackage,
+        ]]);
+        validateProject($root, $project, 'dist archive');
+    }
+
     exit(0);
 } catch (Throwable $exception) {
     manualFail($exception->getMessage());
