@@ -230,3 +230,40 @@ jobs:
           test -s "$RUNNER_TEMP/bound-discrepancies.json"
           php fixtures/php-semantics/arithmetic-probe.php "$RUNNER_TEMP/bound-discrepancies.json" > "$RUNNER_TEMP/bound-replay.json"
           grep -q '"operation":"add"' "$RUNNER_TEMP/bound-replay.json"
+
+  domain-contracts:
+    name: Domain contract validation with Pest and optional PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run Pest domain contract validation tests
+        run: vendor/bin/pest --colors=always tests/Feature/DomainContractValidationTest.php tests/Feature/DomainContractPestAdapterTest.php
+
+      - name: Run passing Money contract through the optional PHPStan rule
+        working-directory: fixtures/domain
+        run: ../../vendor/bin/phpstan analyse -c phpstan-passing.neon --no-progress
+
+      - name: Reject invalid contract references with the PHPStan rule
+        working-directory: fixtures/domain
+        run: |
+          set +e
+          ../../vendor/bin/phpstan analyse -c phpstan-invalid.neon --no-progress --error-format=json > "$RUNNER_TEMP/domain-phpstan.json"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/domain-phpstan.json"
+          test "$status" -ne 0
+          grep -q "Unknown field minorUnit" "$RUNNER_TEMP/domain-phpstan.json"
+          grep -q "Unknown enum case" "$RUNNER_TEMP/domain-phpstan.json"
+          grep -q "incompatible operand types" "$RUNNER_TEMP/domain-phpstan.json"

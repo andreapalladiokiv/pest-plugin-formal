@@ -103,6 +103,12 @@ mapped fields reject mutable state, cycles and implicit conversions with source
 locations. The Money example (integer minor units plus a currency enum) and
 Lean generation are documented in [docs/domain-types.md](docs/domain-types.md).
 
+Domain contract validation catches misspelled value-object fields, stale enum
+cases and incompatible operand types before invoking Lean. The Pest adapter and
+the optional PHPStan rule share one resolver and report the same source
+locations; see [docs/domain-contracts.md](docs/domain-contracts.md). PHPStan
+integration is optional and never auto-registered.
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths), including the formal
 Lean outcome model (`Formal.PhpInt`), its explicit value, overflow,

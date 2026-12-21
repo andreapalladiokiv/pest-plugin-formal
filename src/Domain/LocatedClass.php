@@ -9,11 +9,15 @@ use PhpParser\Node\Stmt\Class_;
 
 final readonly class LocatedClass
 {
+    /**
+     * @param  array<string, string>  $imports  Lowercase alias => fully qualified import name.
+     */
     public function __construct(
         public string $class,
         public string $file,
         public string $source,
         public Class_ $classNode,
         public SourceSpan $span,
+        public array $imports = [],
     ) {}
 }

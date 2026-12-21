@@ -1,0 +1,150 @@
+# Domain contract validation with Pest and PHPStan
+
+Domain contract references are validated before invoking Lean. The Pest adapter
+and the optional PHPStan rule call the same shared
+`Pest\Formal\Domain\Contract\DomainContractResolver`, so misspelled fields,
+stale enum cases and incompatible operand types produce identical
+source-located diagnostics in both tools.
+
+## What is validated
+
+A method contract is written with the existing optional `Requires` and
+`Ensures` attributes over ints, bools, finite enums and explicitly mapped
+immutable value objects. The resolver reads the method signature from PHP
+source and validates every clause expression string before any Lean project is
+created.
+
+The passing Money example is in `fixtures/domain/DomainContracts.php`:
+
+```php
+final class MoneyLedger
+{
+    #[Requires('$left->currency === $right->currency')]
+    #[Ensures('$result->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$result->currency === $left->currency')]
+    public function subtractSameCurrency(Money $left, Money $right): Money
+    {
+        // ...
+    }
+}
+```
+
+Validation resolves:
+
+- parameter and result names against the exact method signature, with
+  `$result` reserved for `Ensures`;
+- field access `$money->minorUnits` against the explicit `Money` mapping;
+  a misspelled field reports `Unknown field minorUnit on value object ...;
+  mapped fields: minorUnits, currency` at the field token inside the attribute
+  string;
+- enum constants such as `Currency::USD` against the finite enum; a stale enum
+  case reports `Unknown enum case ...::JPY; declared cases: USD, EUR` at its
+  location;
+- strict operand types for comparisons and arithmetic. Comparing an integer
+  field with an enum field reports `Operator === cannot combine integer and
+  enum ... (incompatible operand types)` with the expression's file, line and
+  column. Loose comparisons, casts, strings/floats, implicit conversions,
+  unknown variables, unsupported calls and malformed finite `match` expressions
+  fail closed as well.
+
+Each diagnostic is a `DomainDiagnostic` with a code (`unknown_field`,
+`stale_enum_case`, `incompatible_operands`, and other fail-closed codes), a
+message and an exact `SourceSpan`. `DomainContractReport::describe()` lists the
+method, clauses, resolved parameter/result types and every diagnostic;
+`assertValid()` throws `DomainContractViolation` with that report.
+
+## Pest adapter
+
+Use `DomainContractValidator` directly in a Pest test or register a normal Pest
+test with the `domainContract()` helper:
+
+```php
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use PestFormalFixture\Domain\FixtureMappingProvider;
+use PestFormalFixture\Domain\MoneyLedger;
+
+$registry = new ValueObjectMappingRegistry;
+(new FixtureMappingProvider)->register($registry);
+
+$report = (new Pest\Formal\Domain\Contract\DomainContractValidator($registry))
+    ->validate(MoneyLedger::class, 'subtractSameCurrency');
+
+$report->assertValid(); // throws DomainContractViolation with spans
+
+// Registers a Pest test named "Domain contract Class::method".
+domainContract(MoneyLedger::class, 'subtractSameCurrency', $registry);
+```
+
+The Pest adapter never executes contract expressions or invokes Lean when
+validation fails. It uses the same `ClassSourceLocator`, `FiniteEnum` and
+explicit `ValueObjectMappingRegistry` as the domain model.
+
+## Optional PHPStan rule
+
+PHPStan integration is **optional**. `phpstan/phpstan` is only in
+`require-dev`; the package does not auto-register the rule and Pest does not
+require PHPStan at runtime. To opt in in a consuming project, add a mapping
+provider implementing `Pest\Formal\Domain\ValueObjectMappingProvider` and
+register the rule in `phpstan.neon`:
+
+```neon
+services:
+    -
+        class: Pest\Formal\Integration\PHPStan\DomainContractRule
+        arguments:
+            mappingProviders:
+                - App\Domain\FixtureMappingProvider
+        tags:
+            - phpstan.rules.rule
+```
+
+```php
+final class FixtureMappingProvider implements ValueObjectMappingProvider
+{
+    public function register(ValueObjectMappingRegistry $registry): void
+    {
+        ValueObjectMapping::define(Money::class)
+            ->integer('minorUnits')
+            ->enum('currency', Currency::class)
+            ->build($registry);
+    }
+}
+```
+
+The rule analyzes classes with `Requires`/`Ensures` attributes and calls the
+shared `DomainContractResolver`; it reports the exact same diagnostics as the
+Pest adapter with PHPStan's `file` and `line` location and identifier. Mapping
+classes and enum classes must be autoloadable in the PHPStan process (for the
+repository fixtures they are listed in `bootstrapFiles`).
+
+### Scope and limits
+
+- **In scope:** validating contract attribute expression references against
+  method parameter/result types, explicit enum cases, mapped value-object
+  fields, and strict operand compatibility before Lean is invoked.
+- **Out of scope:** this rule does not prove theorems, generate Lean, translate
+  PHP method bodies (ADR 0001 no-go), typecheck method implementations, infer
+  implicit conversions, or discover mappings automatically. Use Pest Formal's
+  property/method-contract APIs for proof evidence and ordinary PHPStan rules
+  for general PHP type checking. PHPStan column precision is carried in the
+  diagnostic message; PHPStan's JSON/table error location is file and line.
+
+### Fixture invocation
+
+The repository runs real PHPStan processes in
+`tests/Feature/DomainContractValidationTest.php` and CI. The passing config
+`fixtures/domain/phpstan-passing.neon` exits `0`, while the invalid fixture
+exits `1` with three diagnostics:
+
+The passing Money contract uses `fixtures/domain/phpstan-passing.neon`:
+
+```bash
+cd fixtures/domain
+../../vendor/bin/phpstan analyse -c phpstan-passing.neon --no-progress
+../../vendor/bin/phpstan analyse -c phpstan-invalid.neon --no-progress
+```
+
+`fixtures/domain/phpstan-invalid.neon` analyzes three broken contracts:
+`staleEnumCase` (`Currency::JPY`), `misspelledField` (`->minorUnit`) and
+`incompatibleOperands` (integer `===` enum). Their lines and messages match the
+Pest adapter diagnostics asserted by the test suite.

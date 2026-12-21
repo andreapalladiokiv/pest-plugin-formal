@@ -14,6 +14,9 @@ use Pest\Formal\Counterexample\MinimizationBudget;
 use Pest\Formal\Conformance\RefundImplementation;
 use Pest\Formal\Conformance\ScenarioConformanceRunner;
 use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Domain\Contract\DomainContractResolver;
+use Pest\Formal\Domain\Contract\DomainContractViolation;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
 use Pest\Formal\Dsl\VariableDeclaration;
 use Pest\Formal\Proof\PendingProof;
 use Pest\Formal\Proof\ProofDefinition;
@@ -56,6 +59,38 @@ if (! function_exists(__NAMESPACE__.'\contract')) {
     function contract(string $class, string $method): PendingContract
     {
         return new PendingContract($class, $method, ContractRegistry::default());
+    }
+}
+
+if (! function_exists(__NAMESPACE__.'\domainContract')) {
+    /**
+     * Registers a Pest test that validates domain contract attributes before
+     * invoking Lean. Invalid fields, enum cases and operand types fail with
+     * their PHP source locations from the shared resolver.
+     */
+    function domainContract(
+        string $class,
+        string $method,
+        ?ValueObjectMappingRegistry $registry = null,
+    ): TestCall {
+        $resolver = new DomainContractResolver($registry);
+
+        $test = \test("Domain contract {$class}::{$method}", function () use ($resolver, $class, $method): void {
+            $report = $resolver->validateMethod($class, $method);
+            fwrite(STDOUT, $report->describe().PHP_EOL);
+
+            if (! $report->isValid()) {
+                throw new DomainContractViolation($report);
+            }
+
+            \PHPUnit\Framework\Assert::assertTrue(true);
+        });
+
+        if (! $test instanceof TestCall) {
+            throw new \LogicException('Pest did not create a domain contract test call.');
+        }
+
+        return $test;
     }
 }
 

@@ -1,0 +1,16 @@
+parameters:
+    level: 0
+    paths:
+        - DomainContracts.php
+    bootstrapFiles:
+        - PaymentState.php
+        - FixtureMappingProvider.php
+        - DomainContracts.php
+services:
+    -
+        class: Pest\Formal\Integration\PHPStan\DomainContractRule
+        arguments:
+            mappingProviders:
+                - PestFormalFixture\Domain\FixtureMappingProvider
+        tags:
+            - phpstan.rules.rule

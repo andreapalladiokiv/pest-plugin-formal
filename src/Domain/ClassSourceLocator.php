@@ -8,6 +8,9 @@ use InvalidArgumentException;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\GroupUse;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
@@ -93,7 +96,61 @@ final class ClassSourceLocator
                 $classNode->getStartFilePos(),
                 $classNode->getEndFilePos(),
             ),
+            imports: $this->collectImports($statements, $normalized),
         );
+    }
+
+    /**
+     * @param  list<\PhpParser\Node\Stmt>  $statements
+     * @return array<string, string>
+     */
+    private function collectImports(array $statements, string $className): array
+    {
+        $namespace = '';
+        $position = strrpos($className, '\\');
+
+        if ($position !== false) {
+            $namespace = substr($className, 0, $position);
+        }
+
+        $relevant = [];
+
+        foreach ($statements as $statement) {
+            if ($statement instanceof Namespace_) {
+                $name = $statement->name?->toString() ?? '';
+
+                if (strcasecmp($name, $namespace) !== 0) {
+                    continue;
+                }
+
+                foreach ($statement->stmts as $inner) {
+                    if ($inner instanceof Use_ || $inner instanceof GroupUse) {
+                        $relevant[] = $inner;
+                    }
+                }
+            } elseif ($statement instanceof Use_ || $statement instanceof GroupUse) {
+                $relevant[] = $statement;
+            }
+        }
+
+        $imports = [];
+
+        foreach ($relevant as $use) {
+            $prefix = $use instanceof GroupUse ? $use->prefix->toString() : '';
+            $items = $use instanceof Use_ || $use instanceof GroupUse ? $use->uses : [];
+
+            foreach ($items as $item) {
+                if ($item->type !== Use_::TYPE_NORMAL && $item->type !== Use_::TYPE_UNKNOWN) {
+                    continue;
+                }
+
+                $name = $item->name->toString();
+                $full = $prefix !== '' ? $prefix.'\\'.$name : $name;
+                $alias = $item->alias?->toString() ?? $item->name->getLast();
+                $imports[strtolower($alias)] = $full;
+            }
+        }
+        return $imports;
     }
 
     public function nodeSpan(LocatedClass $located, \PhpParser\Node $node): SourceSpan
