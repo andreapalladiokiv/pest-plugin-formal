@@ -45,7 +45,36 @@ final class ScenarioConformanceRunner
 
             foreach ($scenario->steps as $step) {
                 $checkedSteps++;
-                $execution = $implementation->submit($state, $step->request, $step->outcome);
+
+                try {
+                    $execution = $implementation->submit($state, $step->request, $step->outcome);
+                } catch (\Throwable $exception) {
+                    $replayCommand = $this->replayCommand($fixture->seed, $scenario, $step, $fixturePath);
+                    $failure = new ConformanceFailure(
+                        seed: $fixture->seed,
+                        scenario: $scenario->name,
+                        step: $step->index,
+                        request: $step->request,
+                        outcome: $step->outcome,
+                        expectedKind: $step->expectedKind,
+                        expectedState: $step->expectedState,
+                        observedKind: null,
+                        observedState: null,
+                        replayCommand: $replayCommand,
+                        observedError: $exception::class.': '.$exception->getMessage(),
+                    );
+
+                    return new ConformanceReport(
+                        seed: $fixture->seed,
+                        scenarioCount: $scenarioCount,
+                        stepCount: $stepCount,
+                        completedScenarios: $completedScenarios,
+                        checkedSteps: $checkedSteps,
+                        passedSteps: $passedSteps,
+                        failedSteps: 1,
+                        failures: [$failure],
+                    );
+                }
 
                 if ($execution->kind !== $step->expectedKind || ! $execution->state->equals($step->expectedState)) {
                     $replayCommand = $this->replayCommand($fixture->seed, $scenario, $step, $fixturePath);

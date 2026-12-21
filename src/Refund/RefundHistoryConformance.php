@@ -6,6 +6,7 @@ namespace Pest\Formal\Refund;
 
 use Pest\Formal\Conformance\RefundImplementation;
 use Pest\Formal\Stateful\HistoryFailure;
+use Throwable;
 
 /**
  * Detects the first divergence between the canonical model event path and an
@@ -20,12 +21,53 @@ final class RefundHistoryConformance
 
     public function detect(RefundHistory $history, RefundImplementation $implementation): ?HistoryFailure
     {
+        $initial = $history->initialState();
         $steps = $history->steps();
-        $expected = $this->replayer->live($history->initialState(), $steps);
-        $observed = $this->replayer->execute($history->initialState(), $steps, $implementation);
+        $expected = $this->replayer->live($initial, $steps);
+        $observedState = $initial;
+        $observedSteps = [];
+
+        foreach ($steps as $index => $step) {
+            try {
+                $execution = $implementation->submit($observedState, $step->request, $step->outcome);
+            } catch (Throwable $exception) {
+                $expectedStep = $expected->steps[$index] ?? null;
+                $expectedKind = $expectedStep?->kind ?? StepKind::DeclinedDuplicate;
+                $expectedState = $expectedStep?->state ?? $initial;
+                $error = $exception::class.': '.$exception->getMessage();
+
+                return new HistoryFailure(
+                    signature: "conformance:exception:{$expectedKind->value}",
+                    message: sprintf(
+                        'step %d: expected kind=%s, refunded=%d; implementation threw %s',
+                        $index,
+                        $expectedKind->value,
+                        $expectedState->refunded,
+                        $error,
+                    ),
+                    step: $index,
+                    details: [
+                        'expectedKind' => $expectedKind->value,
+                        'expectedState' => $expectedState->toArray(),
+                        'observedError' => $error,
+                        'request' => $step->request->toArray(),
+                        'outcome' => $step->outcome->value,
+                    ],
+                );
+            }
+
+            $observedState = $execution->state;
+            $observedSteps[$index] = new RefundPathStep(
+                $index,
+                $step->request,
+                $step->outcome,
+                $execution->kind,
+                $execution->state,
+            );
+        }
 
         foreach ($expected->steps as $index => $expectedStep) {
-            $observedStep = $observed->steps[$index] ?? null;
+            $observedStep = $observedSteps[$index] ?? null;
 
             if ($observedStep === null
                 || $observedStep->kind !== $expectedStep->kind
@@ -35,7 +77,7 @@ final class RefundHistoryConformance
                     $expectedStep->request,
                     $expectedStep->outcome,
                     StepKind::DeclinedDuplicate,
-                    $observed->finalState,
+                    $observedState,
                 );
                 $signature = "conformance:{$expectedStep->kind->value}->{$observedStep->kind->value}";
 
@@ -53,7 +95,7 @@ final class RefundHistoryConformance
             }
         }
 
-        if (! $observed->finalState->equals($expected->finalState)) {
+        if (! $observedState->equals($expected->finalState)) {
             $signature = 'conformance:final_state';
 
             return new HistoryFailure(
@@ -61,7 +103,7 @@ final class RefundHistoryConformance
                 message: 'final state disagrees with the canonical model event path',
                 details: [
                     'expectedState' => $expected->finalState->toArray(),
-                    'observedState' => $observed->finalState->toArray(),
+                    'observedState' => $observedState->toArray(),
                 ],
             );
         }

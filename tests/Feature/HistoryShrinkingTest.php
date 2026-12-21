@@ -185,3 +185,34 @@ it('detects deliberate snapshot, duplicate-id and counter mutations without exte
     expect(count($report->livePath->finalState->processed))->toBe(2);
     expect(count($report->livePath->finalState->declined))->toBe(1);
 });
+
+it('reports implementation exceptions during history conformance as structured HistoryFailure', function (): void {
+    $history = RefundHistory::fromFile(historyExamplePath());
+    $throwing = new class implements \Pest\Formal\Conformance\RefundImplementation {
+        public function submit(
+            \Pest\Formal\Refund\RefundState $state,
+            \Pest\Formal\Refund\RefundRequest $request,
+            \Pest\Formal\Refund\Outcome $outcome,
+        ): \Pest\Formal\Conformance\RefundExecution {
+            if ($request->id === 7) {
+                throw new RuntimeException('simulated history crash');
+            }
+
+            return (new \Pest\Formal\Refund\RefundMachine)->submit($state, $request, $outcome);
+        }
+    };
+
+    $failure = (new RefundHistoryConformance)->detect($history, $throwing);
+    expect($failure)->not->toBeNull();
+    expect($failure->step)->toBe(1);
+    expect($failure->signature)->toContain('conformance:exception:processed');
+    expect($failure->message)->toContain('RuntimeException')
+        ->toContain('simulated history crash')
+        ->toContain('expected kind=processed');
+    expect($failure->details['expectedKind'])->toBe('processed');
+    expect($failure->details['expectedState']['refunded'])->toBe('350');
+    expect($failure->details['observedError'])->toContain('RuntimeException: simulated history crash');
+    expect($failure->details['request'])->toBe(['id' => '7', 'amount' => '100']);
+    expect($failure->details['outcome'])->toBe('processed');
+    expect($failure->describe())->toContain('Step 1:')->toContain('simulated history crash');
+});

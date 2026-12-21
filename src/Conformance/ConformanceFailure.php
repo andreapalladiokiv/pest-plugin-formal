@@ -23,9 +23,10 @@ final readonly class ConformanceFailure
         public Outcome $outcome,
         public StepKind $expectedKind,
         public RefundState $expectedState,
-        public StepKind $observedKind,
-        public RefundState $observedState,
+        public ?StepKind $observedKind,
+        public ?RefundState $observedState,
         public string $replayCommand,
+        public ?string $observedError = null,
     ) {}
 
     public function describe(): string
@@ -37,7 +38,9 @@ final readonly class ConformanceFailure
             "Step: {$this->step}",
             "Request: id={$this->request->id}, amount={$this->request->amount}, outcome={$this->outcome->value}",
             "Expected: kind={$this->expectedKind->value}, state={$this->stateJson($this->expectedState)}",
-            "Observed: kind={$this->observedKind->value}, state={$this->stateJson($this->observedState)}",
+            $this->observedKind !== null && $this->observedState !== null
+                ? "Observed: kind={$this->observedKind->value}, state={$this->stateJson($this->observedState)}"
+                : 'Observed: error='.($this->observedError ?? 'no execution result'),
             "Replay: {$this->replayCommand}",
         ]);
     }

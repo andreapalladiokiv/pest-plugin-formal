@@ -174,3 +174,43 @@ it('keeps generated scenario fixtures valid when exported with the Pest adapter'
     expect($report->isSuccessful())->toBeTrue();
     expect($report->summary())->toContain('Conformance: 8/8 scenarios, 23/23 steps passed, 0 failures');
 });
+
+it('reports implementation exceptions as structured conformance failures with seed, step, expected and replay', function (): void {
+    $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));
+    $runner = new ScenarioConformanceRunner(
+        fn (int $seed, $scenario, $step, ?string $path): string => "replay {$seed} {$scenario->name} {$step->index}",
+    );
+    $throwing = new class implements \Pest\Formal\Conformance\RefundImplementation {
+        public function submit(
+            \Pest\Formal\Refund\RefundState $state,
+            \Pest\Formal\Refund\RefundRequest $request,
+            \Pest\Formal\Refund\Outcome $outcome,
+        ): \Pest\Formal\Conformance\RefundExecution {
+            throw new RuntimeException('simulated implementation crash');
+        }
+    };
+
+    $report = $runner->run($fixture, $throwing);
+    expect($report->isSuccessful())->toBeFalse();
+    expect($report->checkedSteps)->toBe(1);
+    expect($report->passedSteps)->toBe(0);
+    expect($report->failedSteps)->toBe(1);
+
+    $failure = $report->firstFailure();
+    expect($failure)->not->toBeNull();
+    expect($failure->seed)->toBe(42);
+    expect($failure->scenario)->toBe($fixture->scenarios[0]->name);
+    expect($failure->step)->toBe(0);
+    expect($failure->expectedKind)->toBe($fixture->scenarios[0]->steps[0]->expectedKind);
+    expect($failure->expectedState->equals($fixture->scenarios[0]->steps[0]->expectedState))->toBeTrue();
+    expect($failure->observedKind)->toBeNull();
+    expect($failure->observedState)->toBeNull();
+    expect($failure->observedError)->toContain('RuntimeException')->toContain('simulated implementation crash');
+    expect($failure->replayCommand)->toBe("replay 42 {$fixture->scenarios[0]->name} 0");
+    expect($failure->describe())
+        ->toContain('Seed: 42')
+        ->toContain('Step: 0')
+        ->toContain('Observed: error=RuntimeException: simulated implementation crash')
+        ->toContain('Replay: replay 42');
+
+});
