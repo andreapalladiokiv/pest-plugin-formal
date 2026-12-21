@@ -253,3 +253,63 @@ SH);
         'fake',
     ))->toThrow(InvalidArgumentException::class, 'never be reported as proven');
 });
+
+it('enumerates actual enum cases in bounded search and produces replayable enum witnesses', function (): void {
+    require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
+    require_once __DIR__.'/../../fixtures/domain/EmptyState.php';
+
+    $property = (new PropertyParser)->parse(
+        'pending is not pending',
+        [Pest\Formal\Dsl\VariableDeclaration::finiteEnum(PestFormalFixture\Domain\PaymentState::class)->bind('state')],
+        fn ($state) => true,
+        fn ($state) => $state !== PestFormalFixture\Domain\PaymentState::Pending,
+    );
+    $result = (new BoundedCounterexampleSearch)->search(
+        $property,
+        new SearchLimits(integerMin: 100, integerMax: 100, maxAssignments: 10),
+    );
+
+    expect($result->status())->toBe(VerificationOutcomeStatus::Refuted);
+    expect($result->examined)->toBe(1);
+    expect($result->stopReason)->toBe('violation');
+    expect($result->witness()?->values())->toBe(['state' => PestFormalFixture\Domain\PaymentState::Pending]);
+    expect($result->witness()?->toJson())->toContain('"type":"enum"');
+
+    $roundTripped = Pest\Formal\Witness\Witness::fromJson($result->witness()?->toJson() ?? '', $property);
+    expect($roundTripped->values())->toBe(['state' => PestFormalFixture\Domain\PaymentState::Pending]);
+    $replay = (new Pest\Formal\Replay\PhpReplay)->replay(
+        $property,
+        $roundTripped->values(),
+        fn (PestFormalFixture\Domain\PaymentState $state): bool => $state !== PestFormalFixture\Domain\PaymentState::Pending,
+    );
+    expect($replay->classification)->toBe(Pest\Formal\Replay\ReplayClassification::ModelViolation);
+
+    $tautology = (new PropertyParser)->parse(
+        'enum tautology',
+        [Pest\Formal\Dsl\VariableDeclaration::finiteEnum(PestFormalFixture\Domain\PaymentState::class)->bind('state')],
+        fn ($state) => true,
+        fn ($state) => true,
+    );
+    $exhausted = (new BoundedCounterexampleSearch)->search(
+        $tautology,
+        new SearchLimits(integerMin: 0, integerMax: 1_000_000, maxAssignments: 100),
+    );
+    expect($exhausted->status())->toBe(VerificationOutcomeStatus::Unknown);
+    expect($exhausted->examined)->toBe(4);
+    expect($exhausted->boundsExhausted)->toBeTrue();
+    expect($exhausted->budgetExhausted)->toBeFalse();
+    expect($exhausted->stopReason)->toBe('bounds_exhausted');
+
+    $emptyProperty = (new PropertyParser)->parse(
+        'empty enum search',
+        [Pest\Formal\Dsl\VariableDeclaration::finiteEnum(PestFormalFixture\Domain\EmptyState::class)->bind('state')],
+        fn ($state) => true,
+        fn ($state) => false,
+    );
+    $empty = (new BoundedCounterexampleSearch)->search($emptyProperty, new SearchLimits(maxAssignments: 10));
+    expect($empty->status())->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($empty->stopReason)->toBe('invalid_specification');
+    expect($empty->examined)->toBe(0);
+    expect($empty->outcome->message)->toContain('EmptyState')
+        ->toContain('has no cases');
+});

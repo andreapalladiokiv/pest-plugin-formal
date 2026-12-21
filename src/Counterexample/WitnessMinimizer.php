@@ -74,6 +74,8 @@ final class WitnessMinimizer
 
                 if ($binding->type === ExpressionType::Boolean) {
                     $candidates = $value === true ? [false] : [];
+                } elseif ($binding->type === ExpressionType::Enum) {
+                    $candidates = [];
                 } else {
                     if (! is_int($value)) {
                         throw new InvalidWitnessException("Witness assignment {$name} is not an integer.");

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Counterexample;
 
 use InvalidArgumentException;
+use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Semantics\DeclaredSemantics;
@@ -32,6 +33,7 @@ final readonly class BoundedCounterexampleSearch
     public function search(PropertySpecification $property, SearchLimits $limits): SearchResult
     {
         $identity = null;
+        $enumDomains = [];
 
         try {
             $identity = PropertyIdentity::fromSpecification($property);
@@ -41,6 +43,29 @@ final readonly class BoundedCounterexampleSearch
 
             if ($assumptionType !== ExpressionType::Boolean || $conclusionType !== ExpressionType::Boolean) {
                 throw new InvalidArgumentException('Property assumption and conclusion must be Boolean expressions.');
+            }
+
+            foreach ($property->bindings as $binding) {
+                if ($binding->type !== ExpressionType::Enum) {
+                    continue;
+                }
+
+                $enumClass = $binding->enumClass;
+
+                if (! is_string($enumClass) || ! enum_exists($enumClass)) {
+                    throw new InvalidArgumentException("Enum variable {$binding->name} references an unknown enum class.");
+                }
+
+                FiniteEnum::fromClass($enumClass);
+                $cases = $enumClass::cases();
+
+                if ($cases === []) {
+                    throw new InvalidArgumentException(
+                        "Enum variable {$binding->name} of {$enumClass} has no cases; empty finite enum domains are unsupported by bounded search.",
+                    );
+                }
+
+                $enumDomains[$binding->name] = array_values($cases);
             }
         } catch (InvalidArgumentException $exception) {
             return new SearchResult(
@@ -72,6 +97,7 @@ final readonly class BoundedCounterexampleSearch
             $property,
             $limits,
             $started,
+            $enumDomains,
         ): bool {
             if ($found !== null || $budgetExhausted || $timedOut) {
                 return true;
@@ -106,6 +132,22 @@ final readonly class BoundedCounterexampleSearch
 
             if ($binding->type === ExpressionType::Boolean) {
                 foreach ([false, true] as $value) {
+                    $current[$binding->name] = $value;
+
+                    if ($walk($index + 1)) {
+                        unset($current[$binding->name]);
+
+                        return true;
+                    }
+                }
+
+                unset($current[$binding->name]);
+
+                return false;
+            }
+
+            if ($binding->type === ExpressionType::Enum) {
+                foreach ($enumDomains[$binding->name] as $value) {
                     $current[$binding->name] = $value;
 
                     if ($walk($index + 1)) {
