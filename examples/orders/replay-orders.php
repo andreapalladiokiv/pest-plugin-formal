@@ -3,26 +3,14 @@
 
 declare(strict_types=1);
 
-$autoloadCandidates = [
-    __DIR__.'/vendor/autoload.php',
-    dirname(__DIR__, 2).'/vendor/autoload.php',
-];
+$autoload = __DIR__.'/vendor/autoload.php';
 
-$autoloaded = false;
-
-foreach ($autoloadCandidates as $autoload) {
-    if (is_file($autoload)) {
-        require_once $autoload;
-        $autoloaded = true;
-
-        break;
-    }
-}
-
-if (! $autoloaded) {
+if (! is_file($autoload)) {
     fwrite(STDERR, "Unable to locate Composer autoloader. Run composer install first.\n");
     exit(2);
 }
+
+require_once $autoload;
 
 use Example\Orders\OrderScenarioRunner;
 use Example\Orders\OrderService;

@@ -30,7 +30,7 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
         ->toContain('docs/php-semantics.md')
         ->toContain('docs/expressions.md');
 
-    foreach (['ledger', 'checkout', 'orders'] as $name) {
+    foreach (['refund', 'ledger', 'checkout', 'orders'] as $name) {
         $example = $root.'/examples/'.$name;
         expect(is_file($example.'/composer.json'))->toBeTrue($name);
         expect(is_file($example.'/composer.lock'))->toBeTrue($name);
@@ -76,6 +76,45 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
     expect($manual)->toContain('examples/ledger')
         ->toContain('scripts/verify-examples.php')
         ->toContain('examples/manual');
+});
+
+it('keeps standalone example replay scripts from falling back to the repository autoloader', function (): void {
+    $root = Tools::root();
+
+    foreach ([
+        'refund' => ['replay-history.php', 'src', 'histories'],
+        'ledger' => ['replay-ledger.php', 'src', 'histories'],
+        'orders' => ['replay-orders.php', 'src', 'scenarios'],
+    ] as $name => $entries) {
+        $copy = $root.'/build/root-fallback-'.$name;
+        Tools::removeDirectory($copy);
+        Tools::ensureDirectory($copy);
+
+        foreach ($entries as $entry) {
+            $source = $root.'/examples/'.$name.'/'.$entry;
+            $target = $copy.'/'.$entry;
+
+            if (is_dir($source)) {
+                Tools::copyDirectory($source, $target);
+            } else {
+                copy($source, $target);
+            }
+        }
+
+        $script = $copy.'/'.$entries[0];
+        $arguments = $name === 'orders'
+            ? ['--fixture=scenarios/order-lifecycle.json', '--variant=correct']
+            : ($name === 'ledger'
+                ? ['--history=histories/posting-lifecycle.json', '--variant=correct']
+                : ['--history=histories/duplicate-failing.json', '--variant=correct']);
+
+        $process = Tools::run([PHP_BINARY, $script, ...$arguments], $copy, 60);
+        $output = $process->getOutput().$process->getErrorOutput();
+
+        expect($process->getExitCode())->toBe(2, "{$name}: {$output}");
+        expect($output)->toContain('Unable to locate Composer autoloader. Run composer install first.');
+        Tools::removeDirectory($copy);
+    }
 });
 
 it('ships the documented example proof and mutation files', function (): void {

@@ -311,8 +311,8 @@ $examples = [
         'readme' => false,
     ],
     'refund' => [
-        'required' => ['composer.json', 'README.md', 'replay-history.php', 'histories/duplicate-failing.json'],
-        'manifest' => false,
+        'required' => ['composer.json', 'composer.lock', 'README.md', 'replay-history.php', 'histories/duplicate-failing.json'],
+        'manifest' => true,
     ],
     'ledger' => [
         'required' => [
