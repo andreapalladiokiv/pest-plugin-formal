@@ -6,12 +6,17 @@ namespace Pest\Formal;
 
 use Closure;
 use Pest\Formal\Conformance\ConformanceFailed;
+use Pest\Formal\Counterexample\CounterexampleReplay;
+use Pest\Formal\Counterexample\CounterexampleReplayFailed;
+use Pest\Formal\Counterexample\MinimizationBudget;
 use Pest\Formal\Conformance\RefundImplementation;
 use Pest\Formal\Conformance\ScenarioConformanceRunner;
+use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Dsl\VariableDeclaration;
 use Pest\Formal\Proof\PendingProof;
 use Pest\Formal\Proof\ProofDefinition;
 use Pest\Formal\Refund\ScenarioFixture;
+use Pest\Formal\Witness\Witness;
 use Pest\PendingCalls\TestCall;
 
 if (! function_exists(__NAMESPACE__.'\prove')) {
@@ -86,6 +91,49 @@ if (! function_exists(__NAMESPACE__.'\conform')) {
 
         if (! $test instanceof TestCall) {
             throw new \LogicException('Pest did not create a conformance test call.');
+        }
+
+        return $test;
+    }
+}
+
+if (! function_exists(__NAMESPACE__.'\counterexample')) {
+    /**
+     * Registers a Pest test that independently replays and minimizes a witness.
+     * The test passes only when the witness is fresh and replays as a model
+     * violation (optionally confirmed by PHP replay); stale, divergent or
+     * failing replays fail with the recorded report and replay command.
+     *
+     * @param  (Closure(mixed...): mixed)|null  $phpPredicate
+     */
+    function counterexample(
+        string $name,
+        PropertySpecification $property,
+        Witness $witness,
+        ?Closure $phpPredicate = null,
+        ?MinimizationBudget $budget = null,
+        ?string $replayCommand = null,
+    ): TestCall {
+        $test = \test("Counterexample {$name}", function () use ($property, $witness, $phpPredicate, $budget, $replayCommand): void {
+            $result = (new CounterexampleReplay)->replay(
+                $property,
+                $witness,
+                $phpPredicate,
+                $budget,
+                $replayCommand,
+            );
+
+            fwrite(STDOUT, $result->describe().PHP_EOL);
+
+            if (! $result->isRefuted()) {
+                throw new CounterexampleReplayFailed($result);
+            }
+
+            \PHPUnit\Framework\Assert::assertTrue(true);
+        });
+
+        if (! $test instanceof TestCall) {
+            throw new \LogicException('Pest did not create a counterexample test call.');
         }
 
         return $test;

@@ -81,6 +81,9 @@ See [docs/expressions.md](docs/expressions.md),
 
 Bounded deterministic counterexample search and the opt-in Z3 adapter are
 documented in [docs/counterexamples.md](docs/counterexamples.md).
+Counterexample replay, minimization, the Pest `counterexample()` helper and the
+`bin/pest-formal` CLI are documented in [docs/replay.md](docs/replay.md).
+
 
 Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).

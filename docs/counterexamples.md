@@ -66,3 +66,6 @@ wraps `Z3Solver` into the same `SearchResult`/`Witness` model:
 
 No unavailable solver, timeout or exhausted bound can yield `proven`, and the
 adapter is never constructed automatically.
+
+Replay, minimization, the Pest helper and CLI commands are documented in
+[replay.md](replay.md).

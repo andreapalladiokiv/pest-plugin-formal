@@ -17,3 +17,5 @@ build/
 /fixtures/quickstart/red/broken-lean/lake-manifest.json
 /fixtures/refund/vendor/
 /fixtures/refund/composer.lock
+/fixtures/counterexample/vendor/
+/fixtures/counterexample/composer.lock
