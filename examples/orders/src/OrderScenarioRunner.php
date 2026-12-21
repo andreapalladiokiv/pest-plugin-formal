@@ -78,6 +78,7 @@ final class OrderScenarioRunner
         }
 
         $passedSteps = 0;
+        $passedScenarios = 0;
         $replay = sprintf(
             '%s %s --fixture=%s --variant=%s',
             escapeshellarg(PHP_BINARY),
@@ -114,14 +115,17 @@ final class OrderScenarioRunner
                             'observedState' => $observedState->toArray(),
                         ]],
                         $replay,
+                        $passedScenarios,
                     );
                 }
 
                 $passedSteps++;
                 $state = $observedState;
             }
+
+            $passedScenarios++;
         }
 
-        return new OrderConformanceReport(count($fixture['scenarios']), $stepCount, $passedSteps, [], $replay);
+        return new OrderConformanceReport(count($fixture['scenarios']), $stepCount, $passedSteps, [], $replay, $passedScenarios);
     }
 }

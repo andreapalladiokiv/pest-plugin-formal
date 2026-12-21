@@ -39,10 +39,11 @@ scenario/step/state.
   caught by scenario conformance and the stateful explorer.
 - **Scenario conformance against PHP:** `scenarios/order-lifecycle.json`
   contains happy-path, cancellation/re-reservation, rejected pending actions
-  and rejected terminal actions. `OrderScenarioRunner` compares the
-  independent `OrderService` implementation against transitions generated from
-  `OrderMachine::specification()` and reports scenario/step counts and replay
-  commands separately from proofs.
+  and rejected terminal actions; a direct check also keeps an out-of-stock
+  reservation rejected consistently in both implementations.
+  `OrderScenarioRunner` compares the independent `OrderService` implementation
+  against transitions generated from `OrderMachine::specification()` and
+  reports scenario/step counts and replay commands separately from proofs.
 - **Stateful property:** `OrderMachine` defines commands for all five
   `OrderAction` cases, explicit `order.rejected` events for invalid actions and
   invariants for inventory unit conservation, terminal delivery status and

@@ -19,6 +19,7 @@ use Pest\Formal\Stateful\StatefulEvent;
 use Pest\Formal\Stateful\StatefulExplorer;
 use Pest\Formal\Stateful\StatefulScenarioGenerator;
 use Pest\Formal\Stateful\StatefulSpecification;
+use Pest\Formal\Verification\VerificationStatus;
 use Symfony\Component\Process\Process;
 
 use function Pest\Formal\finiteEnum;
@@ -87,6 +88,7 @@ prove('delivering an order preserves total inventory units')
     ->that(
         fn ($stock, $reserved, $delivered) =>
             $stock + $reserved + $delivered === $stock + ($reserved - 1) + ($delivered + 1)
+            && 0 <= $reserved - 1
     );
 
 it('rejects non-exhaustive match closures and invalid terminal transition mutations', function (): void {
@@ -138,7 +140,8 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
         temporaryBaseDirectory: ordersBuildDirectory('invalid-terminal-proof'),
     );
     expect($result->isVerified())->toBeFalse();
-    expect($result->status->value)->not->toBe('verified');
+    expect($result->status)->toBe(VerificationStatus::ProofFailed);
+    expect($result->message)->toContain('Lean could not prove the generated obligation');
 });
 
 it('runs scenario conformance against the PHP service and catches terminal mutations from the CLI', function (): void {
@@ -148,12 +151,14 @@ it('runs scenario conformance against the PHP service and catches terminal mutat
 
     expect($correct->isSuccessful())->toBeTrue($correct->describe());
     expect($correct->scenarioCount)->toBe(4);
+    expect($correct->passedScenarios)->toBe(4);
     expect($correct->stepCount)->toBe(19);
     expect($correct->passedSteps)->toBe(19);
     expect($correct->summary())->toBe('Order conformance: 4/4 scenarios, 19/19 steps passed, 0 failure(s)');
 
     $mutated = $runner->run($fixture, new TerminalAllowingOrderService, ordersFixturePath(), 'terminal-mutation');
     expect($mutated->isSuccessful())->toBeFalse();
+    expect($mutated->passedScenarios)->toBe(3);
     expect($mutated->failures)->toHaveCount(1);
     expect($mutated->failures[0]['scenario'])->toBe('rejected-terminal-pay');
     expect($mutated->failures[0]['step'])->toBe(4);
@@ -179,6 +184,36 @@ it('runs scenario conformance against the PHP service and catches terminal mutat
     expect($badOutput)->toContain('Scenario: rejected-terminal-pay');
     expect($badOutput)->toContain('Expected: event=order.rejected');
     expect($badOutput)->toContain('Observed: event=order.paid');
+});
+
+it('rejects out-of-stock reservations consistently between the service and the model', function (): void {
+    $initial = OrderWorkflowState::initial(0);
+    $service = new OrderService;
+    $action = OrderAction::Reserve;
+
+    expect($service->eventType($initial, $action))->toBe('order.rejected');
+    expect($service->apply($initial, $action)->equals($initial))->toBeTrue();
+
+    $specification = OrderMachine::specification($initial);
+    $transition = $specification->transition($initial, OrderMachine::command($action), 'accepted');
+    expect($transition->events[0]->type)->toBe('order.rejected');
+    expect($transition->state->equals($initial))->toBeTrue();
+});
+
+it('counts only scenarios completed before the first conformance failure', function (): void {
+    $runner = new OrderScenarioRunner;
+    $fixture = [
+        'initial' => OrderWorkflowState::initial(5),
+        'scenarios' => [
+            ['name' => 'fails-first', 'steps' => ['reserve', 'pay', 'ship', 'deliver', 'pay']],
+            ['name' => 'not-reached', 'steps' => ['reserve']],
+        ],
+    ];
+    $report = $runner->run($fixture, new TerminalAllowingOrderService, 'scenarios/order-lifecycle.json', 'terminal-mutation');
+
+    expect($report->isSuccessful())->toBeFalse();
+    expect($report->passedScenarios)->toBe(0);
+    expect($report->summary())->toBe('Order conformance: 0/2 scenarios, 4/6 steps passed, 1 failure(s)');
 });
 
 it('explores the stateful order specification and catches a terminal mutation invariant violation', function (): void {

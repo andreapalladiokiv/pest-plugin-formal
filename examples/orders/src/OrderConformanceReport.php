@@ -15,6 +15,7 @@ final readonly class OrderConformanceReport
         public int $passedSteps,
         public array $failures,
         public string $replayCommand,
+        public int $passedScenarios = 0,
     ) {}
 
     public function isSuccessful(): bool
@@ -26,7 +27,7 @@ final readonly class OrderConformanceReport
     {
         return sprintf(
             'Order conformance: %d/%d scenarios, %d/%d steps passed, %d failure(s)',
-            count($this->failures) === 0 ? $this->scenarioCount : max(0, $this->scenarioCount - 1),
+            $this->passedScenarios,
             $this->scenarioCount,
             $this->passedSteps,
             $this->stepCount,

@@ -14,7 +14,7 @@ class OrderService
     {
         return match ($state->status) {
             OrderStatus::Pending => match ($action) {
-                OrderAction::Reserve => 'order.reserved',
+                OrderAction::Reserve => $state->stock > 0 ? 'order.reserved' : 'order.rejected',
                 OrderAction::Cancel => 'order.cancelled',
                 OrderAction::Pay, OrderAction::Ship, OrderAction::Deliver => 'order.rejected',
             },
@@ -40,9 +40,7 @@ class OrderService
         $event = $this->eventType($state, $action);
 
         return match ($event) {
-            'order.reserved' => $state->stock > 0
-                ? new OrderWorkflowState(OrderStatus::Reserved, $state->stock - 1, $state->reserved + 1, $state->delivered)
-                : new OrderWorkflowState(OrderStatus::Cancelled, $state->stock, 0, $state->delivered),
+            'order.reserved' => new OrderWorkflowState(OrderStatus::Reserved, $state->stock - 1, $state->reserved + 1, $state->delivered),
             'order.paid' => new OrderWorkflowState(OrderStatus::Paid, $state->stock, $state->reserved, $state->delivered),
             'order.shipped' => new OrderWorkflowState(OrderStatus::Shipped, $state->stock, $state->reserved, $state->delivered),
             'order.delivered' => new OrderWorkflowState(
