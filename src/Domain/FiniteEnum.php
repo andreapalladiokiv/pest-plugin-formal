@@ -50,8 +50,10 @@ final class FiniteEnum
             throw new InvalidArgumentException('Finite enum class name must not be empty.');
         }
 
-        if (isset(self::$cache[$normalized])) {
-            return self::$cache[$normalized];
+        $cacheKey = strtolower($normalized);
+
+        if (isset(self::$cache[$cacheKey])) {
+            return self::$cache[$cacheKey];
         }
 
         if (! enum_exists($normalized)) {
@@ -59,6 +61,13 @@ final class FiniteEnum
         }
 
         $reflection = new ReflectionEnum($normalized);
+        $normalized = $reflection->getName();
+        $cacheKey = strtolower($normalized);
+
+        if (isset(self::$cache[$cacheKey])) {
+            return self::$cache[$cacheKey];
+        }
+
         $reflectedNames = array_map(
             static fn (\ReflectionEnumUnitCase $case): string => $case->getName(),
             $reflection->getCases(),
@@ -148,7 +157,7 @@ final class FiniteEnum
             $cases,
         );
 
-        return self::$cache[$normalized] = $definition;
+        return self::$cache[$cacheKey] = $definition;
     }
 
     public static function clearCache(): void

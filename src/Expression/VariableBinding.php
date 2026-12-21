@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace Pest\Formal\Expression;
 
 use InvalidArgumentException;
+use Pest\Formal\Domain\FiniteEnum;
 
 /**
  * @api
  */
 final readonly class VariableBinding
 {
+    public ?string $enumClass;
+
     public function __construct(
         public string $name,
         public ExpressionType $type,
         public ?SourceSpan $span = null,
-        public ?string $enumClass = null,
+        ?string $enumClass = null,
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Variable binding name must not be empty.');
@@ -28,6 +31,12 @@ final readonly class VariableBinding
         if ($type !== ExpressionType::Enum && $enumClass !== null) {
             throw new InvalidArgumentException("Variable binding {$name} may only carry an enum class for enum type.");
         }
+
+        if ($type === ExpressionType::Enum && enum_exists($enumClass)) {
+            $enumClass = FiniteEnum::fromClass($enumClass)->class;
+        }
+
+        $this->enumClass = $enumClass;
     }
 
     public function describeType(): string

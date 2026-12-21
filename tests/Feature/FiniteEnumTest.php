@@ -76,6 +76,38 @@ it('maps enum cases to distinct Lean constructors with strict case identity', fu
     expect($semantics->replay($parsed, ['state' => PaymentState::Pending])->conclusionSatisfied)->toBeTrue();
 });
 
+it('canonicalizes finite enum class casing across enums, values and case references', function (): void {
+    $lowerClass = strtolower(PaymentState::class);
+    $enum = FiniteEnum::fromClass($lowerClass);
+
+    expect($enum->class)->toBe(PaymentState::class);
+    expect(FiniteEnum::fromClass(PaymentState::class))->toBe($enum);
+    expect(FiniteEnum::fromClass('\\'.strtoupper($lowerClass)))->toBe($enum);
+
+    $pending = new EnumValue($lowerClass, 'Pending');
+    expect($pending->enumClass)->toBe(PaymentState::class);
+    expect($pending->equals(new EnumValue(PaymentState::class, 'Pending')))->toBeTrue();
+    expect($pending->equals(new EnumValue('\\'.$lowerClass, 'Pending')))->toBeTrue();
+
+    $case = new EnumCaseReference($lowerClass, 'Pending');
+    expect($case->enumClass)->toBe(PaymentState::class);
+    expect($case->label())->toBe(PaymentState::class.'::Pending');
+
+    $bindings = [VariableDeclaration::finiteEnum($lowerClass)->bind('state')];
+    expect($bindings[0]->enumClass)->toBe(PaymentState::class);
+
+    $property = (new PropertyParser)->parse(
+        'lowercase enum declaration still compares strict canonical identity',
+        $bindings,
+        fn ($state) => $state === PaymentState::Pending,
+        fn ($state) => $state !== PaymentState::Refunded,
+    );
+    $semantics = new DeclaredSemantics;
+    $replay = $semantics->replay($property, ['state' => new EnumValue($lowerClass, 'Pending')]);
+    expect($replay->assumptionSatisfied)->toBeTrue();
+    expect($replay->conclusionSatisfied)->toBeTrue();
+});
+
 it('rejects strict comparisons and branches across different enum identities', function (): void {
     $environment = new VariableEnvironment([
         new VariableBinding('state', ExpressionType::Enum, enumClass: PaymentState::class),
