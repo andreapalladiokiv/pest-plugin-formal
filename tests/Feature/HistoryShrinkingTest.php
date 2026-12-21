@@ -217,6 +217,37 @@ it('reports implementation exceptions during history conformance as structured H
     expect($failure->describe())->toContain('Step 1:')->toContain('simulated history crash');
 });
 
+it('reports an earlier step divergence before executing a later throwing step', function (): void {
+    $history = new RefundHistory(1000, [
+        new HistoryCommand('a', RefundMachine::submitCommand(1, 100), 'processed'),
+        new HistoryCommand('b', RefundMachine::submitCommand(2, 100), 'processed'),
+    ]);
+    $implementation = new class implements \Pest\Formal\Conformance\RefundImplementation {
+        public function submit(
+            \Pest\Formal\Refund\RefundState $state,
+            \Pest\Formal\Refund\RefundRequest $request,
+            \Pest\Formal\Refund\Outcome $outcome,
+        ): \Pest\Formal\Conformance\RefundExecution {
+            if ($request->id === 1) {
+                return new \Pest\Formal\Conformance\RefundExecution(
+                    \Pest\Formal\Refund\StepKind::DeclinedByGateway,
+                    $state,
+                );
+            }
+
+            throw new RuntimeException('later step crash');
+        }
+    };
+
+    $failure = (new RefundHistoryConformance)->detect($history, $implementation);
+    expect($failure)->not->toBeNull();
+    expect($failure->step)->toBe(0);
+    expect($failure->signature)->toBe('conformance:processed->declinedByGateway');
+    expect($failure->message)->toContain('observed kind=declinedByGateway')
+        ->not->toContain('later step crash');
+    expect($failure->details['observedKind'])->toBe('declinedByGateway');
+});
+
 it('preserves the original richer failure identity and refuses candidates with a different failure signature', function (): void {
     $history = new RefundHistory(1000, [
         new HistoryCommand('a1', RefundMachine::submitCommand(1, 100), 'processed'),

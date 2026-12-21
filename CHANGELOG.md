@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `RefundHistoryConformance` now compares each executed step against the
+  canonical path immediately, reporting the earliest divergence instead of a
+  later step's exception.
 - `StatefulProofReport::resultFor()` no longer hides a failing base obligation
   behind an earlier passing initial state; `resultsFor()` exposes all matching
   results while fail-if-any lookup preserves the existing single-result API.

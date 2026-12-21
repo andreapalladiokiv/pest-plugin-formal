@@ -26,7 +26,6 @@ final class RefundHistoryConformance
         $steps = $history->steps();
         $expected = $this->replayer->live($initial, $steps);
         $observedState = $initial;
-        $observedSteps = [];
 
         foreach ($steps as $index => $step) {
             try {
@@ -70,25 +69,22 @@ final class RefundHistoryConformance
             }
 
             $observedState = $execution->state;
-            $observedSteps[$index] = new RefundPathStep(
+            $observedStep = new RefundPathStep(
                 $index,
                 $step->request,
                 $step->outcome,
                 $execution->kind,
                 $execution->state,
             );
-        }
+            $expectedStep = $expected->steps[$index] ?? null;
 
-        foreach ($expected->steps as $index => $expectedStep) {
-            $observedStep = $observedSteps[$index] ?? null;
-
-            if ($observedStep === null
+            if ($expectedStep === null
                 || $observedStep->kind !== $expectedStep->kind
                 || ! $observedStep->state->equals($expectedStep->state)) {
-                $observedStep ??= new RefundPathStep(
+                $expectedStep ??= new RefundPathStep(
                     $index,
-                    $expectedStep->request,
-                    $expectedStep->outcome,
+                    $step->request,
+                    $step->outcome,
                     StepKind::DeclinedDuplicate,
                     $observedState,
                 );
