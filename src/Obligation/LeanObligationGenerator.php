@@ -178,7 +178,7 @@ final class LeanObligationGenerator
         }
 
         if ($enumVariables === []) {
-            return "  omega\n";
+            return "  (try simp_all) <;> omega\n";
         }
 
         $cases = array_map(
@@ -186,7 +186,7 @@ final class LeanObligationGenerator
             $enumVariables,
         );
 
-        return '  '.implode(' <;> ', $cases)." <;> simp_all <;> first | omega | decide | contradiction\n";
+        return '  '.implode(' <;> ', $cases)." <;> (try simp_all) <;> first | omega | decide | contradiction\n";
     }
 
     /**

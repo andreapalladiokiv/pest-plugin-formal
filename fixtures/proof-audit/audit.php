@@ -103,7 +103,7 @@ $verifier = new TheoremVerifier;
 $vacuousCases = [
     'integer contradiction' => [vacuousIntegerContradiction(), VerificationStatus::ContradictoryAssumptions],
     'equality contradiction' => [vacuousEqualityContradiction(), VerificationStatus::ContradictoryAssumptions],
-    'boolean false' => [vacuousBooleanFalse(), VerificationStatus::ProofFailed],
+    'boolean false' => [vacuousBooleanFalse(), VerificationStatus::ContradictoryAssumptions],
 ];
 
 foreach ($vacuousCases as $name => [$property, $expectedStatus]) {

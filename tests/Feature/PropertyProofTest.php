@@ -132,3 +132,72 @@ it('flags contradictory assumptions in the supported linear fragment', function 
     expect($result->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($result->message)->toContain('contradictory');
 });
+
+it('proves and probes Boolean obligation shapes with simp_all and omega', function (): void {
+    $boolBindings = [
+        new VariableBinding('a', ExpressionType::Boolean),
+        new VariableBinding('b', ExpressionType::Boolean),
+    ];
+    $base = Tools::buildDirectory('property-boolean-shapes');
+
+    $andImpliesLeft = (new PropertyParser)->parse(
+        'a and b implies a',
+        $boolBindings,
+        fn ($a, $b) => $a && $b,
+        fn ($a, $b) => $a,
+    );
+    $left = (new PropertyVerifier)->verify($andImpliesLeft, temporaryBaseDirectory: $base.'/and-left');
+    expect($left->status)->toBe(VerificationStatus::Verified, $left->describe());
+    expect($left->isVerified())->toBeTrue();
+
+    $impliesTrue = (new PropertyParser)->parse(
+        'a implies true',
+        $boolBindings,
+        fn ($a, $b) => $a,
+        fn ($a, $b) => true,
+    );
+    $trueResult = (new PropertyVerifier)->verify($impliesTrue, temporaryBaseDirectory: $base.'/implies-true');
+    expect($trueResult->status)->toBe(VerificationStatus::Verified, $trueResult->describe());
+    expect($trueResult->isVerified())->toBeTrue();
+
+    $falseImpliesA = (new PropertyParser)->parse(
+        'false implies a',
+        $boolBindings,
+        fn ($a, $b) => false,
+        fn ($a, $b) => $a,
+    );
+    $falseResult = (new PropertyVerifier)->verify($falseImpliesA, temporaryBaseDirectory: $base.'/false-implies');
+    expect($falseResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
+    expect($falseResult->isVerified())->toBeFalse();
+
+    $andFalseImpliesB = (new PropertyParser)->parse(
+        'a and false implies b',
+        $boolBindings,
+        fn ($a, $b) => $a && false,
+        fn ($a, $b) => $b,
+    );
+    $andFalseResult = (new PropertyVerifier)->verify($andFalseImpliesB, temporaryBaseDirectory: $base.'/and-false');
+    expect($andFalseResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
+    expect($andFalseResult->isVerified())->toBeFalse();
+
+    $integerContradiction = (new PropertyParser)->parse(
+        'x positive and false is contradictory',
+        [new VariableBinding('x', ExpressionType::Integer)],
+        fn ($x) => $x > 0 && false,
+        fn ($x) => $x > 0,
+    );
+    $integerResult = (new PropertyVerifier)->verify($integerContradiction, temporaryBaseDirectory: $base.'/integer-false');
+    expect($integerResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
+    expect($integerResult->isVerified())->toBeFalse();
+
+    $invalid = (new PropertyParser)->parse(
+        'a implies a and b is invalid',
+        $boolBindings,
+        fn ($a, $b) => $a,
+        fn ($a, $b) => $a && $b,
+    );
+    $invalidResult = (new PropertyVerifier)->verify($invalid, temporaryBaseDirectory: $base.'/invalid');
+    expect($invalidResult->status)->toBe(VerificationStatus::ProofFailed);
+    expect($invalidResult->isVerified())->toBeFalse();
+    expect($invalidResult->status)->not->toBe(VerificationStatus::ContradictoryAssumptions);
+});

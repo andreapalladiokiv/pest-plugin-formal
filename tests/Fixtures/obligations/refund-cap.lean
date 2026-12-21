@@ -3,6 +3,6 @@ namespace PestFormalGenerated
 
 theorem obligation_d54396e55fb1008a : ∀ (v0_captured : Int) (v1_refunded : Int) (v2_amount : Int), ((((((0 ≤ v1_refunded) ∧ (v1_refunded ≤ v0_captured)) ∧ (0 < v2_amount)) ∧ (v2_amount ≤ (v0_captured - v1_refunded)))) → (((v1_refunded + v2_amount) ≤ v0_captured))) := by
   intro v0_captured v1_refunded v2_amount h
-  omega
+  (try simp_all) <;> omega
 
 end PestFormalGenerated

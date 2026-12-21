@@ -61,7 +61,7 @@ it('rejects vacuous assumptions in the adversarial proof audit fixtures', functi
     expect($equality->isVerified())->toBeFalse();
 
     $boolean = $verifier->verify(vacuousBooleanFalse(), temporaryBaseDirectory: $base.'/boolean');
-    expect($boolean->status)->toBe(VerificationStatus::ProofFailed);
+    expect($boolean->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($boolean->isVerified())->toBeFalse();
 });
 
