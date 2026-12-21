@@ -96,7 +96,10 @@ final class DomainContractRule implements Rule
             $hasContract = false;
 
             foreach ($method->getAttributes() as $attribute) {
-                if (in_array($attribute->getName(), [Requires::class, Ensures::class], true)) {
+                $attributeName = ltrim($attribute->getName(), '\\');
+
+                if (strcasecmp($attributeName, Requires::class) === 0
+                    || strcasecmp($attributeName, Ensures::class) === 0) {
                     $hasContract = true;
 
                     break;

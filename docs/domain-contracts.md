@@ -134,7 +134,7 @@ repository fixtures they are listed in `bootstrapFiles`).
 The repository runs real PHPStan processes in
 `tests/Feature/DomainContractValidationTest.php` and CI. The passing config
 `fixtures/domain/phpstan-passing.neon` exits `0`, while the invalid fixture
-exits `1` with three diagnostics:
+exits `1` with four diagnostics:
 
 The passing Money contract uses `fixtures/domain/phpstan-passing.neon`:
 
@@ -144,7 +144,9 @@ cd fixtures/domain
 ../../vendor/bin/phpstan analyse -c phpstan-invalid.neon --no-progress
 ```
 
-`fixtures/domain/phpstan-invalid.neon` analyzes three broken contracts:
-`staleEnumCase` (`Currency::JPY`), `misspelledField` (`->minorUnit`) and
-`incompatibleOperands` (integer `===` enum). Their lines and messages match the
-Pest adapter diagnostics asserted by the test suite.
+`fixtures/domain/phpstan-invalid.neon` analyzes four broken contracts:
+`staleEnumCase` (`Currency::JPY`), `misspelledField` (`->minorUnit`),
+`incompatibleOperands` (integer `===` enum) and `unknownReference` (a
+lowercase `\pest\formal\contract\requires` attribute referencing `$missing`).
+Their lines and messages match the Pest adapter diagnostics asserted by the
+test suite.

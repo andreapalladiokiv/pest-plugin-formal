@@ -157,9 +157,9 @@ final class DomainContractResolver
         foreach ($methodNode->attrGroups as $group) {
             foreach ($group->attrs as $attribute) {
                 $name = ltrim($attribute->name->toString(), '\\');
-                $kind = match ($name) {
-                    Requires::class => 'requires',
-                    Ensures::class => 'ensures',
+                $kind = match (true) {
+                    strcasecmp($name, Requires::class) === 0 => 'requires',
+                    strcasecmp($name, Ensures::class) === 0 => 'ensures',
                     default => null,
                 };
 

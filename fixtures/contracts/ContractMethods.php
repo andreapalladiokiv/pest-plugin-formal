@@ -69,3 +69,13 @@ final class UnknownAttributeReference
         return $a - $b;
     }
 }
+
+
+final class LowercaseAttributeContract
+{
+    #[\pest\formal\contract\requires('0 <= $a')]
+    public function positive(int $a): bool
+    {
+        return $a >= 0;
+    }
+}

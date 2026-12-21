@@ -27,3 +27,13 @@ final class BrokenMoneyContract
         return $left;
     }
 }
+
+
+final class LowercaseBrokenContract
+{
+    #[\pest\formal\contract\requires('0 <= $missing')]
+    public function unknownReference(int $a): bool
+    {
+        return $a >= 0;
+    }
+}

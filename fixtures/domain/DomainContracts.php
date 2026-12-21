@@ -21,3 +21,13 @@ final class MoneyLedger
         return new Money($left->minorUnits - $right->minorUnits, $left->currency);
     }
 }
+
+
+final class LowercaseAttributeMoneyContract
+{
+    #[\pest\formal\contract\requires('$left->currency === $right->currency')]
+    public function sameCurrency(Money $left, Money $right): bool
+    {
+        return $left->currency === $right->currency;
+    }
+}

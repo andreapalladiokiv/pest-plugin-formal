@@ -229,11 +229,15 @@ final class MethodContractDiscovery
     {
         $name = ltrim($attribute->name->toString(), '\\');
 
-        return match ($name) {
-            Requires::class => ContractClauseKind::Requires,
-            Ensures::class => ContractClauseKind::Ensures,
-            default => null,
-        };
+        if (strcasecmp($name, Requires::class) === 0) {
+            return ContractClauseKind::Requires;
+        }
+
+        if (strcasecmp($name, Ensures::class) === 0) {
+            return ContractClauseKind::Ensures;
+        }
+
+        return null;
     }
 
     /**

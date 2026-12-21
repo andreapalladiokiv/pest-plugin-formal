@@ -47,6 +47,15 @@ it('validates the passing Money domain contract through the shared Pest adapter'
     expect($asserted->isValid())->toBeTrue();
 });
 
+it('validates contract attributes whose namespace or member names use different case', function (): void {
+    $report = (new DomainContractValidator(domainContractFixtureRegistry()))
+        ->validate(\PestFormalFixture\Domain\LowercaseAttributeMoneyContract::class, 'sameCurrency');
+
+    expect($report->isValid())->toBeTrue($report->describe());
+    expect($report->clauseCount)->toBe(1);
+    expect($report->parameters['left']->className)->toBe(\PestFormalFixture\Domain\Money::class);
+});
+
 it('reports misspelled fields, stale enum cases and incompatible operand types with locations', function (): void {
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
     $cases = [
@@ -124,15 +133,16 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
 
     $invalid = runDomainPhpstan('phpstan-invalid.neon');
     expect($invalid['exit'])->toBe(1, $invalid['output']);
-    expect($invalid['json']['totals']['file_errors'])->toBe(3);
+    expect($invalid['json']['totals']['file_errors'])->toBe(4);
     $messages = $invalid['json']['files'][Tools::root().'/fixtures/domain/InvalidDomainContracts.php']['messages'];
-    expect($messages)->toHaveCount(3);
+    expect($messages)->toHaveCount(4);
 
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
     $expected = [
         $validator->validate(BrokenMoneyContract::class, 'staleEnumCase')->diagnostics[0],
         $validator->validate(BrokenMoneyContract::class, 'misspelledField')->diagnostics[0],
         $validator->validate(BrokenMoneyContract::class, 'incompatibleOperands')->diagnostics[0],
+        $validator->validate(\PestFormalFixture\Domain\LowercaseBrokenContract::class, 'unknownReference')->diagnostics[0],
     ];
 
     foreach ($expected as $index => $diagnostic) {
@@ -145,6 +155,7 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
         ->toContain('Currency::JPY');
     expect($messages[1]['message'])->toContain('Unknown field minorUnit');
     expect($messages[2]['message'])->toContain('incompatible operand types');
+    expect($messages[3]['message'])->toContain('Unknown contract variable $missing');
 });
 
 it('documents shared Pest and optional PHPStan domain contract validation', function (): void {

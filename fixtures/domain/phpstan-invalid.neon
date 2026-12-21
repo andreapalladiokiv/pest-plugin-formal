@@ -1,5 +1,8 @@
 parameters:
     level: 0
+    ignoreErrors:
+        -
+            identifier: class.nameCase
     paths:
         - InvalidDomainContracts.php
     bootstrapFiles:

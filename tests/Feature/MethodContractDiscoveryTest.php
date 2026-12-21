@@ -16,6 +16,7 @@ use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Tests\Support\Tools;
 use PestFormalFixture\Contracts\BooleanContract;
 use PestFormalFixture\Contracts\ConflictingSubtraction;
+use PestFormalFixture\Contracts\LowercaseAttributeContract;
 use PestFormalFixture\Contracts\NoAttributes;
 use PestFormalFixture\Contracts\ReservedResult;
 use PestFormalFixture\Contracts\SubtractionAttributes;
@@ -100,6 +101,16 @@ it('discovers attributes and resolves parameters and result references with sour
     expect($contract->hasDeclarations())->toBeTrue();
     expect($contract->describe())->toContain('Method: '.SubtractionAttributes::class.'::sub');
     expect($contract->describe())->toContain('Requires:')->toContain('Ensures:');
+});
+
+it('matches contract attribute class and member names case-insensitively', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(LowercaseAttributeContract::class, 'positive');
+
+    expect($contract->hasDeclarations())->toBeTrue();
+    expect($contract->sources)->toBe([ContractSource::Attribute]);
+    expect($contract->requires)->toHaveCount(1);
+    expect($contract->requires[0]->format())->toBe('(0 <= $a)');
+    expect($contract->requires[0]->span->file)->toBe(contractFixtureFile());
 });
 
 it('produces the same contract representation for equivalent Pest and attribute declarations', function (): void {
