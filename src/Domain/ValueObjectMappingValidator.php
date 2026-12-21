@@ -34,6 +34,13 @@ final class ValueObjectMappingValidator
         $classNode = $located->classNode;
         $reflection = new ReflectionClass($class);
 
+        if ($classNode->extends !== null) {
+            throw new DomainDefinitionException(
+                $located->span,
+                "Value object {$class} extends {$classNode->extends->toString()}; inherited state is not supported by explicit value-object mappings because structural equality must cover every field.",
+            );
+        }
+
         if (! $classNode->isFinal()) {
             throw new DomainDefinitionException(
                 $located->span,

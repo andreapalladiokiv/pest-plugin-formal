@@ -17,6 +17,7 @@ use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Domain\Currency;
 use PestFormalFixture\Domain\ExtraFieldMoney;
+use PestFormalFixture\Domain\InheritedMoney;
 use PestFormalFixture\Domain\Money;
 use PestFormalFixture\Domain\MutableMoney;
 use PestFormalFixture\Domain\NodeA;
@@ -197,6 +198,21 @@ it('rejects unmapped nested value objects and cyclic mappings with field locatio
     }
 
     expect($nodeA->field('next')->type->equals(MappedType::valueObject(NodeB::class)))->toBeTrue();
+});
+
+it('rejects mapped value objects that inherit state from a parent class', function (): void {
+    try {
+        ValueObjectMapping::define(InheritedMoney::class)
+            ->integer('minorUnits')
+            ->enum('currency', Currency::class)
+            ->build();
+        $this->fail('Expected inherited value-object state to be rejected.');
+    } catch (DomainDefinitionException $exception) {
+        expect($exception->span->file)->toEndWith('fixtures/domain/InvalidValueObjects.php');
+        expect($exception->reason)->toContain('InheritedMoney extends PestFormalFixture\\Domain\\MutableBase')
+            ->toContain('inherited state is not supported')
+            ->toContain('structural equality must cover every field');
+    }
 });
 
 it('checks same-currency subtraction and explicit currency mismatch outcomes in PHP', function (): void {

@@ -46,3 +46,17 @@ final readonly class NodeB
 {
     public function __construct(public NodeA $next) {}
 }
+
+
+class MutableBase
+{
+    public array $tags = [];
+}
+
+final class InheritedMoney extends MutableBase
+{
+    public function __construct(
+        public readonly int $minorUnits,
+        public Currency $currency,
+    ) {}
+}
