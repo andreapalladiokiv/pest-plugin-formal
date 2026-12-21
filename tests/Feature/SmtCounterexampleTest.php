@@ -202,6 +202,33 @@ SH);
     expect($wrong->message)->toContain('required pinned 4.13.4');
 });
 
+it('resolves relative Z3 binaries to absolute paths for version checks and temporary-directory searches', function (): void {
+    $directory = Tools::buildDirectory('smt-relative');
+    $script = $directory.'/fake-relative-z3';
+    file_put_contents($script, "#!/bin/sh\nif [ \"\$1\" = \"--version\" ]; then echo \"Z3 version 4.13.4 - 64 bit\"; exit 0; fi\nprintf 'sat\\nunsat\\n'\n");
+    chmod($script, 0o755);
+
+    $original = getcwd();
+
+    if (! is_string($original)) {
+        throw new RuntimeException('Unable to determine current working directory.');
+    }
+
+    chdir($directory);
+
+    try {
+        $solver = new Z3Solver(binary: './fake-relative-z3');
+        expect($solver->resolveBinary())->toBe(realpath($script));
+        expect($solver->version())->toBe(Z3Solver::PINNED_VERSION);
+
+        $result = $solver->search(smtFalseProperty());
+        expect($result->status)->toBe(SmtStatus::Unsat);
+        expect($result->solverVersion)->toBe(Z3Solver::PINNED_VERSION);
+    } finally {
+        chdir($original);
+    }
+});
+
 it('keeps Lean verification usable when the solver is absent', function (): void {
     $solver = new Z3Solver(binary: '/nonexistent/pest-formal/z3');
     $result = $solver->search(smtFalseProperty());

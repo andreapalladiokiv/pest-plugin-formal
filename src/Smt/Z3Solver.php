@@ -55,17 +55,34 @@ final class Z3Solver
 
         if ($configured !== null && $configured !== '') {
             if (str_contains($configured, DIRECTORY_SEPARATOR)) {
-                return is_file($configured) && is_executable($configured) ? $configured : null;
+                return $this->canonicalExecutable($configured);
             }
 
-            return (new ExecutableFinder)->find($configured);
+            return $this->canonicalExecutable((new ExecutableFinder)->find($configured));
         }
 
-        if (is_file(self::DEFAULT_BINARY) && is_executable(self::DEFAULT_BINARY)) {
-            return self::DEFAULT_BINARY;
+        $default = $this->canonicalExecutable(self::DEFAULT_BINARY);
+
+        if ($default !== null) {
+            return $default;
         }
 
-        return (new ExecutableFinder)->find('z3');
+        return $this->canonicalExecutable((new ExecutableFinder)->find('z3'));
+    }
+
+    private function canonicalExecutable(?string $path): ?string
+    {
+        if ($path === null || $path === '') {
+            return null;
+        }
+
+        $resolved = realpath($path);
+
+        if ($resolved === false || ! is_file($resolved) || ! is_executable($resolved)) {
+            return null;
+        }
+
+        return $resolved;
     }
 
     public function version(): ?string
