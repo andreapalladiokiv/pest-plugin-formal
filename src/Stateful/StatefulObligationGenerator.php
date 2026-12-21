@@ -70,6 +70,12 @@ final class StatefulObligationGenerator
             $baseHeader = $this->baseBinders($model);
 
             foreach ($specification->initialStates as $stateIndex => $initial) {
+                if ($model->initialStateExpression === null && ! $invariant->holds($initial->state)) {
+                    throw new InvalidArgumentException(
+                        "Invariant {$invariant->name} does not hold at declared initial state {$initial->name}.",
+                    );
+                }
+
                 $baseTheorem = $initialCount === 1
                     ? "{$invariant->name}_base"
                     : "{$invariant->name}_base_{$stateIndex}_{$this->identifierPart($initial->name)}";
