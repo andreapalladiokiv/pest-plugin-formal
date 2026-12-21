@@ -143,3 +143,26 @@ it('maps a missing toolchain into a failed verification result', function (): vo
     expect($result->status)->toBe(VerificationStatus::MissingToolchain);
     expect($result->isVerified())->toBeFalse();
 });
+
+it('rejects placeholder or non-closed expected propositions instead of matching them', function (string $expected): void {
+    $result = (new TheoremVerifier)->verify(
+        verifierProject('verifier-placeholder-'.md5($expected)),
+        'VerificationCases.complete',
+        $expected,
+        cacheEnabled: false,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement, $result->describe());
+    expect($result->isVerified())->toBeFalse();
+    expect($result->inspection?->statementMatches)->toBeNull();
+    expect($result->message)->toContain('could not be elaborated');
+})->with([
+    '_',
+    '_ = _',
+    '?_',
+    '?m',
+    '2 + 2 = _',
+    '∀ x : Int, _',
+    'True ∧ _',
+    'sorry',
+]);

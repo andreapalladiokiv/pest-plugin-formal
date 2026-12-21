@@ -28,16 +28,29 @@ run_cmd do
                   pure (Except.error s!"Expected type for {name} could not be parsed: {error}")
               | .ok stx =>
                   try
-                    let expectedExpr ← Term.elabTerm stx none
+                    let expectedExpr ← Term.elabTerm stx (some (mkSort Level.zero))
                     Term.synthesizeSyntheticMVarsNoPostponing
                     let expectedExpr ← instantiateMVars expectedExpr
-                    let actualType ← instantiateMVars info.type
-                    let sameType ← isDefEq expectedExpr actualType
-                    if sameType then
-                      pure (Except.ok ())
+                    let expectedExprType ← instantiateMVars (← inferType expectedExpr)
+                    let isClosed (e : Expr) : Bool :=
+                      !e.hasMVar && !e.hasExprMVar && !e.hasLevelMVar && !e.hasFVar
+                        && !e.hasLevelParam && !e.hasSyntheticSorry && !e.hasSorry
+                    if !isClosed expectedExpr || !isClosed expectedExprType then
+                      pure (Except.error s!"Expected type for {name} must be a closed proposition without placeholders, metavariables or synthetic sorry.")
                     else
-                      let rendered ← PrettyPrinter.ppExpr actualType
-                      pure (Except.error s!"Type mismatch for {name}: expected {expectedType}, actual {toString rendered}")
+                      let isProp ← withoutModifyingMCtx do
+                        isDefEq expectedExprType (mkSort Level.zero)
+                      if !isProp then
+                        pure (Except.error s!"Expected type for {name} must have type Prop.")
+                      else
+                        let actualType ← instantiateMVars info.type
+                        let sameType ← withoutModifyingMCtx do
+                          isDefEq expectedExpr actualType
+                        if sameType then
+                          pure (Except.ok ())
+                        else
+                          let rendered ← PrettyPrinter.ppExpr actualType
+                          pure (Except.error s!"Type mismatch for {name}: expected {expectedType}, actual {toString rendered}")
                   catch exception =>
                     let message ← exception.toMessageData.toString
                     pure (Except.error s!"Expected type for {name} could not be elaborated: {message}")

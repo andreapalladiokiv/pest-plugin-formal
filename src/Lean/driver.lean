@@ -35,12 +35,31 @@ run_cmd do
             pure (Json.mkObj [("status", Json.str "invalid"), ("error", Json.str (toString e))])
           | .ok stx =>
             try
-              let expectedExpr ← Term.elabTerm stx none
+              let expectedExpr ← Term.elabTerm stx (some (mkSort Level.zero))
               Term.synthesizeSyntheticMVarsNoPostponing
               let expectedExpr ← instantiateMVars expectedExpr
-              let actual ← instantiateMVars info.type
-              let ok ← isDefEq expectedExpr actual
-              pure (Json.mkObj [("status", Json.str (if ok then "matches" else "mismatch"))])
+              let expectedType ← instantiateMVars (← inferType expectedExpr)
+              let isClosed (e : Expr) : Bool :=
+                !e.hasMVar && !e.hasExprMVar && !e.hasLevelMVar && !e.hasFVar
+                  && !e.hasLevelParam && !e.hasSyntheticSorry && !e.hasSorry
+              if !isClosed expectedExpr || !isClosed expectedType then
+                pure (Json.mkObj [
+                  ("status", Json.str "invalid"),
+                  ("error", Json.str "Expected proposition must be a closed term without placeholders, metavariables or synthetic sorry.")
+                ])
+              else
+                let isProp ← withoutModifyingMCtx do
+                  isDefEq expectedType (mkSort Level.zero)
+                if !isProp then
+                  pure (Json.mkObj [
+                    ("status", Json.str "invalid"),
+                    ("error", Json.str "Expected proposition must have type Prop.")
+                  ])
+                else
+                  let actual ← instantiateMVars info.type
+                  let ok ← withoutModifyingMCtx do
+                    isDefEq expectedExpr actual
+                  pure (Json.mkObj [("status", Json.str (if ok then "matches" else "mismatch"))])
             catch ex =>
               let message ← ex.toMessageData.toString
               pure (Json.mkObj [("status", Json.str "invalid"), ("error", Json.str message)])

@@ -221,3 +221,33 @@ it('passes the green self-verification fixture and exposes a red-test failure ob
     expect($report->firstFailure()?->sample)->toBe('refund-cap');
     expect(fn () => $report->assertPassed())->toThrow(SelfVerificationConformanceFailed::class, 'Self-verification conformance failure');
 });
+
+it('independently rejects placeholder expected theorem types in the manifest checker', function (): void {
+    $base = Tools::buildDirectory('self-verification-placeholder');
+    $project = $base.'/project';
+    Tools::copyDirectory(selfVerificationRoot().'/fixtures/self-verification/skipped-theorem', $project);
+    Tools::removeDirectory($project.'/build');
+    $manifestPath = $base.'/manifest.json';
+    file_put_contents($manifestPath, json_encode([
+        'schema' => 'pest-formal-self-verification-manifest',
+        'version' => 1,
+        'module' => 'Skipped',
+        'allowedAxioms' => ['propext', 'Classical.choice', 'Quot.sound'],
+        'requiredTheorems' => [
+            ['name' => 'Skipped.present', 'type' => '_', 'required' => true],
+        ],
+    ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+
+    $process = Tools::run([
+        PHP_BINARY,
+        selfVerificationRoot().'/scripts/verify-self-theorems.php',
+        '--manifest='.$manifestPath,
+        '--project='.$project,
+    ], selfVerificationRoot(), 180);
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(1, $output);
+    expect($output)->toContain('FAIL');
+    expect($output)->toContain('closed proposition');
+    expect($output)->not->toContain('PASS Skipped.present');
+});
