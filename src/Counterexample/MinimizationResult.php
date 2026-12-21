@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Counterexample;
 
 use Pest\Formal\Witness\Witness;
+use Pest\Formal\Witness\WitnessDisplay;
 
 /**
  * @api
@@ -12,8 +13,8 @@ use Pest\Formal\Witness\Witness;
 final readonly class MinimizationResult
 {
     /**
-     * @param  array<string, int|bool>  $originalValues
-     * @param  array<string, int|bool>  $minimizedValues
+     * @param  array<string, int|bool|\UnitEnum>  $originalValues
+     * @param  array<string, int|bool|\UnitEnum>  $minimizedValues
      */
     public function __construct(
         public Witness $original,
@@ -34,8 +35,8 @@ final readonly class MinimizationResult
             $this->maxAttempts,
             $this->improved ? 'yes' : 'no',
             $this->budgetExhausted ? 'yes' : 'no',
-            json_encode($this->originalValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            json_encode($this->minimizedValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            json_encode(WitnessDisplay::values($this->originalValues), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            json_encode(WitnessDisplay::values($this->minimizedValues), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
         );
     }
 }

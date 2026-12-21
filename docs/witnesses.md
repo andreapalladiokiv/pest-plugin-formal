@@ -55,12 +55,16 @@ existing Lean `VerificationStatus` values; in particular `proof_failed` becomes
   and a fingerprint over the typed bindings and canonical assumption/conclusion
   AST. Editing the property makes old witnesses stale; the stored bindings let
   standalone parsing reject missing, unknown or mistyped assignments.
-- **Typed assignments**: every assignment names its variable and `integer` or
-  `boolean` type. Integers are canonical decimal JSON strings decoded without
-  floating point, so `PHP_INT_MIN`, `PHP_INT_MAX` and values above `2^53`
-  round-trip losslessly. Values outside the signed 64-bit PHP range, numeric
-  JSON numbers, floats and non-canonical forms such as `-0` or `01` are
-  rejected rather than rounded.
+- **Typed assignments**: every assignment names its variable and `integer`,
+  `boolean` or `enum` type. Integers are canonical decimal JSON strings decoded
+  without floating point, so `PHP_INT_MIN`, `PHP_INT_MAX` and values above
+  `2^53` round-trip losslessly. Values outside the signed 64-bit PHP range,
+  numeric JSON numbers, floats and non-canonical forms such as `-0` or `01`
+  are rejected rather than rounded. Enum assignments are versioned objects
+  naming `format: pest-formal-enum-case`, `version: 1`, the enum class and the
+  concrete case (`{"name":"mode","type":"enum","value":{"format":"pest-formal-enum-case","version":1,"enumClass":"App\\Mode","case":"Live"}}`),
+  so backed and unbacked enums round-trip without relying on backing scalars;
+  text/JSON replay output displays enum values as `App\Mode::Live`.
 - **Semantics**: names the declared unbounded-integer semantics and version.
   A witness with a different semantics identity/version is stale.
 - **Reproducibility metadata**: required `generator` and `targetPlatform` plus

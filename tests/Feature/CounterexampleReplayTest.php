@@ -466,3 +466,88 @@ it('runs the counterexample fixture through Pest CLI and replays its minimized w
     expect($installedCli->getExitCode())->toBe(0, $installedCli->getOutput().$installedCli->getErrorOutput());
     expect($installedCli->getOutput())->toContain('Status: refuted');
 });
+
+
+it('formats and serializes unbacked enum witnesses in replay reports and CLI JSON', function (): void {
+    require_once __DIR__.'/../../fixtures/domain/UnbackedPaymentMode.php';
+    $mode = \PestFormalFixture\Domain\UnbackedPaymentMode::class;
+
+    $property = (new PropertyParser)->parse(
+        'live mode requires positive value',
+        [
+            new VariableBinding('mode', ExpressionType::Enum, enumClass: $mode),
+            new VariableBinding('value', ExpressionType::Integer),
+        ],
+        fn ($mode, $value) => match ($mode) {
+            \PestFormalFixture\Domain\UnbackedPaymentMode::Sandbox => $value === 0,
+            \PestFormalFixture\Domain\UnbackedPaymentMode::Live => 0 <= $value,
+        },
+        fn ($mode, $value) => match ($mode) {
+            \PestFormalFixture\Domain\UnbackedPaymentMode::Sandbox => true,
+            \PestFormalFixture\Domain\UnbackedPaymentMode::Live => 0 < $value,
+        },
+    );
+    $witness = replayWitness($property, [
+        'mode' => \PestFormalFixture\Domain\UnbackedPaymentMode::Live,
+        'value' => 0,
+    ]);
+    $result = (new CounterexampleReplay)->replay($property, $witness, budget: new MinimizationBudget(10), replayCommand: 'replay-enum');
+    $enumLabel = $mode.'::Live';
+
+    expect($result->status)->toBe(CounterexampleReplayStatus::Refuted);
+    expect($result->describe())->toContain('Witness: {"mode":"'.str_replace('\\', '\\\\', $enumLabel).'","value":0}')
+        ->toContain('Minimization: attempts=0/10');
+    expect($result->minimization?->describe())->toContain(str_replace('\\', '\\\\', $enumLabel));
+    $encoded = json_encode($result->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    $decoded = json_decode($encoded, true, 512, JSON_THROW_ON_ERROR);
+    expect($decoded['minimization']['original']['mode'])->toBe($enumLabel);
+    expect($decoded['minimization']['minimized']['mode'])->toBe($enumLabel);
+
+    $build = Tools::buildDirectory('counterexample-enum-cli');
+    $specPath = $build.'/property.php';
+    $fixture = var_export(__DIR__.'/../../fixtures/domain/UnbackedPaymentMode.php', true);
+    file_put_contents($specPath, <<<PHP
+<?php
+
+declare(strict_types=1);
+
+require_once {$fixture};
+
+use Pest\\Formal\\Dsl\\PropertyParser;
+use Pest\\Formal\\Expression\\ExpressionType;
+use Pest\\Formal\\Expression\\VariableBinding;
+
+return (new PropertyParser)->parse(
+    'live mode requires positive value',
+    [
+        new VariableBinding('mode', ExpressionType::Enum, enumClass: \\PestFormalFixture\\Domain\\UnbackedPaymentMode::class),
+        new VariableBinding('value', ExpressionType::Integer),
+    ],
+    fn (\$mode, \$value) => match (\$mode) {
+        \\PestFormalFixture\\Domain\\UnbackedPaymentMode::Sandbox => \$value === 0,
+        \\PestFormalFixture\\Domain\\UnbackedPaymentMode::Live => 0 <= \$value,
+    },
+    fn (\$mode, \$value) => match (\$mode) {
+        \\PestFormalFixture\\Domain\\UnbackedPaymentMode::Sandbox => true,
+        \\PestFormalFixture\\Domain\\UnbackedPaymentMode::Live => 0 < \$value,
+    },
+);
+PHP);
+    $witnessPath = $build.'/witness.json';
+    file_put_contents($witnessPath, $witness->toJson());
+
+    $text = runCounterexampleCli(['replay', '--spec='.$specPath, '--witness='.$witnessPath, '--budget=10']);
+    $textOutput = $text->getOutput().$text->getErrorOutput();
+    expect($text->getExitCode())->toBe(0, $textOutput);
+    expect($textOutput)->toContain('Status: refuted')
+        ->toContain('Witness: {"mode":"'.str_replace('\\', '\\\\', $enumLabel).'","value":0}')
+        ->toContain('Replay: ');
+
+    $json = runCounterexampleCli(['replay', '--spec='.$specPath, '--witness='.$witnessPath, '--budget=10', '--json']);
+    $jsonOutput = $json->getOutput().$json->getErrorOutput();
+    expect($json->getExitCode())->toBe(0, $jsonOutput);
+    $decodedJson = json_decode($jsonOutput, true, 512, JSON_THROW_ON_ERROR);
+    expect($decodedJson['status'])->toBe('refuted');
+    expect($decodedJson['minimization']['minimized']['mode'])->toBe($enumLabel);
+    expect($decodedJson['witness']['assignments'][0]['value']['case'])->toBe('Live');
+});

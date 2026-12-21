@@ -27,7 +27,9 @@ flow before any refutation is reported:
    absolute value, so descent terminates; when the budget runs out the last
    valid witness is returned with `budgetExhausted=true`.
 5. **Replay command**: every result prints a shell command that reproduces the
-   report.
+   report. Enum witness values are printed with their class and case
+   (`App\Mode::Live`) in text and JSON minimization summaries instead of a
+   backing scalar.
 
 ## Result statuses
 

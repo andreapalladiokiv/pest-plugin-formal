@@ -7,6 +7,7 @@ namespace Pest\Formal\Counterexample;
 use Pest\Formal\Replay\ReplayReport;
 use Pest\Formal\Witness\PropertyIdentity;
 use Pest\Formal\Witness\Witness;
+use Pest\Formal\Witness\WitnessDisplay;
 
 /**
  * @api
@@ -60,8 +61,8 @@ final readonly class CounterexampleReplayResult
                 'maxAttempts' => $this->minimization->maxAttempts,
                 'improved' => $this->minimization->improved,
                 'budgetExhausted' => $this->minimization->budgetExhausted,
-                'original' => $this->minimization->originalValues,
-                'minimized' => $this->minimization->minimizedValues,
+                'original' => WitnessDisplay::values($this->minimization->originalValues),
+                'minimized' => WitnessDisplay::values($this->minimization->minimizedValues),
             ],
             'message' => $this->message,
         ];
@@ -72,8 +73,8 @@ final readonly class CounterexampleReplayResult
         $lines = [
             'Status: '.$this->status->value,
             "Property: {$this->property->name} ({$this->property->fingerprint})",
-            'Witness: '.json_encode($this->originalWitness->values(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            'Minimized: '.json_encode($this->minimizedWitness->values(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Witness: '.json_encode(WitnessDisplay::values($this->originalWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Minimized: '.json_encode(WitnessDisplay::values($this->minimizedWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
         ];
 
         if ($this->minimization !== null) {
