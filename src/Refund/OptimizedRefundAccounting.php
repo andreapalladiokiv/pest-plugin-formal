@@ -33,7 +33,7 @@ final class OptimizedRefundAccounting
                 $kind = StepKind::DeclinedDuplicate;
             } elseif ($request->amount <= 0) {
                 $kind = StepKind::DeclinedInvalidAmount;
-            } elseif ($runningTotal + $request->amount > $captured) {
+            } elseif (Int64::sumExceeds($runningTotal, $request->amount, $captured)) {
                 $kind = StepKind::DeclinedExceedsCap;
             } elseif ($outcome === Outcome::Missing) {
                 $kind = StepKind::MissingOutcome;
@@ -42,8 +42,8 @@ final class OptimizedRefundAccounting
                 $declined[] = $request;
             } else {
                 $kind = StepKind::Processed;
-                $runningTotal += $request->amount;
-                $processedTotal += $request->amount;
+                $runningTotal = Int64::add($runningTotal, $request->amount, 'runningTotal');
+                $processedTotal = Int64::add($processedTotal, $request->amount, 'processedTotal');
                 $seenIds[$request->id] = true;
                 $processed[] = $request;
             }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Refund;
 
 use InvalidArgumentException;
+use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Conformance\RefundExecution;
 use Pest\Formal\Conformance\RefundImplementation;
 use Pest\Formal\Stateful\InitialState;
@@ -129,7 +130,7 @@ final class RefundMachine implements RefundImplementation
         return match ($kind) {
             StepKind::Processed => new RefundState(
                 captured: $state->captured,
-                refunded: $state->refunded + $request->amount,
+                refunded: Int64::add($state->refunded, $request->amount, 'refunded'),
                 processed: [...$state->processed, $request],
                 declined: $state->declined,
             ),
@@ -161,7 +162,7 @@ final class RefundMachine implements RefundImplementation
             return StepKind::DeclinedInvalidAmount;
         }
 
-        if ($state->refunded + $request->amount > $state->captured) {
+        if (Int64::sumExceeds($state->refunded, $request->amount, $state->captured)) {
             return StepKind::DeclinedExceedsCap;
         }
 
@@ -191,7 +192,7 @@ final class RefundMachine implements RefundImplementation
         $total = 0;
 
         foreach ($records as $record) {
-            $total += $record->amount;
+            $total = Int64::add($total, $record->amount, 'sumProcessed');
         }
 
         return $total;
@@ -206,7 +207,7 @@ final class RefundMachine implements RefundImplementation
             new StatefulInvariant(
                 name: 'refunded_equals_sum_processed',
                 predicate: static fn (mixed $state): bool => $state instanceof RefundState
-                    && $state->refunded === self::sumProcessed($state->processed),
+                    && self::processedSumEquals($state->processed, $state->refunded),
                 leanExpression: 's.refunded = sumProcessed s.processed',
                 leanBaseProof: 'simp [initial, sumProcessed]',
                 leanPreservationProof: "rw [eventFor_applyEvent_eq_submit]\nexact submit_refunded_eq_sum s command outcome h",
@@ -221,6 +222,20 @@ final class RefundMachine implements RefundImplementation
                 leanPreservationProof: "rw [eventFor_applyEvent_eq_submit]\nexact submit_preserves_cap s command outcome h",
             ),
         ];
+    }
+
+    /**
+     * @param  list<RefundRequest>  $records
+     */
+    private static function processedSumEquals(array $records, int $expected): bool
+    {
+        $total = BigInteger::zero();
+
+        foreach ($records as $record) {
+            $total = $total->add(BigInteger::fromInt($record->amount));
+        }
+
+        return $total->equals(BigInteger::fromInt($expected));
     }
 
     public static function leanModel(

@@ -121,3 +121,83 @@ it('documents valid-stream assumptions for the replay equivalence', function ():
         ->toContain('snapshot')
         ->toContain('optimized');
 });
+
+it('handles signed 64-bit boundary sums exactly in refund machine and optimized accounting', function (): void {
+    $machine = new RefundMachine;
+    $overflowState = new RefundState(PHP_INT_MAX, PHP_INT_MAX - 1);
+    $overRequest = new RefundRequest(1, 2);
+
+    expect(RefundMachine::kindFor($overflowState, $overRequest, Outcome::Processed))
+        ->toBe(StepKind::DeclinedExceedsCap);
+
+    $execution = $machine->submit($overflowState, $overRequest, Outcome::Processed);
+    expect($execution->kind)->toBe(StepKind::DeclinedExceedsCap);
+    expect($execution->state->equals($overflowState))->toBeTrue();
+
+    $steps = [
+        new RefundStep(new RefundRequest(1, PHP_INT_MAX - 1), Outcome::Processed),
+        new RefundStep(new RefundRequest(2, 2), Outcome::Processed),
+    ];
+    $optimized = (new OptimizedRefundAccounting)->replay(PHP_INT_MAX, $steps);
+    expect(array_map(static fn ($step): StepKind => $step->kind, $optimized->steps))
+        ->toBe([StepKind::Processed, StepKind::DeclinedExceedsCap]);
+    expect($optimized->runningTotal)->toBe(PHP_INT_MAX - 1);
+    expect($optimized->processedTotal)->toBe(PHP_INT_MAX - 1);
+    expect($optimized->totalMatchesSum())->toBeTrue();
+    expect($optimized->finalState->equals(
+        new RefundState(PHP_INT_MAX, PHP_INT_MAX - 1, [new RefundRequest(1, PHP_INT_MAX - 1)], []),
+    ))->toBeTrue();
+
+    $fitState = new RefundState(PHP_INT_MAX, 0);
+    $fitRequest = new RefundRequest(1, PHP_INT_MAX);
+    $fitExecution = $machine->submit($fitState, $fitRequest, Outcome::Processed);
+    expect($fitExecution->kind)->toBe(StepKind::Processed);
+    expect($fitExecution->state->refunded)->toBe(PHP_INT_MAX);
+    $fitOptimized = (new OptimizedRefundAccounting)->replay(
+        PHP_INT_MAX,
+        [new RefundStep($fitRequest, Outcome::Processed)],
+    );
+    expect($fitOptimized->steps[0]->kind)->toBe(StepKind::Processed);
+    expect($fitOptimized->runningTotal)->toBe(PHP_INT_MAX);
+    expect($fitOptimized->finalState->equals($fitExecution->state))->toBeTrue();
+
+    $negativeCaptured = new RefundState(PHP_INT_MIN, PHP_INT_MIN);
+    expect(RefundMachine::kindFor($negativeCaptured, new RefundRequest(1, 1), Outcome::Processed))
+        ->toBe(StepKind::DeclinedExceedsCap);
+    $negativeOptimized = (new OptimizedRefundAccounting)->replay(
+        PHP_INT_MIN,
+        [new RefundStep(new RefundRequest(1, 1), Outcome::Processed)],
+    );
+    expect($negativeOptimized->steps[0]->kind)->toBe(StepKind::DeclinedExceedsCap);
+    expect($negativeOptimized->finalState->equals(new RefundState(PHP_INT_MIN, 0)))->toBeTrue();
+
+    $mixedState = new RefundState(PHP_INT_MAX, PHP_INT_MIN);
+    $mixedRequest = new RefundRequest(1, PHP_INT_MAX);
+    expect(RefundMachine::kindFor($mixedState, $mixedRequest, Outcome::Processed))
+        ->toBe(StepKind::Processed);
+    $mixedExecution = $machine->submit($mixedState, $mixedRequest, Outcome::Processed);
+    expect($mixedExecution->kind)->toBe(StepKind::Processed);
+    expect($mixedExecution->state->refunded)->toBe(-1);
+    expect(array_map(static fn (RefundRequest $request): array => $request->toArray(), $mixedExecution->state->processed))
+        ->toBe([$mixedRequest->toArray()]);
+
+    expect(RefundMachine::kindFor(
+        new RefundState(PHP_INT_MAX, PHP_INT_MAX),
+        new RefundRequest(1, 0),
+        Outcome::Processed,
+    ))->toBe(StepKind::DeclinedInvalidAmount);
+
+    $overflowEvent = new Pest\Formal\Stateful\StatefulEvent(
+        RefundMachine::eventType(StepKind::Processed),
+        ['request' => (new RefundRequest(1, 1))->toArray()],
+    );
+    expect(fn () => RefundMachine::applyEvent(new RefundState(PHP_INT_MAX, PHP_INT_MAX), $overflowEvent))
+        ->toThrow(InvalidArgumentException::class, 'Checked 64-bit addition overflowed');
+    expect(fn () => RefundMachine::sumProcessed([
+        new RefundRequest(1, PHP_INT_MAX),
+        new RefundRequest(2, 1),
+    ]))->toThrow(InvalidArgumentException::class, 'Checked 64-bit addition overflowed');
+    expect(RefundMachine::invariants()[0]->holds(
+        new RefundState(PHP_INT_MAX, 0, [new RefundRequest(1, PHP_INT_MAX), new RefundRequest(2, 1)]),
+    ))->toBeFalse();
+});

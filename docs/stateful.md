@@ -129,9 +129,13 @@ assumptions:
 - A snapshot captures the complete state (`captured`, `refunded`, `processed`,
   `declined`). Restoring a partially saved or deliberately mutated snapshot
   violates this assumption and is reported as a split divergence.
-- Lean proofs use unbounded mathematical `Int`. The PHP adapter assumes command
-  IDs, amounts, running totals and processed sums stay inside the native signed
-  64-bit range without overflowing; example and test streams stay in range.
+- Lean proofs use unbounded mathematical `Int`. The PHP adapter performs cap
+  comparisons exactly with unbounded sums and uses checked signed 64-bit
+  addition for stored running totals, so boundary comparisons such as
+  `captured = PHP_INT_MAX` never promote to float; command arguments and
+  `RefundState` fields still must fit the signed 64-bit range, and an
+  unrepresentable checked sum is rejected explicitly. Example and test streams
+  stay in range.
 - The controlled outcome is trusted input; it is not a prediction made by the
   model.
 
