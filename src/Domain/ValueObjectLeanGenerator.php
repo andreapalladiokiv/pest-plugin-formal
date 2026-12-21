@@ -18,6 +18,15 @@ final class ValueObjectLeanGenerator
 
     public const string DEFAULT_NAMESPACE = 'PestFormalGeneratedDomain';
 
+    /**
+     * @param  ClassSourceLocator  $locator  Retained for backward compatibility; source locations are
+     *                                       recorded by the value-object mapping builder.
+     */
+    /** @phpstan-ignore constructor.unusedParameter */
+    public function __construct(
+        ClassSourceLocator $locator = new ClassSourceLocator,
+    ) {}
+
     public function generate(
         ValueObjectMapping $mapping,
         ?ValueObjectMappingRegistry $registry = null,

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Pest\Formal\Domain\ClassSourceLocator;
 use Pest\Formal\Domain\DomainDefinitionException;
 use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Domain\MappedType;
@@ -298,6 +299,17 @@ it('rejects cyclic nested value-object mappings before generating Lean', functio
 
     expect(fn () => (new ValueObjectLeanGenerator)->generate($nodeA, $registry))
         ->toThrow(DomainDefinitionException::class, 'Cyclic value-object field mapping');
+});
+
+it('accepts the optional source locator constructor argument for backward compatibility', function (): void {
+    $mapping = moneyMapping();
+    $named = (new ValueObjectLeanGenerator(locator: new ClassSourceLocator))->generate($mapping);
+    $positional = (new ValueObjectLeanGenerator(new ClassSourceLocator))->generate($mapping);
+
+    expect($named->rootType)->toBe('Money');
+    expect($named->source)->toContain('structure Money where');
+    expect($named->declarations)->toBe(['PestFormalGeneratedDomain.Money.ext_eq']);
+    expect($positional->source)->toBe($named->source);
 });
 
 it('generates and Lean-verifies field-wise structural equality from the Money mapping', function (): void {
