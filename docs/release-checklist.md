@@ -95,7 +95,7 @@ Recorded on the final local preparation commit in this environment (PHP 8.4
 only; branch pushed for review, no tag or publication):
 
 - `lake build Formal`: `Build completed successfully (21 jobs).`
-- `vendor/bin/pest --colors=never`: `Tests: 237 passed (3567 assertions).`
+- `vendor/bin/pest --colors=never`: `Tests: 252 passed (3853 assertions).`
   Includes Lean tests, self-verification, proof-audit adversarials, clean
   manual fixture path/dist validation, literal manual first-proof layout,
   compatibility fixtures, domain contracts, refund/stateful/arithmetic/
@@ -103,8 +103,9 @@ only; branch pushed for review, no tag or publication):
   release-candidate validation.
 - `composer validate --strict`: `./composer.json is valid` (no warnings; no
   explicit `version` field).
-- `composer test:unit` (`--exclude-group=lean`): verified the non-Lean subset
-  skips `lean`-grouped tests and passes.
+- `composer test:unit` (`--exclude-group=lean`): `Tests: 149 passed
+  (2775 assertions).` Verified the non-Lean subset skips `lean`-grouped tests
+  and passes.
 - `php scripts/check-toolchain.php`: `Resolved Pest: v5.4.0 (tested 5.4.x)`,
   `Pinned Lean: leanprover/lean4:v4.37.1 (verified 4.37.1)`.
 - `php scripts/verify-self-theorems.php --manifest=lean/self-verification-manifest.json --project=.`:
@@ -120,7 +121,8 @@ only; branch pushed for review, no tag or publication):
   `Proof audit adversarial fixtures passed: vacuous assumptions, mismatched
   declarations, stale artifacts and unsupported syntax fail closed.`
 - `php fixtures/manual/validate.php`:
-  `1.0 manual clean fixture validated for 1.0.0 (path repository): ...` and
+  `1.0 manual clean fixture validated for 1.0.0 (path repository): installation,
+  first proof, counterexample replay and conformance passed.` and
   `1.0 manual clean fixture validated for 1.0.0 (dist archive): installation,
   first proof, counterexample replay and conformance passed.`
 - `php fixtures/release-candidate/validate.php`:

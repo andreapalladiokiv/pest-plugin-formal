@@ -153,9 +153,13 @@ registry in a clean project.
 
 The supported/tested matrix is PHP 8.4 and 8.5, Pest 5.4.x, Lean 4.37.1 via
 elan on 64-bit Linux/POSIX; optional PHPStan 2.1 and pinned Z3 4.13.4 are not
-required. Local release preparation on PHP 8.4 passed the full Pest suite
-(`224 passed`, `3404 assertions`), `lake build Formal`, the independent
-self-verification Lean check (`15 theorem(s)`), self-verification red
+required; the main CI job also installs pinned Z3 4.13.4 to exercise the
+opt-in benchmark/adapter tests. Local release preparation on PHP 8.4 passed
+the full Pest suite (`252 passed`, `3853 assertions`), the non-Lean subset via
+`composer test:unit` (`149 passed`, `2775 assertions`), `composer validate
+--strict`, the toolchain assertion (`Pest v5.4.0` and `Lean 4.37.1`),
+`lake build Formal`, the independent self-verification Lean check (`15
+theorem(s)`), self-verification red
 mutations, proof-audit adversarial script, manual clean fixture (path and dist
 channels), release-candidate validation, release-1.0 path repository and real
 composer dist archive validation (proof, conformance, replay and default-path
