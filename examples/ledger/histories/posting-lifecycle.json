@@ -1,0 +1,49 @@
+{
+    "format": "pest-formal-ledger-history",
+    "version": 1,
+    "name": "posting-lifecycle",
+    "steps": [
+        {
+            "id": "1",
+            "source": "revenue",
+            "destination": "cash",
+            "minorUnits": "5000",
+            "currency": "USD"
+        },
+        {
+            "id": "2",
+            "source": "cash",
+            "destination": "receivable",
+            "minorUnits": "2000",
+            "currency": "USD"
+        },
+        {
+            "id": "1",
+            "source": "revenue",
+            "destination": "cash",
+            "minorUnits": "5000",
+            "currency": "USD"
+        },
+        {
+            "id": "3",
+            "source": "revenue",
+            "destination": "cash",
+            "minorUnits": "700",
+            "currency": "EUR"
+        },
+        {
+            "id": "4",
+            "source": "cash",
+            "destination": "cash",
+            "minorUnits": "100",
+            "currency": "USD"
+        },
+        {
+            "id": "5",
+            "source": "revenue",
+            "destination": "cash",
+            "minorUnits": "0",
+            "currency": "USD"
+        }
+    ]
+}
