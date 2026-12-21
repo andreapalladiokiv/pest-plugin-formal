@@ -25,19 +25,22 @@ final class StatefulSpecification
     /** @var list<StatefulInvariant> */
     public readonly array $invariants;
 
+    /** @var list<StatefulCommand> */
+    public readonly array $commands;
+
     /**
-     * @param  list<InitialState>  $initialStates
-     * @param  list<StatefulCommand>  $commands
-     * @param  list<string>  $outcomes
+     * @param  list<mixed>  $initialStates
+     * @param  list<mixed>  $commands
+     * @param  list<mixed>  $outcomes
      * @param  Closure(mixed, StatefulCommand): bool  $admissible
-     * @param  Closure(mixed, StatefulCommand, string): (StatefulEvent|list<StatefulEvent>)  $eventFor
+     * @param  Closure(mixed, StatefulCommand, string): mixed  $eventFor
      * @param  Closure(mixed, StatefulEvent): mixed  $applyEvent
-     * @param  list<StatefulInvariant>  $invariants
+     * @param  list<mixed>  $invariants
      */
     public function __construct(
         public readonly string $name,
         array $initialStates,
-        public readonly array $commands,
+        array $commands,
         array $outcomes,
         private readonly Closure $admissible,
         private readonly Closure $eventFor,
@@ -53,6 +56,7 @@ final class StatefulSpecification
         }
 
         $initialNames = [];
+        $resolvedInitialStates = [];
 
         foreach ($initialStates as $initial) {
             if (! $initial instanceof InitialState) {
@@ -64,16 +68,21 @@ final class StatefulSpecification
             }
 
             $initialNames[$initial->name] = true;
+            $resolvedInitialStates[] = $initial;
         }
 
-        $this->initialStates = array_values($initialStates);
+        $this->initialStates = $resolvedInitialStates;
+        $resolvedCommands = [];
 
         foreach ($commands as $command) {
             if (! $command instanceof StatefulCommand) {
                 throw new InvalidArgumentException('Commands must be StatefulCommand instances.');
             }
+
+            $resolvedCommands[] = $command;
         }
 
+        $this->commands = $resolvedCommands;
         $resolvedOutcomes = [];
 
         foreach ($outcomes as $outcome) {
@@ -95,6 +104,7 @@ final class StatefulSpecification
         $this->outcomes = $resolvedOutcomes;
 
         $invariantNames = [];
+        $resolvedInvariants = [];
 
         foreach ($invariants as $invariant) {
             if (! $invariant instanceof StatefulInvariant) {
@@ -106,9 +116,10 @@ final class StatefulSpecification
             }
 
             $invariantNames[$invariant->name] = true;
+            $resolvedInvariants[] = $invariant;
         }
 
-        $this->invariants = array_values($invariants);
+        $this->invariants = $resolvedInvariants;
     }
 
     public function initialState(?string $name = null): mixed

@@ -7,6 +7,7 @@ namespace Pest\Formal\Source;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
+use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;
@@ -74,7 +75,14 @@ final class SourceMethodLocator
         $tokens = array_values($parser->getTokens());
         $traverser = new NodeTraverser;
         $traverser->addVisitor(new NameResolver);
-        $statements = $traverser->traverse($statements);
+        $traversedStatements = $traverser->traverse($statements);
+        $statements = [];
+
+        foreach ($traversedStatements as $traversedStatement) {
+            if ($traversedStatement instanceof Stmt) {
+                $statements[] = $traversedStatement;
+            }
+        }
 
         $classNode = null;
 
@@ -215,7 +223,7 @@ final class SourceMethodLocator
     }
 
     /**
-     * @param  list<\PhpParser\Node\AttributeGroup>  $groups
+     * @param  array<\PhpParser\Node\AttributeGroup>  $groups
      */
     private function attributeText(array $groups, string $sourceCode): string
     {

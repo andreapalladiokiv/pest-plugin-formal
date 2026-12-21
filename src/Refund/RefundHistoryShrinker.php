@@ -52,7 +52,7 @@ final class RefundHistoryShrinker
         $budgetExhausted = false;
         $changed = true;
 
-        while ($changed && ! $budgetExhausted) {
+        while ($changed) {
             $changed = false;
             $count = count($current->commands);
 

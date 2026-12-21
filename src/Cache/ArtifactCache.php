@@ -46,7 +46,7 @@ final class ArtifactCache
         }
 
         $cwd = getcwd();
-        $base = $cwd === false || $cwd === '' ? '.' : $cwd;
+        $base = $cwd === false ? '.' : $cwd;
 
         return new self(rtrim($base, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.formal-cache');
     }
@@ -197,6 +197,9 @@ final class ArtifactCache
             .DIRECTORY_SEPARATOR.$key.'.lock';
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
     private function writeUnlocked(string $namespace, string $key, array $payload): bool
     {
         $path = $this->artifactPath($namespace, $key);
@@ -209,7 +212,13 @@ final class ArtifactCache
         // A previous writer may have been interrupted after creating its
         // temporary file. Writers for this key are serialized by the lock, so
         // removing those leftovers is safe.
-        foreach (glob($path.'.*.tmp') ?: [] as $stale) {
+        $staleTemporaryFiles = glob($path.'.*.tmp');
+
+        if ($staleTemporaryFiles === false) {
+            $staleTemporaryFiles = [];
+        }
+
+        foreach ($staleTemporaryFiles as $stale) {
             @unlink($stale);
         }
 

@@ -172,7 +172,7 @@ final class LeanObligationGenerator
     }
 
     /**
-     * @param  array<string, FiniteEnum>  $enums
+     * @param  array<string, string>  $names
      */
     private function proofTactic(PropertySpecification $property, array $names): string
     {

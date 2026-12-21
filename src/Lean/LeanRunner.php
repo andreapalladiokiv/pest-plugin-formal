@@ -252,7 +252,13 @@ final class LeanRunner
     {
         $payload = null;
 
-        foreach (preg_split('/\R/', $stdout) ?: [] as $line) {
+        $lines = preg_split('/\R/', $stdout);
+
+        if ($lines === false) {
+            $lines = [];
+        }
+
+        foreach ($lines as $line) {
             if (! str_starts_with($line, self::JSON_MARKER)) {
                 continue;
             }

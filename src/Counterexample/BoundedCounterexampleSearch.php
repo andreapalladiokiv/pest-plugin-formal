@@ -65,7 +65,7 @@ final readonly class BoundedCounterexampleSearch
                     );
                 }
 
-                $enumDomains[$binding->name] = array_values($cases);
+                $enumDomains[$binding->name] = $cases;
             }
         } catch (InvalidArgumentException $exception) {
             return new SearchResult(

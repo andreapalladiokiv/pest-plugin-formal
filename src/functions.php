@@ -24,6 +24,18 @@ use Pest\Formal\Refund\ScenarioFixture;
 use Pest\Formal\Witness\Witness;
 use Pest\PendingCalls\TestCall;
 
+/**
+ * @internal
+ */
+function pestFormalTestCall(mixed $test): TestCall
+{
+    if (! $test instanceof TestCall) {
+        throw new \LogicException('Pest did not create a test call.');
+    }
+
+    return $test;
+}
+
 if (! function_exists(__NAMESPACE__.'\prove')) {
     /**
      * Registers a Pest test that verifies a named Lean theorem.
@@ -41,11 +53,7 @@ if (! function_exists(__NAMESPACE__.'\prove')) {
             $definition->assertVerified();
         });
 
-        if (! $test instanceof TestCall) {
-            throw new \LogicException('Pest did not create a proof test call.');
-        }
-
-        return new PendingProof($test, $definition);
+        return new PendingProof(pestFormalTestCall($test), $definition);
     }
 }
 
@@ -86,14 +94,10 @@ if (! function_exists(__NAMESPACE__.'\domainContract')) {
                 throw new DomainContractViolation($report);
             }
 
-            \PHPUnit\Framework\Assert::assertTrue(true);
+            \PHPUnit\Framework\Assert::assertTrue($report->isValid());
         });
 
-        if (! $test instanceof TestCall) {
-            throw new \LogicException('Pest did not create a domain contract test call.');
-        }
-
-        return $test;
+        return pestFormalTestCall($test);
     }
 }
 
@@ -154,14 +158,10 @@ if (! function_exists(__NAMESPACE__.'\conform')) {
                 throw new ConformanceFailed($report);
             }
 
-            \PHPUnit\Framework\Assert::assertTrue(true);
+            \PHPUnit\Framework\Assert::assertTrue($report->isSuccessful());
         });
 
-        if (! $test instanceof TestCall) {
-            throw new \LogicException('Pest did not create a conformance test call.');
-        }
-
-        return $test;
+        return pestFormalTestCall($test);
     }
 }
 
@@ -198,13 +198,9 @@ if (! function_exists(__NAMESPACE__.'\counterexample')) {
                 throw new CounterexampleReplayFailed($result);
             }
 
-            \PHPUnit\Framework\Assert::assertTrue(true);
+            \PHPUnit\Framework\Assert::assertTrue($result->isRefuted());
         });
 
-        if (! $test instanceof TestCall) {
-            throw new \LogicException('Pest did not create a counterexample test call.');
-        }
-
-        return $test;
+        return pestFormalTestCall($test);
     }
 }

@@ -105,12 +105,17 @@ final readonly class SmtValueParser
         }
 
         if (is_array($raw) && count($raw) === 2 && $raw[0] === '+' && is_string($raw[1]) && ctype_digit($raw[1])) {
-            return ltrim($raw[1], '0') ?: '0';
+            $digits = ltrim($raw[1], '0');
+
+            return $digits === '' ? '0' : $digits;
         }
 
         throw new InvalidArgumentException('Solver returned a non-integer value for an Int variable.');
     }
 
+    /**
+     * @return string|list<mixed>
+     */
     private function parseAtomOrList(string $input, int &$offset): string|array
     {
         $length = strlen($input);

@@ -41,7 +41,7 @@ final class RefundMachine implements RefundImplementation
         return new StatefulSpecification(
             name: 'refund',
             initialStates: [new InitialState('initial', $initial)],
-            commands: array_values($commands),
+            commands: $commands,
             outcomes: $outcomes ?? Outcome::values(),
             admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
                 && self::admissible($state, $command),

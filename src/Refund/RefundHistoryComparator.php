@@ -18,6 +18,9 @@ final class RefundHistoryComparator
         private readonly RefundReplayer $replayer = new RefundReplayer,
     ) {}
 
+    /**
+     * @param  array<mixed>|null  $splitPoints
+     */
     public function compare(
         RefundHistory $history,
         RefundImplementation $implementation,
@@ -128,7 +131,7 @@ final class RefundHistoryComparator
             return false;
         }
 
-        foreach (array_values($expected) as $index => $step) {
+        foreach ($expected as $index => $step) {
             $other = $observed[$index] ?? null;
 
             if ($other === null || $other->kind !== $step->kind || ! $other->state->equals($step->state)) {

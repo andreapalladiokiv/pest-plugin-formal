@@ -19,7 +19,7 @@ const MANIFEST_VERSION = 1;
 /**
  * @param  list<string>  $arguments
  */
-function usage(array $arguments): never
+function selfTheoremUsage(array $arguments): never
 {
     $program = $arguments[0] ?? 'scripts/verify-self-theorems.php';
     fwrite(STDERR, "Usage:\n");
@@ -27,7 +27,7 @@ function usage(array $arguments): never
     exit(2);
 }
 
-function findExecutable(string $name): ?string
+function selfTheoremFindExecutable(string $name): ?string
 {
     $path = getenv('PATH');
 
@@ -56,14 +56,14 @@ function findExecutable(string $name): ?string
  * @param  array<string, string>  $environment
  * @return array{exitCode: ?int, timedOut: bool, stdout: string, stderr: string}
  */
-function runCommand(array $command, string $workingDirectory, array $environment = [], float $timeoutSeconds = 300.0): array
+function selfTheoremRunCommand(array $command, string $workingDirectory, array $environment = [], float $timeoutSeconds = 300.0): array
 {
     $descriptors = [
         0 => ['pipe', 'r'],
         1 => ['pipe', 'w'],
         2 => ['pipe', 'w'],
     ];
-    $setsid = PHP_OS_FAMILY === 'Windows' ? null : findExecutable('setsid');
+    $setsid = PHP_OS_FAMILY === 'Windows' ? null : selfTheoremFindExecutable('setsid');
     $processCommand = $setsid === null ? $command : [$setsid, ...$command];
     $processEnvironment = $environment === [] ? null : array_merge(getenv(), $environment);
     $process = proc_open($processCommand, $descriptors, $pipes, $workingDirectory, $processEnvironment);
@@ -79,7 +79,7 @@ function runCommand(array $command, string $workingDirectory, array $environment
     $stderr = '';
     $deadline = microtime(true) + max(0.001, $timeoutSeconds);
     $timedOut = false;
-    $exitCode = null;
+    $exitCode = 0;
 
     while (true) {
         $status = proc_get_status($process);
@@ -108,7 +108,7 @@ function runCommand(array $command, string $workingDirectory, array $environment
 
         if (microtime(true) >= $deadline) {
             $timedOut = true;
-            $pid = (int) ($status['pid'] ?? 0);
+            $pid = $status['pid'];
 
             if ($pid > 0 && function_exists('posix_kill')) {
                 @posix_kill(-$pid, 9);
@@ -150,12 +150,12 @@ function runCommand(array $command, string $workingDirectory, array $environment
     fclose($pipes[2]);
     $closedExitCode = proc_close($process);
 
-    if (! $timedOut && ($exitCode === null || $exitCode === -1)) {
+    if (! $timedOut && $exitCode === -1) {
         $exitCode = $closedExitCode;
     }
 
     return [
-        'exitCode' => $timedOut ? null : ($exitCode ?? $closedExitCode),
+        'exitCode' => $timedOut ? null : $exitCode,
         'timedOut' => $timedOut,
         'stdout' => $stdout,
         'stderr' => $stderr,
@@ -169,7 +169,7 @@ function runCommand(array $command, string $workingDirectory, array $environment
  *     theorems: list<array{name: string, type: string, required: bool}>
  * }
  */
-function loadManifest(string $path): array
+function selfTheoremLoadManifest(string $path): array
 {
     if (! is_file($path)) {
         fwrite(STDERR, "Self-verification manifest not found: {$path}\n");
@@ -266,7 +266,7 @@ function loadManifest(string $path): array
 /**
  * @param  list<string>  $values
  */
-function leanStringList(array $values, string $indent = '  '): string
+function selfTheoremLeanStringList(array $values, string $indent = '  '): string
 {
     $lines = [];
 
@@ -280,7 +280,7 @@ function leanStringList(array $values, string $indent = '  '): string
 /**
  * @param  list<array{name: string, type: string, required: bool}>  $theorems
  */
-function leanTheoremList(array $theorems): string
+function selfTheoremLeanTheoremList(array $theorems): string
 {
     $lines = [];
 
@@ -299,8 +299,9 @@ function leanTheoremList(array $theorems): string
 
 /**
  * @param  list<string>  $arguments
+ * @return array{manifest: string, project: string, module: string|null, build: bool, timeout: float}
  */
-function parseArguments(array $arguments): array
+function selfTheoremParseArguments(array $arguments): array
 {
     $options = [
         'manifest' => dirname(__DIR__).'/lean/self-verification-manifest.json',
@@ -315,7 +316,7 @@ function parseArguments(array $arguments): array
         $argument = $arguments[$index];
 
         if ($argument === '--help' || $argument === '-h') {
-            usage($arguments);
+            selfTheoremUsage($arguments);
         }
 
         if ($argument === '--no-build') {
@@ -351,7 +352,7 @@ function parseArguments(array $arguments): array
         }
 
         fwrite(STDERR, "Unknown argument: {$argument}\n");
-        usage($arguments);
+        selfTheoremUsage($arguments);
     }
 
     if (! is_dir($options['project'])) {
@@ -367,7 +368,7 @@ function parseArguments(array $arguments): array
     return $options;
 }
 
-$options = parseArguments($argv);
+$options = selfTheoremParseArguments($argv);
 $manifestPath = realpath($options['manifest']);
 
 if ($manifestPath === false) {
@@ -382,11 +383,11 @@ if ($projectDirectory === false) {
     exit(2);
 }
 
-$manifest = loadManifest($manifestPath);
+$manifest = selfTheoremLoadManifest($manifestPath);
 $module = $options['module'] ?? $manifest['module'];
 
 if ($options['build']) {
-    $build = runCommand(['lake', 'build', $module], $projectDirectory, [], $options['timeout']);
+    $build = selfTheoremRunCommand(['lake', 'build', $module], $projectDirectory, [], $options['timeout']);
 
     if ($build['timedOut']) {
         fwrite(STDERR, "Lean build timed out after {$options['timeout']} seconds.\n");
@@ -415,10 +416,10 @@ $checkerPath = $runDirectory.'/CheckSelfTheorems.lean';
 $checkerSource = "import {$module}\n"
     ."import Lean\n\n"
     ."def expectedTheorems : List (String × String × Bool) := [\n"
-    .leanTheoremList($manifest['theorems'])."\n"
+    .selfTheoremLeanTheoremList($manifest['theorems'])."\n"
     ."]\n\n"
     ."def allowedAxioms : List String := [\n"
-    .leanStringList($manifest['allowedAxioms'])."\n"
+    .selfTheoremLeanStringList($manifest['allowedAxioms'])."\n"
     ."]\n\n"
     .$inspectorTemplate;
 $check = null;
@@ -428,7 +429,7 @@ try {
     if (file_put_contents($checkerPath, $checkerSource) === false) {
         $writeFailed = true;
     } else {
-        $check = runCommand(['lake', 'env', 'lean', $checkerPath], $projectDirectory, [], $options['timeout']);
+        $check = selfTheoremRunCommand(['lake', 'env', 'lean', $checkerPath], $projectDirectory, [], $options['timeout']);
     }
 } finally {
     @unlink($checkerPath);
@@ -436,7 +437,7 @@ try {
     @rmdir($checkerRoot);
 }
 
-if ($writeFailed || $check === null) {
+if ($writeFailed) {
     fwrite(STDERR, "Unable to write independent Lean checker: {$checkerPath}\n");
     exit(2);
 }

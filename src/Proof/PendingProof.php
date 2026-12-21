@@ -13,10 +13,20 @@ use Pest\PendingCalls\TestCall;
  */
 final class PendingProof
 {
+    /**
+     * Pest's TestCall registers itself from __destruct(), so this reference
+     * must stay alive for the lifetime of the pending proof.
+     *
+     * @phpstan-ignore property.onlyWritten
+     */
+    private readonly TestCall $test;
+
     public function __construct(
-        private readonly TestCall $test,
+        TestCall $test,
         private readonly ProofDefinition $definition,
-    ) {}
+    ) {
+        $this->test = $test;
+    }
 
     public function in(string $projectDirectory): self
     {

@@ -132,7 +132,7 @@ final readonly class BigInteger
             $carry = intdiv($carry, 10);
         }
 
-        $magnitude = ltrim(implode('', array_reverse($digits)), '0') ?: '0';
+        $magnitude = self::trimLeadingZeros(implode('', array_reverse($digits)));
 
         if ($magnitude === '0') {
             return self::zero();
@@ -236,7 +236,7 @@ final readonly class BigInteger
             $quotient .= (string) $count;
         }
 
-        return ltrim($quotient, '0') ?: '0';
+        return self::trimLeadingZeros($quotient);
     }
 
     private static function compareMagnitude(string $left, string $right): int
@@ -266,7 +266,7 @@ final readonly class BigInteger
             $carry = intdiv($sum, 10);
         }
 
-        return ltrim(implode('', array_reverse($digits)), '0') ?: '0';
+        return self::trimLeadingZeros(implode('', array_reverse($digits)));
     }
 
     /**
@@ -293,6 +293,13 @@ final readonly class BigInteger
             $digits[] = (string) $difference;
         }
 
-        return ltrim(implode('', array_reverse($digits)), '0') ?: '0';
+        return self::trimLeadingZeros(implode('', array_reverse($digits)));
+    }
+
+    private static function trimLeadingZeros(string $digits): string
+    {
+        $trimmed = ltrim($digits, '0');
+
+        return $trimmed === '' ? '0' : $trimmed;
     }
 }

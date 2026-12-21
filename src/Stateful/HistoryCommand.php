@@ -14,14 +14,17 @@ use InvalidArgumentException;
   */
 final readonly class HistoryCommand
 {
+    /** @var list<string> */
+    public readonly array $dependsOn;
+
     /**
-     * @param  list<string>  $dependsOn
+     * @param  list<mixed>  $dependsOn
      */
     public function __construct(
         public string $key,
         public StatefulCommand $command,
         public string $outcome,
-        public array $dependsOn = [],
+        array $dependsOn = [],
     ) {
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]*$/', $key) !== 1) {
             throw new InvalidArgumentException("Invalid history command key: {$key}");
@@ -32,6 +35,7 @@ final readonly class HistoryCommand
         }
 
         $seen = [];
+        $resolvedDependencies = [];
 
         foreach ($dependsOn as $dependency) {
             if (! is_string($dependency) || $dependency === '') {
@@ -47,7 +51,10 @@ final readonly class HistoryCommand
             }
 
             $seen[$dependency] = true;
+            $resolvedDependencies[] = $dependency;
         }
+
+        $this->dependsOn = $resolvedDependencies;
     }
 
     /**

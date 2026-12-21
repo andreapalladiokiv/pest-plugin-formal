@@ -66,8 +66,18 @@ final readonly class TypedAssignment
     public function toArray(): array
     {
         if ($this->type === ExpressionType::Integer) {
+            if (! is_int($this->value)) {
+                throw new InvalidWitnessException("Integer assignment {$this->name} is missing its int value.");
+            }
+
             $value = (string) $this->value;
-        } elseif ($this->type === ExpressionType::Enum) {
+        } elseif ($this->type === ExpressionType::Boolean) {
+            if (! is_bool($this->value)) {
+                throw new InvalidWitnessException("Boolean assignment {$this->name} is missing its bool value.");
+            }
+
+            $value = $this->value;
+        } else {
             if (! $this->value instanceof \UnitEnum) {
                 throw new InvalidWitnessException("Enum assignment {$this->name} is missing its enum case.");
             }
@@ -78,8 +88,6 @@ final readonly class TypedAssignment
                 'enumClass' => $this->value::class,
                 'case' => $this->value->name,
             ];
-        } else {
-            $value = $this->value;
         }
 
         return [

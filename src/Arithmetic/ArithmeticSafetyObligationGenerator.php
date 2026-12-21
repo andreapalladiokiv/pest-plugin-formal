@@ -207,7 +207,11 @@ final class ArithmeticSafetyObligationGenerator
     {
         $introNames = array_map(static fn (VariableBinding $binding): string => $names[$binding->name], $bindings);
         $intro = $introNames === [] ? 'h' : implode(' ', [...$introNames, 'h']);
-        $lines = preg_split('/\R/', trim($proof)) ?: ['omega'];
+        $lines = preg_split('/\R/', trim($proof));
+
+        if ($lines === false) {
+            $lines = ['omega'];
+        }
         $indented = implode("\n", array_map(static fn (string $line): string => '  '.$line, $lines));
 
         return "theorem {$theorem} : {$proposition} := by\n"
@@ -306,6 +310,7 @@ final class ArithmeticSafetyObligationGenerator
     }
 
     /**
+     * @param  array<string, array{lo: BigInteger, hi: BigInteger}>  $variableBounds
      * @return array{lo: BigInteger, hi: BigInteger}|null
      */
     private function interval(ArithmeticExpression $expression, array $variableBounds): ?array

@@ -128,7 +128,7 @@ final class ProofVerificationCache
                 'name' => $result->inspection->name,
                 'kind' => $result->inspection->kind->value,
                 'proposition' => $result->inspection->proposition,
-                'axioms' => array_values($result->inspection->axioms),
+                'axioms' => $result->inspection->axioms,
                 'statementMatches' => $result->inspection->statementMatches,
                 'expectedError' => $result->inspection->expectedError,
             ],
@@ -142,7 +142,7 @@ final class ProofVerificationCache
                 'message' => $diagnostic->message,
                 'raw' => $diagnostic->raw,
             ], $result->diagnostics),
-            'disallowedAxioms' => array_values($result->disallowedAxioms),
+            'disallowedAxioms' => $result->disallowedAxioms,
             'message' => $result->message,
         ];
     }

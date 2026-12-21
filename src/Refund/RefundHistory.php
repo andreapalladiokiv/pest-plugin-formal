@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use JsonException;
 use Pest\Formal\Refund\IntegerCodec;
 use Pest\Formal\Stateful\HistoryCommand;
+use Pest\Formal\Stateful\StatefulCommand;
 
 /**
  * Replayable refund history loaded from or saved to disk. Keys and dependencies
@@ -24,7 +25,7 @@ final readonly class RefundHistory
     public readonly array $commands;
 
     /**
-     * @param  list<HistoryCommand>  $commands
+     * @param  array<HistoryCommand>  $commands
      */
     public function __construct(
         public readonly int $captured,
@@ -70,6 +71,9 @@ final readonly class RefundHistory
         return array_map(static fn (HistoryCommand $command): StatefulCommand => $command->command, $this->commands);
     }
 
+    /**
+     * @param  array<HistoryCommand>  $commands
+     */
     public function withCommands(array $commands): self
     {
         return new self($this->captured, array_values($commands), $this->name);
@@ -182,6 +186,9 @@ final readonly class RefundHistory
         }
     }
 
+    /**
+     * @param  list<mixed>  $commands
+     */
     private function validateCommands(array $commands): void
     {
         $seenKeys = [];

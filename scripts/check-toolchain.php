@@ -52,6 +52,7 @@ function toolchainFail(string $message): never
 }
 
 /**
+ * @param  list<string>  $command
  * @return array{exitCode: int, output: string}
  */
 function runToolCommand(array $command): array
@@ -85,11 +86,14 @@ function pestConstraintRestrictsTo54(string $constraint): bool
     return in_array($constraint, [EXPECTED_PEST_CONSTRAINT, '5.4.*'], true);
 }
 
+$fixtureComposerFiles = glob($root.'/fixtures/*/composer.json');
+$nestedFixtureComposerFiles = glob($root.'/fixtures/*/*/composer.json');
+$exampleComposerFiles = glob($root.'/examples/*/composer.json');
 $composerFiles = array_values(array_unique(array_filter(array_merge(
     [$root.'/composer.json'],
-    glob($root.'/fixtures/*/composer.json') ?: [],
-    glob($root.'/fixtures/*/*/composer.json') ?: [],
-    glob($root.'/examples/*/composer.json') ?: [],
+    $fixtureComposerFiles === false ? [] : $fixtureComposerFiles,
+    $nestedFixtureComposerFiles === false ? [] : $nestedFixtureComposerFiles,
+    $exampleComposerFiles === false ? [] : $exampleComposerFiles,
 ), 'is_file')));
 
 if ($composerFiles === []) {

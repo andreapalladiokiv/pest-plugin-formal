@@ -244,7 +244,6 @@ final readonly class CheckManifest
             }
         }
 
-        /** @var list<string> $axioms */
         return new AxiomPolicy($axioms);
     }
 

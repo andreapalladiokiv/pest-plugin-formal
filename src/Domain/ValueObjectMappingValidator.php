@@ -32,6 +32,13 @@ final class ValueObjectMappingValidator
     {
         $located = $this->locator->locate($class);
         $classNode = $located->classNode;
+        if (! class_exists($class)) {
+            throw new DomainDefinitionException(
+                $located->span,
+                "Value object {$class} is not a loadable class.",
+            );
+        }
+
         $reflection = new ReflectionClass($class);
 
         if ($classNode->extends !== null) {
@@ -64,8 +71,8 @@ final class ValueObjectMappingValidator
                     );
                 }
 
-                foreach ($statement->vars as $var) {
-                    $name = $var->name->toString();
+                foreach ($statement->props as $propertyItem) {
+                    $name = $propertyItem->name->toString();
                     $readonly = $readonlyClass || $statement->isReadonly();
 
                     if (! $readonly) {

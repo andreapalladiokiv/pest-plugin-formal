@@ -25,7 +25,7 @@ final class OptimizedRefundAccounting
         $seenIds = [];
         $path = [];
 
-        foreach (array_values($steps) as $index => $step) {
+        foreach ($steps as $index => $step) {
             $request = $step->request;
             $outcome = $step->outcome;
 

@@ -9,9 +9,6 @@ namespace Pest\Formal\Lean;
  */
 final readonly class ProcessOutcome
 {
-    /**
-     * @param  array<string, string|false>  $environment
-     */
     public function __construct(
         public bool $started,
         public bool $timedOut,

@@ -20,13 +20,16 @@ final readonly class PropertyIdentity
 {
     public const string ALGORITHM = 'sha256-v1';
 
+    /** @var list<array{name: string, type: ExpressionType, enumClass?: string|null}> */
+    public readonly array $bindings;
+
     /**
-     * @param  list<array{name: string, type: ExpressionType, enumClass?: string|null}>  $bindings
+     * @param  list<mixed>  $bindings
      */
     public function __construct(
         public string $name,
         public string $fingerprint,
-        public array $bindings = [],
+        array $bindings = [],
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Property identity name must not be empty.');
@@ -37,15 +40,24 @@ final readonly class PropertyIdentity
         }
 
         $seen = [];
+        $resolvedBindings = [];
 
         foreach ($bindings as $index => $binding) {
-            if (! isset($binding['name'], $binding['type']) || ! is_string($binding['name']) || ! $binding['type'] instanceof ExpressionType) {
+            if (! is_array($binding)
+                || ! isset($binding['name'], $binding['type'])
+                || ! is_string($binding['name'])
+                || ! $binding['type'] instanceof ExpressionType) {
                 throw new InvalidArgumentException("Invalid binding at property identity index {$index}.");
             }
 
-            if (array_key_exists('enumClass', $binding) && $binding['enumClass'] !== null
-                && (! is_string($binding['enumClass']) || trim($binding['enumClass']) === '')) {
-                throw new InvalidArgumentException("Invalid enum class at property identity index {$index}.");
+            $resolvedBinding = ['name' => $binding['name'], 'type' => $binding['type']];
+
+            if (array_key_exists('enumClass', $binding) && $binding['enumClass'] !== null) {
+                if (! is_string($binding['enumClass']) || trim($binding['enumClass']) === '') {
+                    throw new InvalidArgumentException("Invalid enum class at property identity index {$index}.");
+                }
+
+                $resolvedBinding['enumClass'] = $binding['enumClass'];
             }
 
             if (isset($seen[$binding['name']])) {
@@ -53,7 +65,10 @@ final readonly class PropertyIdentity
             }
 
             $seen[$binding['name']] = true;
+            $resolvedBindings[] = $resolvedBinding;
         }
+
+        $this->bindings = $resolvedBindings;
     }
 
     public static function fromSpecification(PropertySpecification $property): self

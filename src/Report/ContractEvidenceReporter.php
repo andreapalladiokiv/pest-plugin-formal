@@ -185,7 +185,7 @@ final class ContractEvidenceReporter
      * sampled evidence only, never a universal proof.
      *
      * @param  Closure(mixed...): mixed  $method
-     * @param  list<array<string, mixed>>  $samples
+     * @param  list<mixed>  $samples
      * @param  list<string>  $extraAssumptions
      */
     public function sampledPhpCheck(
@@ -225,7 +225,7 @@ final class ContractEvidenceReporter
         $skipped = 0;
         $failure = null;
 
-        foreach (array_values($samples) as $index => $sample) {
+        foreach ($samples as $index => $sample) {
             if (! is_array($sample)) {
                 throw new InvalidArgumentException("Sample at index {$index} must be an associative array of parameter assignments.");
             }
@@ -685,7 +685,7 @@ final class ContractEvidenceReporter
     }
 
     /**
-     * @param  array<string, mixed>  $sample
+     * @param  array<array-key, mixed>  $sample
      * @return array<string, int|bool>
      */
     private function normalizeSample(MethodContract $contract, array $sample): array

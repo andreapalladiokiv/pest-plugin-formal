@@ -186,7 +186,7 @@ final class VariableEnvironment
                 $this->check($arm->result);
             }
 
-            $enum = \Pest\Formal\Domain\FiniteEnum::fromClass((string) $subjectClass);
+            $enum = \Pest\Formal\Domain\FiniteEnum::fromClass($subjectClass);
 
             foreach ($enum->cases as $case) {
                 if (! isset($seen[$case->name])) {

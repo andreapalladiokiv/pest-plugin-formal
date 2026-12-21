@@ -114,7 +114,7 @@ final readonly class DeclaredSemantics
     }
 
     /**
-     * @param  array<string, BigDecimal|bool>|array<string, BigInteger|bool>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
      */
     private function evaluateExpression(Expression $expression, array $environment): BigInteger|bool|EnumValue
     {
@@ -202,7 +202,7 @@ final readonly class DeclaredSemantics
     }
 
     /**
-     * @param  array<string, BigInteger|bool>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
      */
     private function evaluateBinary(BinaryExpression $expression, array $environment): BigInteger|bool
     {
@@ -245,7 +245,12 @@ final readonly class DeclaredSemantics
             throw new InvalidArgumentException("Operator {$expression->operator->value} requires integer operands.");
         }
 
-        return match ($expression->operator) {
+        return self::evaluateIntegerOperator($expression->operator, $left, $right);
+    }
+
+    private static function evaluateIntegerOperator(BinaryOperator $operator, BigInteger $left, BigInteger $right): BigInteger|bool
+    {
+        return match ($operator) {
             BinaryOperator::Add => $left->add($right),
             BinaryOperator::Subtract => $left->subtract($right),
             BinaryOperator::LessThan => $left->compareTo($right) < 0,
@@ -254,12 +259,12 @@ final readonly class DeclaredSemantics
             BinaryOperator::GreaterOrEqual => $left->compareTo($right) >= 0,
             BinaryOperator::Equal => $left->equals($right),
             BinaryOperator::NotEqual => ! $left->equals($right),
-            default => throw new InvalidArgumentException("Unsupported operator {$expression->operator->value}."),
+            default => throw new InvalidArgumentException("Unsupported operator {$operator->value}."),
         };
     }
 
     /**
-     * @param  array<string, BigInteger|bool>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
      */
     private function evaluateBoolean(Expression $expression, array $environment): bool
     {

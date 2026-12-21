@@ -28,7 +28,7 @@ final class WitnessMinimizer
     ) {}
 
     /**
-     * @param  (Closure(array<string, int|bool>, SemanticReplay): bool)|null  $preserve
+     * @param  (Closure(array<string, bool|int|\UnitEnum>, SemanticReplay): bool)|null  $preserve
      *         Optional additional predicate that must remain true for a
      *         candidate to be accepted (for example preserving PHP replay
      *         classification).

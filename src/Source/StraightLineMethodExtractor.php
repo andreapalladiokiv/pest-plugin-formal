@@ -182,7 +182,7 @@ final class StraightLineMethodExtractor
     }
 
     /**
-     * @param  list<Stmt>  $statements
+     * @param  array<Stmt>  $statements
      */
     private function hasStrictTypes(array $statements): bool
     {
@@ -227,7 +227,7 @@ final class StraightLineMethodExtractor
     }
 
     /**
-     * @param  list<Stmt>  $statements
+     * @param  array<Stmt>  $statements
      */
     private function inspectStatements(array $statements, LocatedMethod $located): ?SourceRejection
     {
@@ -265,7 +265,6 @@ final class StraightLineMethodExtractor
                 || $statement instanceof Stmt\TryCatch
                 || $statement instanceof Stmt\Goto_
                 || $statement instanceof Stmt\Label
-                || $statement instanceof Stmt\Throw_
                 || $statement instanceof Stmt\Break_
                 || $statement instanceof Stmt\Continue_) {
                 $kind = match (true) {
@@ -278,7 +277,6 @@ final class StraightLineMethodExtractor
                     $statement instanceof Stmt\TryCatch => 'try/catch',
                     $statement instanceof Stmt\Goto_ => 'goto',
                     $statement instanceof Stmt\Label => 'goto label',
-                    $statement instanceof Stmt\Throw_ => 'throw',
                     default => 'loop control',
                 };
 
@@ -403,8 +401,10 @@ final class StraightLineMethodExtractor
             }
         }
 
+        $subNodes = get_object_vars($node);
+
         foreach ($node->getSubNodeNames() as $name) {
-            $value = $node->{$name};
+            $value = $subNodes[$name] ?? null;
 
             if ($value instanceof Node) {
                 $rejection = $this->inspectForbiddenNode($value, $located);

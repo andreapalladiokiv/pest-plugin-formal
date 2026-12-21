@@ -131,6 +131,9 @@ function requireFailure(array $command, string $cwd, int $timeout = 300, ?array 
     return $output;
 }
 
+/**
+ * @param  list<string>  $needles
+ */
 function requireOutputContains(string $output, array $needles, string $label): void
 {
     foreach ($needles as $needle) {
@@ -226,7 +229,11 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
         requireOutputContains($readme, ['composer install', 'vendor/bin/pest'], "examples/{$name}/README.md");
     }
 
-    $testFiles = glob($example.'/tests/*Test.php') ?: [];
+    $testFiles = glob($example.'/tests/*Test.php');
+
+    if ($testFiles === false) {
+        $testFiles = [];
+    }
 
     if ($testFiles === []) {
         examplesFail("examples/{$name} has no tests/*Test.php files.");
@@ -235,7 +242,13 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
     $git = runCommand(['git', 'ls-files', '--', 'examples/'.$name], $root, 30);
 
     if ($git->getExitCode() === 0) {
-        foreach (preg_split('/\R/', trim($git->getOutput())) ?: [] as $tracked) {
+        $trackedLines = preg_split('/\R/', trim($git->getOutput()));
+
+        if ($trackedLines === false) {
+            $trackedLines = [];
+        }
+
+        foreach ($trackedLines as $tracked) {
             if ($tracked === '') {
                 continue;
             }
@@ -291,6 +304,7 @@ function installExample(string $example, string $name, bool $clean): void
 
 /**
  * @param  list<string>  $arguments
+ * @return list<string>
  */
 function pestCommand(string $example, array $arguments = []): array
 {
@@ -497,33 +511,31 @@ foreach (array_keys($examples) as $name) {
         continue;
     }
 
-    if ($name === 'orders') {
-        $filtered = requireSuccess(
-            pestCommand($example, ['--filter=Lean proof an order follows only the allowed status transitions']),
-            $example,
-            240,
-        );
-        requireOutputContains($filtered, ['Lean proof an order follows only the allowed status transitions'], 'examples/orders filtered');
-        $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
-        requireOutputContains($parallel, ['Tests:'], 'examples/orders parallel');
-        echo "PASS examples/orders: filtered and parallel pest\n";
+    $filtered = requireSuccess(
+        pestCommand($example, ['--filter=Lean proof an order follows only the allowed status transitions']),
+        $example,
+        240,
+    );
+    requireOutputContains($filtered, ['Lean proof an order follows only the allowed status transitions'], 'examples/orders filtered');
+    $parallel = requireSuccess(pestCommand($example, ['--parallel']), $example, 300);
+    requireOutputContains($parallel, ['Tests:'], 'examples/orders parallel');
+    echo "PASS examples/orders: filtered and parallel pest\n";
 
-        $correct = requireSuccess([
-            PHP_BINARY,
-            $example.'/replay-orders.php',
-            '--fixture=scenarios/order-lifecycle.json',
-            '--variant=correct',
-        ], $example, 60);
-        requireOutputContains($correct, ['No divergence', 'Order conformance: 4/4 scenarios, 19/19 steps passed'], 'examples/orders correct replay');
-        $mutated = requireFailure([
-            PHP_BINARY,
-            $example.'/replay-orders.php',
-            '--fixture=scenarios/order-lifecycle.json',
-            '--variant=terminal-mutation',
-        ], $example, 60);
-        requireOutputContains($mutated, ['Divergence reproduced', 'Expected: event=order.rejected', 'Observed: event=order.paid'], 'examples/orders terminal mutation replay');
-        echo "PASS examples/orders: scenario conformance and mutation\n";
-    }
+    $correct = requireSuccess([
+        PHP_BINARY,
+        $example.'/replay-orders.php',
+        '--fixture=scenarios/order-lifecycle.json',
+        '--variant=correct',
+    ], $example, 60);
+    requireOutputContains($correct, ['No divergence', 'Order conformance: 4/4 scenarios, 19/19 steps passed'], 'examples/orders correct replay');
+    $mutated = requireFailure([
+        PHP_BINARY,
+        $example.'/replay-orders.php',
+        '--fixture=scenarios/order-lifecycle.json',
+        '--variant=terminal-mutation',
+    ], $example, 60);
+    requireOutputContains($mutated, ['Divergence reproduced', 'Expected: event=order.rejected', 'Observed: event=order.paid'], 'examples/orders terminal mutation replay');
+    echo "PASS examples/orders: scenario conformance and mutation\n";
 }
 
 echo "All selected examples passed.\n";

@@ -78,7 +78,7 @@ final class ValueObjectMappingBuilder
     private function callerSpan(): SourceSpan
     {
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
-            if (! isset($frame['file'], $frame['line']) || ! is_string($frame['file'])) {
+            if (! isset($frame['file'], $frame['line'])) {
                 continue;
             }
 
@@ -86,7 +86,7 @@ final class ValueObjectMappingBuilder
                 continue;
             }
 
-            return new SourceSpan($frame['file'], max(1, (int) $frame['line']), 1, max(1, (int) $frame['line']), 1);
+            return new SourceSpan($frame['file'], max(1, $frame['line']), 1, max(1, $frame['line']), 1);
         }
 
         return new SourceSpan('unknown', 1, 1, 1, 1);

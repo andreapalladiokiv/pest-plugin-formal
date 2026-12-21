@@ -80,7 +80,8 @@ final class Z3Solver
             return $this->versionCache[$binary];
         }
 
-        $outcome = $this->processes->run([$binary, '--version'], getcwd() ?: '.', 10.0);
+        $cwd = getcwd();
+        $outcome = $this->processes->run([$binary, '--version'], $cwd === false ? '.' : $cwd, 10.0);
 
         if (! $outcome->successful()) {
             return $this->versionCache[$binary] = null;
@@ -310,7 +311,7 @@ final class Z3Solver
     private function checkScript(SmtEncoding $encoding, float $timeout): string
     {
         return implode("\n", [
-            '(set-option :timeout '.(int) max(1, (int) round($timeout * 1000)).')',
+            '(set-option :timeout '.max(1, (int) round($timeout * 1000)).')',
             '(set-option :produce-models true)',
             $encoding->declarations,
             "(assert {$encoding->assumption})",
@@ -328,7 +329,7 @@ final class Z3Solver
         $symbols = array_values($encoding->symbols);
 
         return implode("\n", [
-            '(set-option :timeout '.(int) max(1, (int) round($timeout * 1000)).')',
+            '(set-option :timeout '.max(1, (int) round($timeout * 1000)).')',
             '(set-option :produce-models true)',
             $encoding->declarations,
             "(assert {$encoding->assumption})",
@@ -346,7 +347,13 @@ final class Z3Solver
     {
         $statuses = [];
 
-        foreach (preg_split('/\R/', $stdout) ?: [] as $line) {
+        $lines = preg_split('/\R/', $stdout);
+
+        if ($lines === false) {
+            $lines = [];
+        }
+
+        foreach ($lines as $line) {
             $trimmed = trim($line);
 
             if (in_array($trimmed, ['sat', 'unsat', 'unknown'], true)) {
@@ -364,7 +371,13 @@ final class Z3Solver
     {
         $reasons = [];
 
-        foreach (preg_split('/\R/', $stdout) ?: [] as $line) {
+        $lines = preg_split('/\R/', $stdout);
+
+        if ($lines === false) {
+            $lines = [];
+        }
+
+        foreach ($lines as $line) {
             if (preg_match('/^\(:reason-unknown\s+"(.*)"\)$/', trim($line), $matches) === 1) {
                 $reasons[] = $matches[1];
             }

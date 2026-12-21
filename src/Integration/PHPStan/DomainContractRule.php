@@ -28,7 +28,7 @@ use PhpParser\Node;
 final class DomainContractRule implements Rule
 {
     /**
-     * @param  list<class-string<ValueObjectMappingProvider>>  $mappingProviders
+     * @param  list<string>  $mappingProviders
      */
     public function __construct(
         private readonly array $mappingProviders = [],
@@ -44,10 +44,6 @@ final class DomainContractRule implements Rule
      */
     public function processNode(Node $node, Scope $scope): array
     {
-        if (! $node instanceof InClassNode) {
-            return [];
-        }
-
         $classReflection = $node->getClassReflection();
         $className = $classReflection->getName();
         $registry = new ValueObjectMappingRegistry();

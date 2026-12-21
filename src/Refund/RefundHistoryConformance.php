@@ -33,8 +33,8 @@ final class RefundHistoryConformance
                 $execution = $implementation->submit($observedState, $step->request, $step->outcome);
             } catch (Throwable $exception) {
                 $expectedStep = $expected->steps[$index] ?? null;
-                $expectedKind = $expectedStep?->kind ?? StepKind::DeclinedDuplicate;
-                $expectedState = $expectedStep?->state ?? $initial;
+                $expectedKind = $expectedStep !== null ? $expectedStep->kind : StepKind::DeclinedDuplicate;
+                $expectedState = $expectedStep !== null ? $expectedStep->state : $initial;
                 $error = $exception::class.': '.$exception->getMessage();
 
                 $signature = "conformance:exception:{$expectedKind->value}";

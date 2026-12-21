@@ -44,7 +44,6 @@ final readonly class PhpArithmeticModel implements ArithmeticModel
             ArithmeticOperation::Add => $leftValue->add($rightValue),
             ArithmeticOperation::Subtract => $leftValue->subtract($rightValue),
             ArithmeticOperation::Multiply => $leftValue->multiply($rightValue),
-            ArithmeticOperation::IntDiv => throw new \LogicException('Unreachable intdiv branch.'),
         };
         $minimum = BigInteger::fromInt($this->platform->intMin);
         $maximum = BigInteger::fromInt($this->platform->intMax);

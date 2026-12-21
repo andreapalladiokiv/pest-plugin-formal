@@ -102,7 +102,7 @@ final class ClassSourceLocator
     }
 
     /**
-     * @param  list<\PhpParser\Node\Stmt>  $statements
+     * @param  array<\PhpParser\Node>  $statements
      * @return array<string, string>
      */
     private function collectImports(array $statements, string $className): array
@@ -138,7 +138,7 @@ final class ClassSourceLocator
 
         foreach ($relevant as $use) {
             $prefix = $use instanceof GroupUse ? $use->prefix->toString() : '';
-            $items = $use instanceof Use_ || $use instanceof GroupUse ? $use->uses : [];
+            $items = $use->uses;
 
             foreach ($items as $item) {
                 if ($item->type !== Use_::TYPE_NORMAL && $item->type !== Use_::TYPE_UNKNOWN) {

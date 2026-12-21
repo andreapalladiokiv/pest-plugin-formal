@@ -20,7 +20,7 @@ final readonly class StatefulLeanModel
      * @param  list<string>  $imports
      * @param  list<string>  $opens
      * @param  list<string>  $sourceFiles  Relative paths under the package lean/ directory.
-     * @param  (Closure(InitialState): string)|null  $initialStateExpression  Explicit mapper
+     * @param  (Closure(InitialState): mixed)|null  $initialStateExpression  Explicit mapper
      *         from each declared PHP initial state to its Lean state expression. Required when a
      *         specification declares multiple initial states.
      */

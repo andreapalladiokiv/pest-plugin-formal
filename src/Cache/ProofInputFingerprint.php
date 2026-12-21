@@ -156,7 +156,7 @@ final readonly class ProofInputFingerprint
             $file = self::resolveModule($module, $roots);
 
             if ($file === null) {
-                $unresolved ??= "Source file for module {$module} was not found in the Lean project.";
+                $unresolved = "Source file for module {$module} was not found in the Lean project.";
 
                 break;
             }
@@ -164,18 +164,12 @@ final readonly class ProofInputFingerprint
             $contents = @file_get_contents($file);
 
             if (! is_string($contents)) {
-                $unresolved ??= "Source file for module {$module} is unreadable: {$file}";
+                $unresolved = "Source file for module {$module} is unreadable: {$file}";
 
                 break;
             }
 
             $hash = @hash('sha256', $contents);
-
-            if (! is_string($hash)) {
-                $unresolved ??= "Unable to hash source file for module {$module}: {$file}";
-
-                break;
-            }
 
             $sources[$module] = [
                 'module' => $module,
@@ -186,7 +180,7 @@ final readonly class ProofInputFingerprint
             $imports = self::imports($contents);
 
             if ($imports === null) {
-                $unresolved ??= "Source file for module {$module} contains an unparseable or unsupported import declaration: {$file}";
+                $unresolved = "Source file for module {$module} contains an unparseable or unsupported import declaration: {$file}";
 
                 break;
             }
@@ -207,7 +201,7 @@ final readonly class ProofInputFingerprint
                         continue;
                     }
 
-                    $unresolved ??= "Import {$import} from module {$module} could not be resolved to a Lean source file.";
+                    $unresolved = "Import {$import} from module {$module} could not be resolved to a Lean source file.";
 
                     break 2;
                 }
@@ -271,9 +265,7 @@ final readonly class ProofInputFingerprint
                 continue;
             }
 
-            if ($candidate === 'lakefile.toml' || $candidate === 'lakefile.lean') {
-                $hasLakefile = true;
-            }
+            $hasLakefile = true;
 
             $contents = @file_get_contents($path);
 
@@ -315,7 +307,11 @@ final readonly class ProofInputFingerprint
         $packages = $directory.DIRECTORY_SEPARATOR.'.lake'.DIRECTORY_SEPARATOR.'packages';
 
         if (is_dir($packages)) {
-            $entries = @scandir($packages) ?: [];
+            $entries = @scandir($packages);
+
+            if ($entries === false) {
+                $entries = [];
+            }
 
             foreach ($entries as $entry) {
                 if ($entry === '.' || $entry === '..') {
@@ -438,10 +434,6 @@ final readonly class ProofInputFingerprint
                     }
 
                     $hash = @hash('sha256', $contents);
-
-                    if (! is_string($hash)) {
-                        return "Unable to hash Lean source file: {$real}";
-                    }
 
                     $files[$real] = [
                         'path' => self::relativePath($real, $directory),

@@ -18,10 +18,6 @@ final class ValueObjectLeanGenerator
 
     public const string DEFAULT_NAMESPACE = 'PestFormalGeneratedDomain';
 
-    public function __construct(
-        private readonly ClassSourceLocator $locator = new ClassSourceLocator,
-    ) {}
-
     public function generate(
         ValueObjectMapping $mapping,
         ?ValueObjectMappingRegistry $registry = null,
@@ -153,7 +149,7 @@ final class ValueObjectLeanGenerator
             $path[] = $mapping->class;
             $edge = $stack[count($stack) - 1]['field'] ?? null;
             throw new DomainDefinitionException(
-                $edge?->span ?? $mapping->span,
+                $edge !== null ? $edge->span : $mapping->span,
                 'Cyclic value-object field mapping: '.implode(' -> ', $path).'.',
             );
         }
@@ -176,9 +172,18 @@ final class ValueObjectLeanGenerator
                 );
             }
 
-            $stack[count($stack) - 1]['field'] = $field;
+            $lastIndex = array_key_last($stack);
+
+            if ($lastIndex !== null) {
+                $stack[$lastIndex]['field'] = $field;
+            }
+
             $this->collectMappings($target, $registry, $out, $state, $stack);
-            $stack[count($stack) - 1]['field'] = null;
+            $lastIndex = array_key_last($stack);
+
+            if ($lastIndex !== null) {
+                $stack[$lastIndex]['field'] = null;
+            }
         }
 
         array_pop($stack);

@@ -32,7 +32,7 @@ final readonly class ValueObjectValue
         ?ValueObjectMappingRegistry $registry = null,
     ): self {
         foreach (array_keys($values) as $name) {
-            if (! $mapping->hasField((string) $name)) {
+            if (! $mapping->hasField($name)) {
                 throw new DomainDefinitionException(
                     $mapping->span,
                     "Unknown field {$name} for mapped value object {$mapping->class}; expected fields: "
@@ -65,7 +65,8 @@ final readonly class ValueObjectValue
         $mapping ??= $registry->require($object::class);
 
         if (! is_a($object, $mapping->class)) {
-            $span = $registry->mapping($mapping->class)?->span ?? $mapping->span;
+            $registered = $registry->mapping($mapping->class);
+            $span = $registered !== null ? $registered->span : $mapping->span;
             throw new DomainDefinitionException(
                 $span,
                 "Expected object of mapped value-object class {$mapping->class}, got ".$object::class.".",
@@ -210,7 +211,7 @@ final readonly class ValueObjectValue
             if (defined($constant)) {
                 $case = constant($constant);
 
-                if ($case instanceof $enumClass) {
+                if ($case instanceof \UnitEnum && $case instanceof $enumClass) {
                     return $case;
                 }
             }

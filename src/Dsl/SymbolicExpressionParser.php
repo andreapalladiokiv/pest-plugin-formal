@@ -122,7 +122,7 @@ final class SymbolicExpressionParser
 
         if ($source === false) {
             throw new ParseException(
-                new SourceSpan($file, max(1, (int) $startLine), 1, max(1, (int) $endLine), 1),
+                new SourceSpan($file, max(1, $startLine), 1, max(1, $endLine), 1),
                 'Unable to read the closure source file.',
             );
         }
@@ -144,7 +144,7 @@ final class SymbolicExpressionParser
             }
         }
 
-        $span = new SourceSpan($file, max(1, (int) $startLine), 1, max(1, (int) $endLine), 1);
+        $span = new SourceSpan($file, max(1, $startLine), 1, max(1, $endLine), 1);
 
         if ($matches === []) {
             throw new ParseException(
@@ -274,10 +274,6 @@ final class SymbolicExpressionParser
         $span = $spanResolver($node);
 
         if ($node instanceof Scalar\Int_) {
-            if (! is_int($node->value)) {
-                throw new ParseException($span, 'Integer literal is outside the supported PHP integer range.');
-            }
-
             return new IntegerLiteral($node->value, $span);
         }
 
@@ -353,9 +349,7 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Mutations and assignments are not supported in symbolic properties.');
         }
 
-        if ($node instanceof Expr\CallLike || $node instanceof Expr\New_ || $node instanceof Expr\Clone_
-            || $node instanceof Expr\MethodCall || $node instanceof Expr\StaticCall || $node instanceof Expr\NullsafeMethodCall
-            || $node instanceof Expr\FuncCall) {
+        if ($node instanceof Expr\CallLike || $node instanceof Expr\Clone_) {
             throw new ParseException($span, 'Function, method and constructor calls are not supported in symbolic properties.');
         }
 

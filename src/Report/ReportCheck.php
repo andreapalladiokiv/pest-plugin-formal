@@ -36,6 +36,9 @@ final readonly class ReportCheck
         public array $details = [],
     ) {}
 
+    /**
+     * @param  array<string, mixed>  $details
+     */
     public static function fromVerificationResult(
         VerificationResult $result,
         string $id,
@@ -74,14 +77,14 @@ final readonly class ReportCheck
                 'name' => $result->inspection->name,
                 'kind' => $result->inspection->kind->value,
                 'proposition' => $result->inspection->proposition,
-                'axioms' => array_values($result->inspection->axioms),
+                'axioms' => $result->inspection->axioms,
                 'statementMatches' => $result->inspection->statementMatches,
                 'expectedError' => $result->inspection->expectedError,
             ];
         }
 
         if ($result->disallowedAxioms !== []) {
-            $mergedDetails['disallowedAxioms'] = array_values($result->disallowedAxioms);
+            $mergedDetails['disallowedAxioms'] = $result->disallowedAxioms;
         }
 
         return new self(
@@ -174,7 +177,13 @@ final readonly class ReportCheck
         ];
 
         if ($this->message !== null && $this->message !== '') {
-            foreach (preg_split('/\R/', $this->message) ?: [] as $line) {
+            $messageLines = preg_split('/\R/', $this->message);
+
+            if ($messageLines === false) {
+                $messageLines = [];
+            }
+
+            foreach ($messageLines as $line) {
                 $lines[] = '  '.$line;
             }
         }

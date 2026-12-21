@@ -181,7 +181,11 @@ final class StatefulObligationGenerator
 
     private function proof(string $script): string
     {
-        $lines = preg_split('/\R/', trim($script)) ?: [];
+        $lines = preg_split('/\R/', trim($script));
+
+        if ($lines === false) {
+            $lines = [];
+        }
 
         return implode("\n", array_map(static fn (string $line): string => '  '.$line, $lines));
     }

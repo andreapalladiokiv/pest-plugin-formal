@@ -11,15 +11,18 @@ use InvalidArgumentException;
  */
 final readonly class ReproducibilityMetadata
 {
+    /** @var array<string, string|int|bool> */
+    public readonly array $options;
+
     /**
-     * @param  array<string, string|int|bool>  $options
+     * @param  array<array-key, mixed>  $options
      */
     public function __construct(
         public string $generator,
         public string $targetPlatform,
         public ?string $solverVersion = null,
         public ?int $seed = null,
-        public array $options = [],
+        array $options = [],
     ) {
         if (trim($generator) === '') {
             throw new InvalidArgumentException('Reproducibility generator must not be empty.');
@@ -33,6 +36,8 @@ final readonly class ReproducibilityMetadata
             throw new InvalidArgumentException('Reproducibility solverVersion must not be empty when supplied.');
         }
 
+        $resolvedOptions = [];
+
         foreach ($options as $key => $value) {
             if (! is_string($key) || $key === '') {
                 throw new InvalidArgumentException('Reproducibility option keys must be non-empty strings.');
@@ -41,7 +46,11 @@ final readonly class ReproducibilityMetadata
             if (! is_string($value) && ! is_int($value) && ! is_bool($value)) {
                 throw new InvalidArgumentException("Reproducibility option {$key} must be a scalar string, int or bool.");
             }
+
+            $resolvedOptions[$key] = $value;
         }
+
+        $this->options = $resolvedOptions;
     }
 
     /**

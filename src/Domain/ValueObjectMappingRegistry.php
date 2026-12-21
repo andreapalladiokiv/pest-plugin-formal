@@ -98,7 +98,7 @@ final class ValueObjectMappingRegistry
             );
             $path[] = $mapping->class;
             $edge = $stack[count($stack) - 1]['field'] ?? null;
-            $span = $edge?->span ?? $mapping->span;
+            $span = $edge !== null ? $edge->span : $mapping->span;
             throw new DomainDefinitionException(
                 $span,
                 'Cyclic value-object field mapping: '.implode(' -> ', $path).'.',
@@ -147,7 +147,12 @@ final class ValueObjectMappingRegistry
                 );
             }
 
-            $stack[count($stack) - 1]['field'] = $field;
+            $lastIndex = array_key_last($stack);
+
+            if ($lastIndex !== null) {
+                $stack[$lastIndex]['field'] = $field;
+            }
+
             $this->visit($target, $state, $stack);
         }
 

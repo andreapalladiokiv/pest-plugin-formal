@@ -94,7 +94,7 @@ final readonly class SourceTranslationAssessment
 
     public function supportsSourceTranslation(): bool
     {
-        return $this->isApproved() && self::SUPPORTED_SOURCE_SYNTAX !== [];
+        return $this->isApproved() && $this->supportedSyntax() !== [];
     }
 
     /**
@@ -107,11 +107,13 @@ final readonly class SourceTranslationAssessment
 
     public function describe(): string
     {
+        $supportedSyntax = $this->supportedSyntax();
+        $supportedSummary = $supportedSyntax === [] ? '(none)' : implode('; ', $supportedSyntax);
         $lines = [
             'Decision: '.$this->decision->value,
             'Target: '.$this->platform->describe(),
             'Rationale: '.$this->rationale,
-            'Supported source syntax: '.(self::SUPPORTED_SOURCE_SYNTAX === [] ? '(none)' : implode('; ', self::SUPPORTED_SOURCE_SYNTAX)),
+            'Supported source syntax: '.$supportedSummary,
             'Trusted components:',
             ...array_map(static fn (string $item): string => "  - {$item}", self::TRUSTED_COMPONENTS),
             'Fail-closed rules:',

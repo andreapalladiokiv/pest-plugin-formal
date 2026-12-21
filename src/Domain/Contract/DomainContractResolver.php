@@ -570,7 +570,7 @@ final class DomainContractResolver
             return null;
         }
 
-        if ($expression instanceof Expr\CallLike || $expression instanceof Expr\New_ || $expression instanceof Expr\Clone_) {
+        if ($expression instanceof Expr\CallLike || $expression instanceof Expr\Clone_) {
             $diagnostics[] = new DomainDiagnostic('unsupported_call', 'Function, method and constructor calls are not supported in domain contracts.', $span);
 
             return null;

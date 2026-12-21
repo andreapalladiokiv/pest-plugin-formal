@@ -22,8 +22,8 @@ final readonly class RefundSnapshot
         return new self(new RefundState(
             captured: $state->captured,
             refunded: $state->refunded,
-            processed: array_values($state->processed),
-            declined: array_values($state->declined),
+            processed: $state->processed,
+            declined: $state->declined,
         ));
     }
 
@@ -32,8 +32,8 @@ final readonly class RefundSnapshot
         return new RefundState(
             captured: $this->state->captured,
             refunded: $this->state->refunded,
-            processed: array_values($this->state->processed),
-            declined: array_values($this->state->declined),
+            processed: $this->state->processed,
+            declined: $this->state->declined,
         );
     }
 

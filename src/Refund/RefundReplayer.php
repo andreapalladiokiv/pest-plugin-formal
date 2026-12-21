@@ -32,7 +32,7 @@ final class RefundReplayer
         $state = $initial;
         $path = [];
 
-        foreach (array_values($steps) as $index => $step) {
+        foreach ($steps as $index => $step) {
             $execution = $implementation->submit($state, $step->request, $step->outcome);
             $state = $execution->state;
             $path[] = new RefundPathStep(
@@ -81,8 +81,6 @@ final class RefundReplayer
         int $split,
         RefundImplementation $implementation,
     ): RefundSplitReplay {
-        $steps = array_values($steps);
-
         if ($split < 0 || $split > count($steps)) {
             throw new InvalidArgumentException("Split {$split} is outside 0..".count($steps).'.');
         }
@@ -110,7 +108,7 @@ final class RefundReplayer
         $state = $initial;
         $path = [];
 
-        foreach (array_values($steps) as $index => $step) {
+        foreach ($steps as $index => $step) {
             $command = RefundMachine::submitCommand($step->request->id, $step->request->amount);
             $transition = $specification->transition($state, $command, $step->outcome->value);
             $event = $transition->events[0] ?? null;

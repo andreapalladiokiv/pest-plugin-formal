@@ -14,12 +14,15 @@ use InvalidArgumentException;
   */
 final readonly class MatchExpression implements Expression
 {
+    /** @var non-empty-list<MatchArm> */
+    public array $arms;
+
     /**
-     * @param  non-empty-list<MatchArm>  $arms
+     * @param  list<MatchArm>  $arms
      */
     public function __construct(
         public Expression $subject,
-        public array $arms,
+        array $arms,
         public SourceSpan $span,
     ) {
         $subjectClass = ExpressionDescriptions::enumClass($subject);
@@ -32,6 +35,7 @@ final readonly class MatchExpression implements Expression
             throw new InvalidArgumentException('A match expression must contain at least one branch.');
         }
 
+        $this->arms = $arms;
         $seen = [];
         $resultType = null;
         $resultEnumClass = null;
@@ -87,7 +91,7 @@ final readonly class MatchExpression implements Expression
             : null;
     }
 
-    public function span(): ?SourceSpan
+    public function span(): SourceSpan
     {
         return $this->span;
     }

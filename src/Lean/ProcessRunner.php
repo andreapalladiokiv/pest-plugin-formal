@@ -158,7 +158,11 @@ final class ProcessRunner
             return true;
         }
 
-        return DIRECTORY_SEPARATOR === '\\' && preg_match('/^[A-Za-z]:[\\\/]/', $path) === 1;
+        return DIRECTORY_SEPARATOR === '\\'
+            && strlen($path) >= 3
+            && ctype_alpha($path[0])
+            && $path[1] === ':'
+            && ($path[2] === '\\' || $path[2] === '/');
     }
 
     private static function canonicalExecutable(string $path): ?string

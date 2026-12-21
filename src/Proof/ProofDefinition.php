@@ -194,7 +194,7 @@ final class ProofDefinition
             throw new ProofVerificationFailed($result);
         }
 
-        Assert::assertTrue(true);
+        Assert::assertTrue($result->isVerified());
     }
 
     private function resolvedModule(): string

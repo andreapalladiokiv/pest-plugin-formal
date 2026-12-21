@@ -41,34 +41,32 @@ final class DiagnosticParser
             $current = null;
         };
 
-        foreach (preg_split('/\R/', $output) ?: [] as $line) {
-            $severity = null;
-            $file = null;
-            $lineNumber = null;
-            $column = null;
-            $message = null;
+        $lines = preg_split('/\R/', $output);
 
+        if ($lines === false) {
+            $lines = [];
+        }
+
+        foreach ($lines as $line) {
             if (preg_match(self::PREFIXED_PATTERN, $line, $matches) === 1) {
-                $severity = DiagnosticSeverity::fromLean($matches[1]);
-                $file = $matches[2];
-                $lineNumber = (int) $matches[3];
-                $column = (int) $matches[4];
-                $message = $matches[5];
-            } elseif (preg_match(self::SUFFIXED_PATTERN, $line, $matches) === 1) {
-                $file = $matches[1];
-                $lineNumber = (int) $matches[2];
-                $column = (int) $matches[3];
-                $severity = DiagnosticSeverity::fromLean($matches[4]);
-                $message = $matches[5];
-            }
-
-            if ($severity !== null && $file !== null && $lineNumber !== null && $column !== null && $message !== null) {
                 $flush();
                 $current = [
-                    $severity,
-                    new SourceLocation($file, $lineNumber, $column),
+                    DiagnosticSeverity::fromLean($matches[1]),
+                    new SourceLocation($matches[2], (int) $matches[3], (int) $matches[4]),
                     $line,
-                    [$message],
+                    [$matches[5]],
+                ];
+
+                continue;
+            }
+
+            if (preg_match(self::SUFFIXED_PATTERN, $line, $matches) === 1) {
+                $flush();
+                $current = [
+                    DiagnosticSeverity::fromLean($matches[4]),
+                    new SourceLocation($matches[1], (int) $matches[2], (int) $matches[3]),
+                    $line,
+                    [$matches[5]],
                 ];
 
                 continue;
