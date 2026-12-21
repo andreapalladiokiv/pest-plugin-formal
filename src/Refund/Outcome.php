@@ -16,4 +16,12 @@ enum Outcome: string
     {
         return self::tryFrom($value) ?? throw new InvalidArgumentException("Unknown controlled outcome: {$value}");
     }
+
+    /**
+     * @return list<string>
+     */
+    public static function values(): array
+    {
+        return array_map(static fn (self $case): string => $case->value, self::cases());
+    }
 }
