@@ -29,10 +29,17 @@ final class StatefulExplorer
         foreach ($specification->initialStates as $initial) {
             $trace = new ExploredTrace($initial->name, $initial->state, []);
             $key = $initial->name.'|'.$this->stateKey($initial->state);
+            $this->checkInvariants($specification, $initial->state, $trace, $violations);
+
+            if (count($states) >= $limits->maxStates) {
+                $truncated = true;
+
+                continue;
+            }
+
             $visited[$key] = true;
             $states[] = new ReachableState($initial->state, $trace);
             $queue[] = [$initial->name, $initial->state, $trace, 0];
-            $this->checkInvariants($specification, $initial->state, $trace, $violations);
         }
 
         $cursor = 0;

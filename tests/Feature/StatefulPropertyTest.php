@@ -204,6 +204,39 @@ it('distinguishes bounded exploration from induction and reaches a successful re
     expect($scenarios[0]->trace->steps[0]->events[0]->type)->toBe('refund.processed');
 });
 
+it('enforces maxStates for initial states and marks truncated exploration consistently', function (): void {
+    $specification = statefulRefundSpecificationWithInitials('refund-three-initials', [
+        new Pest\Formal\Stateful\InitialState('one', new RefundState(1000, 0, [], [])),
+        new Pest\Formal\Stateful\InitialState('two', new RefundState(500, 0, [], [])),
+        new Pest\Formal\Stateful\InitialState('three', new RefundState(250, 0, [], [])),
+    ]);
+
+    $limited = (new StatefulExplorer)->explore(
+        $specification,
+        new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 1),
+    );
+
+    expect($limited->states)->toHaveCount(1);
+    expect($limited->truncated)->toBeTrue();
+    expect($limited->summary())->toContain('1 state(s)')
+        ->toContain('truncated by maxStates');
+    expect($limited->states[0]->trace->initialStateName)->toBe('one');
+
+    $two = (new StatefulExplorer)->explore(
+        $specification,
+        new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 2),
+    );
+    expect($two->states)->toHaveCount(2);
+    expect($two->truncated)->toBeTrue();
+
+    $full = (new StatefulExplorer)->explore(
+        $specification,
+        new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 3),
+    );
+    expect($full->states)->toHaveCount(3);
+    expect($full->truncated)->toBeFalse();
+});
+
 it('demonstrates a failing transition mutation in bounded exploration and Lean proof verification', function (): void {
     $initial = new RefundState(1000, 0);
     $commands = [RefundMachine::submitCommand(1, 600)];

@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `StatefulExplorer` now enforces `maxStates` for initial states as well as
+  discovered transitions, marks the report truncated when roots are skipped,
+  and still checks invariants on every declared initial state.
 - Stateful Lean obligation verification now rejects model sources that collide
   with the generated obligations module, writes generated source after model
   sources, and checks each theorem against the generated closed proposition.
