@@ -54,16 +54,23 @@ transfer id instead of declining it; it exits `1` with
   `TransferLimits::remainingAfter` is declared with the Pest `contract()`
   helper.
 - **Proofs:** local Lean theorems in `lean/lean/Ledger.lean` prove posting
-  preserves the zero-sum balance total and that snapshot restore plus suffix
-  replay equals full replay (`Ledger.replaySplit_eq_full`). Typed property
-  proofs cover posting conservation and bounded transfers.
+  preserves the zero-sum balance total, that decoding a validated encoded
+  snapshot restores the state (`Ledger.restore_snapshot`), that malformed
+  encoded snapshots are rejected (`Ledger.restore_rejects_malformed`), and
+  that restoring an encoded snapshot plus suffix replay equals full replay
+  (`Ledger.replaySplit_eq_full`). Typed property proofs cover posting
+  conservation and bounded transfers.
 - **Replay/snapshot equivalence:** `LedgerReplayer::atSplit()` checks every
   split `0..n`, restoring a serialized `LedgerSnapshot` and comparing suffix
   replay with the full path.
-- **Stateful property:** `LedgerMachine` describes command/event rules and
-  invariants (zero-sum balances per currency, unique transaction ids and
-  journal/balance agreement). `StatefulExplorer` explores bounded traces and
-  catches a duplicate-posting mutation.
+- **Stateful property and proofs:** `LedgerMachine` describes command/event
+  rules and invariants (zero-sum balances per currency, unique transaction
+  ids and journal/balance agreement). `StatefulExplorer` explores bounded
+  traces and catches a duplicate-posting mutation. The explicit Lean model in
+  `lean/Formal/LedgerStateful.lean` models the command validation, posted
+  transactions, account balances and id list; `StatefulObligationVerifier`
+  proves all three invariants' base and preservation obligations (6/6
+  verified) rather than trivial `True` placeholders.
 - **Failing mutation fixture:** `DuplicateAcceptingLedger`, the CLI mutation
   variant, the invalid contract fixture and the stateful duplicate mutation all
   demonstrate that the checks fail closed when the ledger breaks idempotency.
