@@ -85,27 +85,43 @@ final class SourceMethodLocator
         }
 
         $classNode = null;
+        $methodNode = null;
 
         foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
-            if ($candidate->namespacedName !== null && strcasecmp($candidate->namespacedName->toString(), $declaringClass) === 0) {
-                $classNode = $candidate;
+            if ($candidate->namespacedName === null || strcasecmp($candidate->namespacedName->toString(), $declaringClass) !== 0) {
+                continue;
+            }
 
-                break;
+            $classNode = $candidate;
+            $methodNode = $candidate->getMethod($reflectionMethod->getName());
+
+            break;
+        }
+
+        if (! $classNode instanceof ClassLike || ! $methodNode instanceof ClassMethod) {
+            foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+                foreach ($candidate->getMethods() as $methodCandidate) {
+                    if (strcasecmp($methodCandidate->name->toString(), $reflectionMethod->getName()) !== 0) {
+                        continue;
+                    }
+
+                    $reflectionStart = $reflectionMethod->getStartLine();
+
+                    if ($reflectionStart < $methodCandidate->getStartLine()
+                        || $reflectionStart > $methodCandidate->getEndLine()) {
+                        continue;
+                    }
+
+                    $classNode = $candidate;
+                    $methodNode = $methodCandidate;
+
+                    break 2;
+                }
             }
         }
 
         if (! $classNode instanceof ClassLike) {
             throw new SourceResolutionException("Unable to locate class {$declaringClass} in {$file}.");
-        }
-
-        $methodNode = null;
-
-        foreach ($classNode->getMethods() as $candidate) {
-            if (strcasecmp($candidate->name->toString(), $reflectionMethod->getName()) === 0) {
-                $methodNode = $candidate;
-
-                break;
-            }
         }
 
         if (! $methodNode instanceof ClassMethod) {

@@ -54,13 +54,14 @@ final class DomainContractResolver
     public function validateMethod(string $class, string $method): DomainContractReport
     {
         $located = $this->locator->locate($class);
-        $methodNode = null;
+        $methodNode = $this->findMethodNode($located, $method);
 
-        foreach ($located->classNode->getMethods() as $candidate) {
-            if (strcasecmp($candidate->name->toString(), $method) === 0) {
-                $methodNode = $candidate;
+        if (! $methodNode instanceof ClassMethod) {
+            $methodLocated = $this->locator->locateMethodDeclaration($class, $method);
 
-                break;
+            if ($methodLocated !== null) {
+                $located = $methodLocated;
+                $methodNode = $this->findMethodNode($located, $method);
             }
         }
 
@@ -211,12 +212,20 @@ final class DomainContractResolver
                     $diagnostics,
                 );
 
-                if ($type !== null && ! $type->equals(ResolvedType::boolean()) && count($diagnostics) === $before) {
-                    $diagnostics[] = new DomainDiagnostic(
-                        'non_boolean_clause',
-                        "Contract {$kind} clause must evaluate to a Boolean expression; got {$type->describe()}.",
-                        $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
-                    );
+                if (count($diagnostics) === $before) {
+                    if ($type === null) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'invalid_clause_type',
+                            "Contract {$kind} clause did not resolve to a Boolean expression.",
+                            $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                        );
+                    } elseif (! $type->equals(ResolvedType::boolean())) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'non_boolean_clause',
+                            "Contract {$kind} clause must evaluate to a Boolean expression; got {$type->describe()}.",
+                            $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                        );
+                    }
                 }
             }
         }
@@ -229,6 +238,17 @@ final class DomainContractResolver
             result: $resultType,
             clauseCount: $clauseCount,
         );
+    }
+
+    private function findMethodNode(LocatedClass $located, string $method): ?ClassMethod
+    {
+        foreach ($located->classNode->getMethods() as $candidate) {
+            if (strcasecmp($candidate->name->toString(), $method) === 0) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -266,7 +286,9 @@ final class DomainContractResolver
                 return null;
             }
         } elseif ($typeNode instanceof Name) {
-            $resolved = $this->resolveClassName($typeNode->toString(), $located);
+            $resolved = $typeNode instanceof \PhpParser\Node\Name\FullyQualified
+                ? ltrim($typeNode->toString(), '\\')
+                : $this->resolveClassName($typeNode->toString(), $located);
         } else {
             $diagnostics[] = new DomainDiagnostic(
                 'unsupported_type',
@@ -760,6 +782,17 @@ final class DomainContractResolver
         }
 
         $enum = FiniteEnum::fromClass($subject->className);
+
+        if ($expression->arms === []) {
+            $diagnostics[] = new DomainDiagnostic(
+                'empty_match',
+                "Match expression on finite enum {$enum->class} must enumerate at least one case arm.",
+                $span,
+            );
+
+            return null;
+        }
+
         $seen = [];
         $resultType = null;
 
@@ -870,23 +903,32 @@ final class DomainContractResolver
             return $located->imports[$first].($rest !== null ? '\\'.$rest : '');
         }
 
-        $position = strrpos($located->class, '\\');
+        $namespace = $this->declarationNamespace($located);
 
-        if ($position !== false) {
-            $candidate = substr($located->class, 0, $position).'\\'.$raw;
+        if ($namespace !== '') {
+            $candidate = $namespace.'\\'.$raw;
 
             if (enum_exists($candidate) || class_exists($candidate)) {
                 return $candidate;
-            }
-
-            if (enum_exists($raw) || class_exists($raw)) {
-                return $raw;
             }
 
             return $candidate;
         }
 
         return $raw;
+    }
+
+    private function declarationNamespace(LocatedClass $located): string
+    {
+        $namespacedName = $located->classNode->namespacedName?->toString() ?? '';
+
+        if ($namespacedName === '') {
+            $namespacedName = $located->class;
+        }
+
+        $position = strrpos($namespacedName, '\\');
+
+        return $position === false ? '' : substr($namespacedName, 0, $position);
     }
 
     private function expressionSpan(Node $node, LocatedClass $located, int $baseOffset, int $prefixLength): SourceSpan

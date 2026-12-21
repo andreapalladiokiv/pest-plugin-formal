@@ -37,3 +37,12 @@ final class LowercaseBrokenContract
         return $a >= 0;
     }
 }
+
+final class EmptyMatchContract
+{
+    #[Requires('match ($state) {}')]
+    public function emptyMatch(EmptyState $state): bool
+    {
+        return true;
+    }
+}

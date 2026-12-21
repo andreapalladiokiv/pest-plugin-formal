@@ -69,3 +69,43 @@ namespace PestFormalFixture\Domain\NamespaceResolution {
         }
     }
 }
+
+namespace {
+    enum GlobalMode: string
+    {
+        case On = 'on';
+        case Off = 'off';
+    }
+}
+
+namespace PestFormalFixture\Domain\NamespaceFallback {
+    use Pest\Formal\Contract\Requires;
+    use GlobalMode as ImportedGlobalMode;
+
+    final class GlobalOnlyContract
+    {
+        #[Requires('true')]
+        public function unqualified(GlobalMode $mode): bool
+        {
+            return true;
+        }
+    }
+
+    final class ExplicitGlobalContract
+    {
+        #[Requires('true')]
+        public function explicit(\GlobalMode $mode): bool
+        {
+            return true;
+        }
+    }
+
+    final class ImportedGlobalContract
+    {
+        #[Requires('true')]
+        public function imported(ImportedGlobalMode $mode): bool
+        {
+            return true;
+        }
+    }
+}

@@ -7,6 +7,7 @@ parameters:
         - InvalidDomainContracts.php
     bootstrapFiles:
         - PaymentState.php
+        - EmptyState.php
         - FixtureMappingProvider.php
         - InvalidDomainContracts.php
 services:

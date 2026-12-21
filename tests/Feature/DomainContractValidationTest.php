@@ -14,7 +14,9 @@ use PestFormalFixture\Domain\MoneyLedger;
 use Pest\Formal\Domain\ValueObjectMapping;
 
 require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
+require_once __DIR__.'/../../fixtures/domain/EmptyState.php';
 require_once __DIR__.'/../../fixtures/domain/FixtureMappingProvider.php';
+require_once __DIR__.'/../../fixtures/domain/PositiveTraitContract.php';
 require_once __DIR__.'/../../fixtures/domain/DomainContracts.php';
 require_once __DIR__.'/../../fixtures/domain/InvalidDomainContracts.php';
 require_once __DIR__.'/../../fixtures/domain/NamespaceResolutionContracts.php';
@@ -91,7 +93,7 @@ it('reports misspelled fields, stale enum cases and incompatible operand types w
     }
 });
 
-it('resolves unqualified class names through imports, the current namespace and then global fallback', function (): void {
+it('resolves unqualified class names through imports and the current namespace without global fallback', function (): void {
     $registry = new ValueObjectMappingRegistry;
     ValueObjectMapping::define(\PestFormalFixture\Domain\NamespaceResolution\LocalWallet::class)
         ->integer('units')
@@ -115,6 +117,40 @@ it('resolves unqualified class names through imports, the current namespace and 
 
     $qualified = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\FullyQualifiedNamespaceContract::class, 'globalTautology');
     expect($qualified->isValid())->toBeTrue($qualified->describe());
+
+    $globalOnly = $validator->validate(\PestFormalFixture\Domain\NamespaceFallback\GlobalOnlyContract::class, 'unqualified');
+    expect($globalOnly->isValid())->toBeFalse();
+    expect($globalOnly->diagnostics)->toHaveCount(1);
+    expect($globalOnly->diagnostics[0]->code)->toBe('unknown_type');
+    expect($globalOnly->diagnostics[0]->message)
+        ->toContain('Unknown contract parameter $mode type PestFormalFixture\\Domain\\NamespaceFallback\\GlobalMode');
+
+    $explicit = $validator->validate(\PestFormalFixture\Domain\NamespaceFallback\ExplicitGlobalContract::class, 'explicit');
+    expect($explicit->isValid())->toBeTrue($explicit->describe());
+    expect($explicit->parameters['mode']->className)->toBe('GlobalMode');
+
+    $importedGlobal = $validator->validate(\PestFormalFixture\Domain\NamespaceFallback\ImportedGlobalContract::class, 'imported');
+    expect($importedGlobal->isValid())->toBeTrue($importedGlobal->describe());
+    expect($importedGlobal->parameters['mode']->className)->toBe('GlobalMode');
+});
+
+it('resolves domain contract attributes declared on trait methods used by a class', function (): void {
+    $report = (new DomainContractValidator(domainContractFixtureRegistry()))
+        ->validate(\PestFormalFixture\Domain\TraitContractConsumer::class, 'positiveTrait');
+
+    expect($report->isValid())->toBeTrue($report->describe());
+    expect($report->clauseCount)->toBe(1);
+    expect($report->parameters['a']->kind)->toBe(ResolvedTypeKind::Integer);
+    expect($report->result?->kind)->toBe(ResolvedTypeKind::Boolean);
+
+    $methodSource = \Pest\Formal\Source\MethodSource::resolve(\PestFormalFixture\Domain\TraitContractConsumer::class, 'positiveTrait');
+    expect($methodSource->target())->toBe(\PestFormalFixture\Domain\TraitContractConsumer::class.'::positiveTrait');
+    expect($methodSource->file)->toEndWith('fixtures/domain/PositiveTraitContract.php');
+
+    $contract = (new \Pest\Formal\Contract\MethodContractDiscovery)
+        ->discover(\PestFormalFixture\Domain\TraitContractConsumer::class, 'positiveTrait');
+    expect($contract->requires)->toHaveCount(1);
+    expect($contract->requires[0]->format())->toBe('(0 <= $a)');
 });
 
 it('rejects unsupported Boolean operators and value-object identity comparisons with locations', function (): void {
@@ -145,6 +181,20 @@ it('rejects unsupported Boolean operators and value-object identity comparisons 
         expect($messages[$index]['line'])->toBe($diagnostic->span->startLine);
         expect($messages[$index]['message'])->toContain($needle);
     }
+});
+
+it('rejects empty match clauses with sourced diagnostics through Pest and PHPStan', function (): void {
+    $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $report = $validator->validate(\PestFormalFixture\Domain\EmptyMatchContract::class, 'emptyMatch');
+
+    expect($report->isValid())->toBeFalse();
+    expect($report->diagnostics)->toHaveCount(1);
+    expect($report->diagnostics[0]->code)->toBe('empty_match');
+    expect($report->diagnostics[0]->message)
+        ->toContain('Match expression on finite enum PestFormalFixture\\Domain\\EmptyState')
+        ->toContain('at least one case arm');
+    expect($report->diagnostics[0]->span->file)->toEndWith('fixtures/domain/InvalidDomainContracts.php');
+    expect($report->diagnostics[0]->span->startLine)->toBeGreaterThan(0);
 });
 
 it('fails closed on missing mappings, unknown variables and non-boolean clauses', function (): void {
@@ -192,9 +242,9 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
 
     $invalid = runDomainPhpstan('phpstan-invalid.neon');
     expect($invalid['exit'])->toBe(1, $invalid['output']);
-    expect($invalid['json']['totals']['file_errors'])->toBe(4);
+    expect($invalid['json']['totals']['file_errors'])->toBe(5);
     $messages = $invalid['json']['files'][Tools::root().'/fixtures/domain/InvalidDomainContracts.php']['messages'];
-    expect($messages)->toHaveCount(4);
+    expect($messages)->toHaveCount(5);
 
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
     $expected = [
@@ -202,6 +252,7 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
         $validator->validate(BrokenMoneyContract::class, 'misspelledField')->diagnostics[0],
         $validator->validate(BrokenMoneyContract::class, 'incompatibleOperands')->diagnostics[0],
         $validator->validate(\PestFormalFixture\Domain\LowercaseBrokenContract::class, 'unknownReference')->diagnostics[0],
+        $validator->validate(\PestFormalFixture\Domain\EmptyMatchContract::class, 'emptyMatch')->diagnostics[0],
     ];
 
     foreach ($expected as $index => $diagnostic) {
@@ -215,6 +266,7 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
     expect($messages[1]['message'])->toContain('Unknown field minorUnit');
     expect($messages[2]['message'])->toContain('incompatible operand types');
     expect($messages[3]['message'])->toContain('Unknown contract variable $missing');
+    expect($messages[4]['message'])->toContain('must enumerate at least one case arm');
 });
 
 it('documents shared Pest and optional PHPStan domain contract validation', function (): void {

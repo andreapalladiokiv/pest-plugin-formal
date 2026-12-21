@@ -7,6 +7,8 @@ namespace PestFormalFixture\Domain;
 use Pest\Formal\Contract\Ensures;
 use Pest\Formal\Contract\Requires;
 
+require_once __DIR__.'/PositiveTraitContract.php';
+
 final class MoneyLedger
 {
     #[Requires('$left->currency === $right->currency')]
@@ -30,4 +32,9 @@ final class LowercaseAttributeMoneyContract
     {
         return $left->currency === $right->currency;
     }
+}
+
+final class TraitContractConsumer
+{
+    use PositiveTraitContract;
 }

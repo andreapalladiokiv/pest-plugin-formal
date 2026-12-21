@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node\Stmt\Class_;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
@@ -97,7 +98,88 @@ final class ClassSourceLocator
                 $classNode->getStartFilePos(),
                 $classNode->getEndFilePos(),
             ),
-            imports: $this->collectImports($statements, $normalized),
+            imports: $this->collectImports($statements, $classNode),
+        );
+    }
+
+    public function locateMethodDeclaration(string $class, string $method): ?LocatedClass
+    {
+        $normalized = ltrim(trim($class), '\\');
+
+        if ($normalized === '' || ! class_exists($normalized)) {
+            return null;
+        }
+
+        $reflection = new ReflectionClass($normalized);
+
+        if (! $reflection->hasMethod($method)) {
+            return null;
+        }
+
+        $reflectionMethod = $reflection->getMethod($method);
+        $file = $reflectionMethod->getFileName();
+
+        if ($file === false || ! is_file($file)) {
+            return null;
+        }
+
+        $realFile = realpath($file);
+        $file = $realFile === false ? $file : $realFile;
+        $source = file_get_contents($file);
+
+        if ($source === false) {
+            return null;
+        }
+
+        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+
+        try {
+            $statements = $parser->parse($source);
+        } catch (PhpParserError $error) {
+            throw new InvalidArgumentException("Unable to parse {$file}: {$error->getRawMessage()}");
+        }
+
+        if ($statements === null) {
+            throw new InvalidArgumentException("Unable to parse {$file}.");
+        }
+
+        $traverser = new NodeTraverser;
+        $traverser->addVisitor(new NameResolver);
+        $statements = $traverser->traverse($statements);
+        $classNode = null;
+
+        foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+            foreach ($candidate->getMethods() as $methodNode) {
+                if (strcasecmp($methodNode->name->toString(), $reflectionMethod->getName()) !== 0) {
+                    continue;
+                }
+
+                $reflectionStart = $reflectionMethod->getStartLine();
+
+                if ($reflectionStart >= $methodNode->getStartLine() && $reflectionStart <= $methodNode->getEndLine()) {
+                    $classNode = $candidate;
+
+                    break 2;
+                }
+            }
+        }
+
+        if (! $classNode instanceof ClassLike) {
+            return null;
+        }
+
+        return new LocatedClass(
+            class: $normalized,
+            file: $file,
+            source: $source,
+            classNode: $classNode,
+            span: SourceSpan::fromOffsets(
+                $file,
+                $source,
+                $classNode->getStartFilePos(),
+                $classNode->getEndFilePos(),
+            ),
+            imports: $this->collectImports($statements, $classNode),
         );
     }
 
@@ -105,14 +187,11 @@ final class ClassSourceLocator
      * @param  array<\PhpParser\Node>  $statements
      * @return array<string, string>
      */
-    private function collectImports(array $statements, string $className): array
+    private function collectImports(array $statements, ClassLike $classNode): array
     {
-        $namespace = '';
-        $position = strrpos($className, '\\');
-
-        if ($position !== false) {
-            $namespace = substr($className, 0, $position);
-        }
+        $namespacedName = $classNode->namespacedName?->toString() ?? '';
+        $position = strrpos($namespacedName, '\\');
+        $namespace = $position === false ? '' : substr($namespacedName, 0, $position);
 
         $relevant = [];
 

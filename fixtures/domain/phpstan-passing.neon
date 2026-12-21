@@ -7,6 +7,7 @@ parameters:
         - DomainContracts.php
     bootstrapFiles:
         - PaymentState.php
+        - PositiveTraitContract.php
         - FixtureMappingProvider.php
         - DomainContracts.php
 services:

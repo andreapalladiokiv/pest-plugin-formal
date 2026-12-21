@@ -33,6 +33,14 @@ final class ValueObjectMappingValidator
     {
         $located = $this->locator->locate($class);
         $classNode = $located->classNode;
+
+        if (! $classNode instanceof Class_) {
+            throw new DomainDefinitionException(
+                $located->span,
+                "Value object {$class} source does not contain a class declaration.",
+            );
+        }
+
         if (! class_exists($class)) {
             throw new DomainDefinitionException(
                 $located->span,
