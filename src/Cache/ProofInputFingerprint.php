@@ -102,8 +102,8 @@ final readonly class ProofInputFingerprint
 
         if ($resolvedBinaries === null) {
             $processes ??= new ProcessRunner;
-            $lean = $processes->resolveExecutable($project->leanBinary);
-            $lake = $processes->resolveExecutable($project->lakeBinary);
+            $lean = $processes->resolveExecutable($project->leanBinary, $directory);
+            $lake = $processes->resolveExecutable($project->lakeBinary, $directory);
 
             if ($lean === null || $lake === null) {
                 return self::incomplete($baseComponents, 'Lean or Lake executable could not be resolved.');

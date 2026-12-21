@@ -54,7 +54,7 @@ final class LeanRunner
         $binaries = $this->resolveToolchainPaths($project);
 
         if ($binaries === null) {
-            $lake = $this->processes->resolveExecutable($project->lakeBinary);
+            $lake = $this->processes->resolveExecutable($project->lakeBinary, $project->directory);
 
             if ($lake === null) {
                 return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean toolchain executable not found: {$project->lakeBinary}");
@@ -77,8 +77,8 @@ final class LeanRunner
      */
     public function resolveToolchainPaths(LeanProject $project): ?array
     {
-        $lake = $this->processes->resolveExecutable($project->lakeBinary);
-        $lean = $this->processes->resolveExecutable($project->leanBinary);
+        $lake = $this->processes->resolveExecutable($project->lakeBinary, $project->directory);
+        $lean = $this->processes->resolveExecutable($project->leanBinary, $project->directory);
 
         if ($lake === null || $lean === null) {
             return null;

@@ -7,6 +7,8 @@ use Pest\Formal\Lean\DiagnosticSeverity;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Lean\LeanRunner;
 use Pest\Formal\Lean\LeanRunStatus;
+use Pest\Formal\Lean\ProcessRunner;
+use Symfony\Component\Process\ExecutableFinder;
 use Pest\Formal\Tests\Support\Tools;
 
 function runnerFixture(string $name): string
@@ -158,3 +160,45 @@ function runnerProcessIsAlive(int $pid): bool
 
     return file_exists($proc);
 }
+
+it('resolves relative executables against the project cwd rather than the PHP cwd', function (): void {
+    $base = Tools::buildDirectory('runner-relative-executable');
+    $phpCwd = $base.'/cwd';
+    $project = $base.'/project';
+    Tools::ensureDirectory($phpCwd.'/bin');
+    Tools::ensureDirectory($project.'/bin');
+    file_put_contents($phpCwd.'/bin/fake', "#!/bin/sh\necho CWD\n");
+    file_put_contents($project.'/bin/fake', "#!/bin/sh\necho PROJECT\n");
+    chmod($phpCwd.'/bin/fake', 0o755);
+    chmod($project.'/bin/fake', 0o755);
+    $originalCwd = getcwd();
+
+    try {
+        chdir($phpCwd);
+        $runner = new ProcessRunner;
+
+        expect($runner->resolveExecutable('bin/fake', $project))
+            ->toBe(realpath($project.'/bin/fake'));
+
+        $outcome = $runner->run(['bin/fake'], $project, 5.0);
+        expect($outcome->started)->toBeTrue($outcome->error ?? '');
+        expect($outcome->exitCode)->toBe(0, $outcome->stderr);
+        expect(trim($outcome->stdout))->toBe('PROJECT');
+
+        unlink($project.'/bin/fake');
+        $missing = $runner->run(['bin/fake'], $project, 5.0);
+        expect($missing->started)->toBeFalse();
+        expect($missing->error)->toContain('Executable not found');
+
+        $relativeFinder = new class extends ExecutableFinder
+        {
+            public function find(string $name, ?string $default = null, array $extraDirs = []): ?string
+            {
+                return 'bin/'.$name;
+            }
+        };
+        expect((new ProcessRunner($relativeFinder))->resolveExecutable('relative-tool'))->toBeNull();
+    } finally {
+        chdir($originalCwd);
+    }
+});

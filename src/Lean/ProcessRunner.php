@@ -20,17 +20,42 @@ final class ProcessRunner
         private readonly bool $useProcessGroups = true,
     ) {}
 
-    public function resolveExecutable(string $binary): ?string
+    public function resolveExecutable(string $binary, ?string $cwd = null): ?string
     {
         if ($binary === '') {
             return null;
         }
 
-        if (str_contains($binary, DIRECTORY_SEPARATOR) || (DIRECTORY_SEPARATOR === '\\' && str_contains($binary, '/'))) {
-            return is_file($binary) && is_executable($binary) ? $binary : null;
+        if (self::hasDirectorySeparator($binary)) {
+            $candidate = $binary;
+
+            if (! self::isAbsolutePath($binary)) {
+                $base = $cwd ?? getcwd();
+
+                if ($base === false || $base === '') {
+                    return null;
+                }
+
+                $candidate = rtrim($base, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$binary;
+            }
+
+            return self::canonicalExecutable($candidate);
         }
 
-        return $this->executableFinder->find($binary);
+        $found = $this->executableFinder->find($binary);
+
+        if ($found === null) {
+            return null;
+        }
+
+        if (! self::isAbsolutePath($found)) {
+            // A PATH lookup that produced a relative path depends on the
+            // process working directory. Reject it instead of executing a
+            // different binary than the one that was checked.
+            return null;
+        }
+
+        return self::canonicalExecutable($found);
     }
 
     /**
@@ -50,7 +75,7 @@ final class ProcessRunner
 
         foreach ($command as $index => $argument) {
             if ($index === 0) {
-                $executable = $this->resolveExecutable($argument);
+                $executable = $this->resolveExecutable($argument, $cwd);
 
                 if ($executable === null) {
                     return new ProcessOutcome(false, false, null, '', '', "Executable not found: {$argument}");
@@ -115,6 +140,36 @@ final class ProcessRunner
             stderr: $process->getErrorOutput(),
             error: $timedOut ? "Process timed out after {$timeoutSeconds} seconds." : null,
         );
+    }
+
+    private static function hasDirectorySeparator(string $path): bool
+    {
+        return str_contains($path, DIRECTORY_SEPARATOR)
+            || (DIRECTORY_SEPARATOR === '\\' && str_contains($path, '/'));
+    }
+
+    private static function isAbsolutePath(string $path): bool
+    {
+        if ($path === '') {
+            return false;
+        }
+
+        if ($path[0] === DIRECTORY_SEPARATOR || $path[0] === '/') {
+            return true;
+        }
+
+        return DIRECTORY_SEPARATOR === '\\' && preg_match('/^[A-Za-z]:[\\\/]/', $path) === 1;
+    }
+
+    private static function canonicalExecutable(string $path): ?string
+    {
+        $real = realpath($path);
+
+        if ($real === false || ! is_file($real) || ! is_executable($real)) {
+            return null;
+        }
+
+        return $real;
     }
 
     private function terminate(Process $process): void
