@@ -59,8 +59,9 @@ composer analyse
 
 `lake build Formal` compiles the pinned Lean library and smoke theorem
 `Formal.smoke : 2 + 2 = 4`. Static analysis runs PHPStan level 8 with strict
-rules from root `phpstan.neon` over `src`, `bin/pest-formal` and `scripts`; it
-does not require Lean or a built `.lake` directory. Proof verification results are cached under
+rules from root `phpstan.neon` (`phpstan/phpstan ^2.4` +
+`phpstan/phpstan-strict-rules ^2.1`) over `src`, `bin/pest-formal` and
+`scripts`; it does not require Lean or a built `.lake` directory. Proof verification results are cached under
 `.formal-cache/`; see [caching.md](caching.md) for cache keys, incomplete-input
 bypass, cancellation and parallel-worker isolation.
 

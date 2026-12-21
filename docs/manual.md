@@ -26,10 +26,14 @@ Requirements:
 - Lean 4.37.1 installed through [elan](https://github.com/leanprover/elan).
   The package and fixtures pin `leanprover/lean4:v4.37.1` in `lean-toolchain`;
   run commands from the project root so elan selects the pinned toolchain.
-- Optional only: PHPStan 2.1 for the domain-contract rule, and pinned Z3 4.13.4
-  for the experimental opt-in adapter. Neither is required for Lean proofs;
-  the repository CI installs pinned Z3 to exercise the optional adapter and
-  benchmark.
+- Optional only for consumers: PHPStan 2.x (`phpstan/phpstan ^2.1` in the
+  manual/fixture projects, tested with 2.4.x) for the domain-contract rule, and
+  pinned Z3 4.13.4 for the experimental opt-in adapter. Neither is required for
+  Lean proofs or package runtime. Repository development uses PHPStan level 8
+  with `phpstan/phpstan-strict-rules` (`phpstan/phpstan ^2.4`,
+  `phpstan/phpstan-strict-rules ^2.1`, configured in root `phpstan.neon`; run
+  `composer analyse`); the repository CI also installs pinned Z3 to exercise
+  the optional adapter and benchmark.
 
 The package name is `sanchous98/pest-plugin-formal` and the license is MIT. The
 prepared candidate version is `1.0.0`; `composer.json` intentionally omits an

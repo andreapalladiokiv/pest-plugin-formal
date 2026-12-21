@@ -172,8 +172,8 @@ translation is currently **no-go**; see
 ## Development checks
 
 Static analysis is configured in `phpstan.neon` at level 8 with
-`phpstan/phpstan-strict-rules` over `src`, `bin/pest-formal` and `scripts`, and
-does not require Lean:
+`phpstan/phpstan ^2.4` and `phpstan/phpstan-strict-rules ^2.1` over `src`,
+`bin/pest-formal` and `scripts`, and does not require Lean:
 
 ```bash
 composer install --no-interaction --prefer-dist

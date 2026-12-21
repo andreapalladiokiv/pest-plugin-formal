@@ -152,7 +152,9 @@ registry in a clean project.
 ## Verification matrix
 
 The supported/tested matrix is PHP 8.4 and 8.5, Pest 5.4.x, Lean 4.37.1 via
-elan on 64-bit Linux/POSIX; optional PHPStan 2.1 and pinned Z3 4.13.4 are not
+elan on 64-bit Linux/POSIX; consumer optional PHPStan 2.x (tested 2.4.x; the
+repository dev toolchain uses `phpstan/phpstan ^2.4` with
+`phpstan/phpstan-strict-rules ^2.1` at level 8) and pinned Z3 4.13.4 are not
 required; the main CI job also installs pinned Z3 4.13.4 to exercise the
 opt-in benchmark/adapter tests. Local release preparation on PHP 8.4 passed
 the full Pest suite (`252 passed`, `3853 assertions`), the non-Lean subset via

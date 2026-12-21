@@ -25,9 +25,12 @@ accepted under the repository's [MIT license](LICENSE).
 - Pest 5.4.x (`~5.4.0`) dependencies installed with `composer install`.
 - Lean 4.37.1 installed through elan (`lean-toolchain` pins
   `leanprover/lean4:v4.37.1`). Run Lean commands from the repository root.
-- PHPStan 2.1 with `phpstan/phpstan-strict-rules` (`composer analyse`,
-  configured in root `phpstan.neon` at level 8 over `src`, `bin/pest-formal`
-  and `scripts`; no Lean needed); optional pinned Z3 4.13.4 is never required.
+- PHPStan 2.4.x (`phpstan/phpstan:^2.4`) with
+  `phpstan/phpstan-strict-rules:^2.1` (`composer analyse`, configured in root
+  `phpstan.neon` at level 8 over `src`, `bin/pest-formal` and `scripts`; no
+  Lean needed). Consumers opting into the optional domain-contract rule use
+  PHPStan 2.x (`^2.1` in example fixtures, tested with 2.4.x). Optional pinned
+  Z3 4.13.4 is never required.
 
 ```bash
 composer install --no-interaction --prefer-dist
