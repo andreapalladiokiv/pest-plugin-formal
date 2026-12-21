@@ -8,6 +8,7 @@ use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Support\TemporaryDirectory;
+use Pest\Formal\Verification\AxiomPolicy;
 use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
@@ -32,6 +33,7 @@ final class PropertyVerifier
         ?string $leanToolchain = null,
         ?string $cacheDirectory = null,
         bool $cacheEnabled = true,
+        ?AxiomPolicy $policy = null,
     ): VerificationResult {
         $obligation = $this->generator->generate($property);
         $result = $this->runObligation(
@@ -46,6 +48,7 @@ final class PropertyVerifier
             replaceTacticFailureWithProofFailed: true,
             cacheDirectory: $cacheDirectory,
             cacheEnabled: $cacheEnabled,
+            policy: $policy,
         );
 
         if (! $result->isVerified()) {
@@ -65,6 +68,7 @@ final class PropertyVerifier
             replaceTacticFailureWithProofFailed: false,
             cacheDirectory: $cacheDirectory,
             cacheEnabled: $cacheEnabled,
+            policy: $policy,
         );
 
         if ($probeResult->isVerified()) {
@@ -98,6 +102,7 @@ final class PropertyVerifier
         bool $replaceTacticFailureWithProofFailed,
         ?string $cacheDirectory = null,
         bool $cacheEnabled = true,
+        ?AxiomPolicy $policy = null,
     ): VerificationResult {
         $temporary = TemporaryDirectory::create($temporaryBaseDirectory, 'pest-formal-property-');
 
@@ -116,6 +121,7 @@ final class PropertyVerifier
                 timeoutSeconds: $timeoutSeconds,
                 cacheDirectory: $cacheDirectory,
                 cacheEnabled: $cacheEnabled,
+                policy: $policy,
             );
 
             if ($replaceTacticFailureWithProofFailed && $result->status === VerificationStatus::ElaborationFailed) {

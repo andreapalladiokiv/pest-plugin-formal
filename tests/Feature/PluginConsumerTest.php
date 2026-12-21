@@ -36,4 +36,24 @@ it('installs the plugin from a path repository in a clean Pest 5 project', funct
 
     expect($pest->getExitCode())->toBe(0, $pest->getOutput().$pest->getErrorOutput());
     expect($pest->getOutput())->toContain('loads the registered Pest Formal plugin');
+
+    $filtered = Tools::run([
+        PHP_BINARY,
+        $fixture.'/vendor/bin/pest',
+        '--colors=never',
+        '--filter=documented Pest Formal functions',
+    ], $fixture, 120);
+
+    expect($filtered->getExitCode())->toBe(0, $filtered->getOutput().$filtered->getErrorOutput());
+    expect($filtered->getOutput())->toContain('exposes the documented Pest Formal functions');
+    expect($filtered->getOutput())->not->toContain('loads the registered Pest Formal plugin');
+
+    $parallel = Tools::run([
+        PHP_BINARY,
+        $fixture.'/vendor/bin/pest',
+        '--colors=never',
+        '--parallel',
+    ], $fixture, 120);
+
+    expect($parallel->getExitCode())->toBe(0, $parallel->getOutput().$parallel->getErrorOutput());
 });

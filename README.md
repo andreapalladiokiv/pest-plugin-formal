@@ -91,6 +91,11 @@ Proof verification artifacts use a content-addressed cache keyed by source,
 transitive imports, toolchain, options and axiom policy, with atomic writes,
 locks and parallel-worker isolation; see [docs/caching.md](docs/caching.md).
 
+Versioned JSON verification reports, check manifests, replay hints and stable
+CI exit codes are documented in [docs/reports.md](docs/reports.md); the tested
+PHP/Pest/Lean compatibility matrix and clean consumer fixtures are in
+[docs/compatibility.md](docs/compatibility.md).
+
 Bounded deterministic counterexample search and the opt-in Z3 adapter are
 documented in [docs/counterexamples.md](docs/counterexamples.md).
 Counterexample replay, minimization, the Pest `counterexample()` helper and the

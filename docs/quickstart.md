@@ -134,3 +134,7 @@ Composer and Lean via elan, then:
 - runs the `integer-differential` job: the real PHP arithmetic model must match
   all 324 boundary cases, while injected rounding and bound mutants must fail
   and leave replayable discrepancy files for the native probe.
+- runs the `compatibility-matrix` job on PHP 8.4 and 8.5 with Pest 5.4 and
+  pinned Lean 4.37.1: clean consumer fixtures run normally, filtered and with
+  `--parallel`, plus the installed CLI JSON verification report; see
+  [compatibility.md](compatibility.md) and [reports.md](reports.md).

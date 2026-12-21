@@ -1,0 +1,28 @@
+{
+  "schema": "pest-formal-checks",
+  "version": 1,
+  "checks": [
+    {
+      "id": "demo-cap",
+      "name": "Demo.cap",
+      "kind": "theorem",
+      "required": true,
+      "project": "lean",
+      "module": "Demo",
+      "declaration": "Demo.cap",
+      "expect": "2 + 2 = 4",
+      "timeout": 120
+    },
+    {
+      "id": "demo-add-zero",
+      "name": "Demo.addZero",
+      "kind": "theorem",
+      "required": true,
+      "project": "lean",
+      "module": "Demo",
+      "declaration": "Demo.addZero",
+      "expect": "0 + 5 = 5",
+      "timeout": 120
+    }
+  ]
+}

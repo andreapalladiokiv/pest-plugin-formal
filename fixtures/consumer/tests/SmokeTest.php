@@ -13,3 +13,12 @@ it('loads the registered Pest Formal plugin in a clean consumer project', functi
 
     expect($plugins)->toContain(\Pest\Formal\Plugin::class);
 });
+
+it('exposes the documented Pest Formal functions without Lean', function (): void {
+    expect(function_exists('Pest\\Formal\\prove'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\integer'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\boolean'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\finiteEnum'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\conform'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\counterexample'))->toBeTrue();
+});

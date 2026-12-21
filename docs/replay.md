@@ -106,9 +106,10 @@ Options:
   printed replay command.
 - `--json`: print the portable result object instead of text.
 
-Exit codes: `0` when the witness is confirmed `refuted`; `1` for stale,
-invalid, model-failure, divergence or PHP-failure reports; `2` for usage or
-file errors.
+Exit codes (shared with the versioned report CLI; see
+[reports.md](reports.md)): `0` when the witness is confirmed `refuted`; `1` for
+stale, invalid, model-failure, divergence or PHP-failure reports; `2` for usage
+or file errors; `3` is reserved for an empty verification selection.
 
 The old witness in `fixtures/counterexample/witness.json`
 (`captured=2, refunded=0, amount=3`) minimizes to the known off-by-one case

@@ -1,0 +1,293 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Report;
+
+use Pest\Formal\Verification\VerificationResult;
+
+/**
+ * One check entry in a versioned verification report. It carries the evidence
+ * kind, source locations, diagnostics, replay hint and machine-readable
+ * details without collapsing different evidence classes into one verdict.
+ *
+ * @api
+ */
+final readonly class ReportCheck
+{
+    /**
+     * @param  list<ReportLocation>  $locations
+     * @param  list<ReportDiagnostic>  $diagnostics
+     * @param  array<string, mixed>  $details
+     */
+    public function __construct(
+        public string $id,
+        public string $name,
+        public bool $required,
+        public string $status,
+        public ReportEvidenceKind $evidenceKind,
+        public bool $passed,
+        public array $locations = [],
+        public array $diagnostics = [],
+        public ?ReplayHint $replay = null,
+        public ?string $message = null,
+        public array $details = [],
+    ) {}
+
+    public static function fromVerificationResult(
+        VerificationResult $result,
+        string $id,
+        string $name,
+        bool $required,
+        ?ReportEvidenceKind $evidenceKind = null,
+        ?ReplayHint $replay = null,
+        array $details = [],
+    ): self {
+        $locations = [];
+        $diagnostics = [];
+        $seenLocations = [];
+
+        foreach ($result->diagnostics as $diagnostic) {
+            $reportDiagnostic = ReportDiagnostic::fromLeanDiagnostic($diagnostic);
+            $diagnostics[] = $reportDiagnostic;
+            $key = $reportDiagnostic->location->format();
+
+            if (! isset($seenLocations[$key])) {
+                $seenLocations[$key] = true;
+                $locations[] = $reportDiagnostic->location;
+            }
+        }
+
+        $mergedDetails = [
+            ...$details,
+            'module' => $result->module,
+            'declaration' => $result->declaration,
+            'expectedProposition' => $result->expectedProposition,
+            'cacheKey' => $result->cacheKey,
+            'cacheHit' => $result->isCacheHit(),
+        ];
+
+        if ($result->inspection !== null) {
+            $mergedDetails['inspection'] = [
+                'name' => $result->inspection->name,
+                'kind' => $result->inspection->kind->value,
+                'proposition' => $result->inspection->proposition,
+                'axioms' => array_values($result->inspection->axioms),
+                'statementMatches' => $result->inspection->statementMatches,
+                'expectedError' => $result->inspection->expectedError,
+            ];
+        }
+
+        if ($result->disallowedAxioms !== []) {
+            $mergedDetails['disallowedAxioms'] = array_values($result->disallowedAxioms);
+        }
+
+        return new self(
+            id: $id,
+            name: $name,
+            required: $required,
+            status: $result->status->value,
+            evidenceKind: $evidenceKind ?? ReportEvidenceKind::LeanProof,
+            passed: $result->isVerified(),
+            locations: $locations,
+            diagnostics: $diagnostics,
+            replay: $replay,
+            message: $result->message ?? $result->describe(),
+            details: $mergedDetails,
+        );
+    }
+
+    public static function fromContractEvidence(
+        ContractEvidence $evidence,
+        string $id,
+        string $name,
+        bool $required,
+        ?ReplayHint $replay = null,
+    ): self {
+        $locations = [ReportLocation::fromSpan($evidence->contract->source->span)];
+        $seen = [$locations[0]->format() => true];
+
+        if ($evidence->failureLocation !== null) {
+            $failure = ReportLocation::fromSpan($evidence->failureLocation);
+
+            if (! isset($seen[$failure->format()])) {
+                $locations[] = $failure;
+            }
+        }
+
+        return new self(
+            id: $id,
+            name: $name,
+            required: $required,
+            status: $evidence->status->value,
+            evidenceKind: ReportEvidenceKind::fromContractEvidenceKind($evidence->kind),
+            passed: $evidence->isSuccessful(),
+            locations: $locations,
+            diagnostics: [],
+            replay: $replay,
+            message: $evidence->summary,
+            details: [
+                'experimental' => $evidence->experimental,
+                'method' => $evidence->contract->target(),
+                'contractFingerprint' => $evidence->contract->fingerprint(),
+                'evidenceKindDescription' => $evidence->kind->describe(),
+                'assumptions' => $evidence->assumptions,
+                'evidence' => $evidence->toArray(),
+            ],
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'required' => $this->required,
+            'status' => $this->status,
+            'passed' => $this->passed,
+            'evidenceKind' => $this->evidenceKind->value,
+            'evidenceKindDescription' => $this->evidenceKind->describe(),
+            'locations' => array_map(static fn (ReportLocation $location): array => $location->toArray(), $this->locations),
+            'diagnostics' => array_map(static fn (ReportDiagnostic $diagnostic): array => $diagnostic->toArray(), $this->diagnostics),
+            'replay' => $this->replay?->toArray(),
+            'message' => $this->message,
+            'details' => $this->details,
+        ];
+    }
+
+    public function describe(): string
+    {
+        $lines = [
+            sprintf(
+                '%s %s (%s, %s) [%s]',
+                $this->passed ? 'PASS' : 'FAIL',
+                $this->name,
+                $this->required ? 'required' : 'optional',
+                $this->status,
+                $this->evidenceKind->value,
+            ),
+        ];
+
+        if ($this->message !== null && $this->message !== '') {
+            foreach (preg_split('/\R/', $this->message) ?: [] as $line) {
+                $lines[] = '  '.$line;
+            }
+        }
+
+        foreach ($this->locations as $location) {
+            $lines[] = '  location: '.$location->format();
+        }
+
+        foreach ($this->diagnostics as $diagnostic) {
+            $lines[] = '  diagnostic: '.$diagnostic->format();
+        }
+
+        if ($this->replay !== null) {
+            $lines[] = '  replay: '.$this->replay->command;
+
+            if ($this->replay->hint !== null) {
+                $lines[] = '  replay hint: '.$this->replay->hint;
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromArray(array $data): ?self
+    {
+        $id = $data['id'] ?? null;
+        $name = $data['name'] ?? null;
+        $required = $data['required'] ?? null;
+        $status = $data['status'] ?? null;
+        $evidenceKindValue = $data['evidenceKind'] ?? null;
+        $passed = $data['passed'] ?? null;
+        $message = $data['message'] ?? null;
+
+        if (! is_string($id) || ! is_string($name) || ! is_bool($required)
+            || ! is_string($status) || ! is_string($evidenceKindValue) || ! is_bool($passed)
+            || ($message !== null && ! is_string($message))) {
+            return null;
+        }
+
+        $evidenceKind = ReportEvidenceKind::tryFrom($evidenceKindValue);
+
+        if ($evidenceKind === null) {
+            return null;
+        }
+
+        $locationsData = $data['locations'] ?? [];
+        $diagnosticsData = $data['diagnostics'] ?? [];
+        $details = $data['details'] ?? [];
+
+        if (! is_array($locationsData) || ! is_array($diagnosticsData) || ! is_array($details)) {
+            return null;
+        }
+
+        $locations = [];
+
+        foreach ($locationsData as $locationData) {
+            if (! is_array($locationData)) {
+                return null;
+            }
+
+            $location = ReportLocation::fromArray($locationData);
+
+            if ($location === null) {
+                return null;
+            }
+
+            $locations[] = $location;
+        }
+
+        $diagnostics = [];
+
+        foreach ($diagnosticsData as $diagnosticData) {
+            if (! is_array($diagnosticData)) {
+                return null;
+            }
+
+            $diagnostic = ReportDiagnostic::fromArray($diagnosticData);
+
+            if ($diagnostic === null) {
+                return null;
+            }
+
+            $diagnostics[] = $diagnostic;
+        }
+
+        $replayData = $data['replay'] ?? null;
+        $replay = null;
+
+        if ($replayData !== null) {
+            if (! is_array($replayData)) {
+                return null;
+            }
+
+            $replay = ReplayHint::fromArray($replayData);
+
+            if ($replay === null) {
+                return null;
+            }
+        }
+
+        return new self(
+            id: $id,
+            name: $name,
+            required: $required,
+            status: $status,
+            evidenceKind: $evidenceKind,
+            passed: $passed,
+            locations: $locations,
+            diagnostics: $diagnostics,
+            replay: $replay,
+            message: $message,
+            details: $details,
+        );
+    }
+}

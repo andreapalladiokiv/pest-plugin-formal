@@ -8,6 +8,11 @@ use Pest\Formal\Counterexample\CounterexampleReplayResult;
 use Pest\Formal\Counterexample\CounterexampleReplayStatus;
 use Pest\Formal\Counterexample\MinimizationBudget;
 use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Report\CheckDefinition;
+use Pest\Formal\Report\CheckManifest;
+use Pest\Formal\Report\ReportExitCode;
+use Pest\Formal\Report\VerificationReport;
+use Pest\Formal\Report\VerificationReportRunner;
 use Pest\Formal\Witness\InvalidWitnessException;
 use Pest\Formal\Witness\StaleWitnessException;
 use Pest\Formal\Witness\PropertyIdentity;
@@ -35,7 +40,7 @@ foreach ($autoloadCandidates as $autoloadPath) {
 
 if (! $autoloaded || ! class_exists(PropertySpecification::class)) {
     fwrite(STDERR, "Unable to locate Composer autoloader for Pest Formal.\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 /**
@@ -44,8 +49,11 @@ if (! $autoloaded || ! class_exists(PropertySpecification::class)) {
 function usage(array $arguments): never
 {
     $program = $arguments[0] ?? 'bin/pest-formal';
-    fwrite(STDERR, "Usage: {$program} replay|minimize --spec=<property.php> --witness=<witness.json> [--php=<predicate.php>] [--budget=<attempts>] [--no-minimize] [--output=<minimized.json>] [--json]\n");
-    exit(2);
+    fwrite(STDERR, "Usage:\n");
+    fwrite(STDERR, "  {$program} verify --manifest=<checks.json> [--filter=<text>] [--json] [--output=<report.json>] [--cache-dir=<dir>] [--no-cache]\n");
+    fwrite(STDERR, "  {$program} replay|minimize --spec=<property.php> --witness=<witness.json> [--php=<predicate.php>] [--budget=<attempts>] [--no-minimize] [--output=<minimized.json>] [--json]\n");
+    fwrite(STDERR, "Exit codes: 0 success/refuted, 1 verification/replay failure, 2 usage/input error, 3 empty selection\n");
+    exit(ReportExitCode::UsageError->value);
 }
 
 /**
@@ -60,7 +68,7 @@ function parseArguments(array $arguments): array
 
     $command = $arguments[1];
 
-    if (! in_array($command, ['replay', 'minimize'], true)) {
+    if (! in_array($command, ['replay', 'minimize', 'verify'], true)) {
         usage($arguments);
     }
 
@@ -90,7 +98,7 @@ function parseArguments(array $arguments): array
             continue;
         }
 
-        if (in_array($body, ['json', 'no-minimize', 'help'], true)) {
+        if (in_array($body, ['json', 'no-minimize', 'help', 'no-cache'], true)) {
             $options[$body] = true;
             $index++;
             continue;
@@ -124,6 +132,99 @@ if (isset($options['help'])) {
     usage($argv);
 }
 
+if ($command === 'verify') {
+    $jsonOutput = isset($options['json']);
+    $outputPath = $options['output'] ?? null;
+
+    if ($outputPath !== null && (! is_string($outputPath) || $outputPath === '')) {
+        fwrite(STDERR, "--output requires a file path.\n");
+        exit(ReportExitCode::UsageError->value);
+    }
+
+    $emitError = static function (string $message) use ($jsonOutput, $outputPath, $options): never {
+        $manifest = $options['manifest'] ?? null;
+        $filter = $options['filter'] ?? null;
+        $selection = [];
+
+        if (is_string($manifest)) {
+            $selection['manifest'] = $manifest;
+        }
+
+        if (is_string($filter)) {
+            $selection['filter'] = $filter;
+        }
+
+        $report = VerificationReport::error($message, $selection);
+        $encoded = $report->toJson();
+
+        if (is_string($outputPath)) {
+            @file_put_contents($outputPath, $encoded, LOCK_EX);
+        }
+
+        if ($jsonOutput) {
+            echo $encoded;
+        } else {
+            fwrite(STDERR, $message."\n");
+        }
+
+        exit(ReportExitCode::UsageError->value);
+    };
+
+    $manifestPath = $options['manifest'] ?? null;
+
+    if (! is_string($manifestPath) || $manifestPath === '') {
+        $emitError('verify requires --manifest=<checks.json>.');
+    }
+
+    $filter = $options['filter'] ?? null;
+
+    if ($filter !== null && ! is_string($filter)) {
+        $emitError('--filter requires a string value.');
+    }
+
+    $cacheDirectory = $options['cache-dir'] ?? null;
+
+    if ($cacheDirectory !== null && (! is_string($cacheDirectory) || $cacheDirectory === '')) {
+        $emitError('--cache-dir requires a directory path.');
+    }
+
+    try {
+        $manifest = CheckManifest::loadFile($manifestPath);
+    } catch (\InvalidArgumentException $exception) {
+        $emitError($exception->getMessage());
+    }
+
+    $selection = ['manifest' => $manifest->path];
+
+    if (is_string($filter)) {
+        $selection['filter'] = $filter;
+    }
+
+    $runner = new VerificationReportRunner(
+        cacheDirectory: is_string($cacheDirectory) ? $cacheDirectory : null,
+        cacheEnabled: ! isset($options['no-cache']),
+    );
+    $selector = is_string($filter)
+        ? static fn (CheckDefinition $check): bool => stripos($check->id, $filter) !== false || stripos($check->name, $filter) !== false
+        : null;
+    $report = $runner->run($manifest->checks, $selector, $selection);
+    $encoded = $report->toJson();
+
+    if (is_string($outputPath)) {
+        if (@file_put_contents($outputPath, $encoded, LOCK_EX) === false) {
+            $emitError("Unable to write report file: {$outputPath}");
+        }
+    }
+
+    if ($jsonOutput) {
+        echo $encoded;
+    } else {
+        echo $report->describe(), "\n";
+    }
+
+    exit($report->exitCode->value);
+}
+
 $specPath = $options['spec'] ?? null;
 $witnessPath = $options['witness'] ?? null;
 
@@ -134,12 +235,12 @@ if (! is_string($specPath) || $specPath === '' || ! is_string($witnessPath) || $
 
 if (! is_file($specPath)) {
     fwrite(STDERR, "Specification file not found: {$specPath}\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 if (! is_file($witnessPath)) {
     fwrite(STDERR, "Witness file not found: {$witnessPath}\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 $budget = new MinimizationBudget;
@@ -149,14 +250,14 @@ if (array_key_exists('budget', $options)) {
 
     if (! is_string($budgetValue) || preg_match('/^[1-9][0-9]*$/', $budgetValue) !== 1) {
         fwrite(STDERR, "--budget must be a positive integer.\n");
-        exit(2);
+        exit(ReportExitCode::UsageError->value);
     }
 
     try {
         $budget = new MinimizationBudget((int) $budgetValue);
     } catch (\InvalidArgumentException $exception) {
         fwrite(STDERR, $exception->getMessage()."\n");
-        exit(2);
+        exit(ReportExitCode::UsageError->value);
     }
 }
 
@@ -167,24 +268,24 @@ $outputPath = $options['output'] ?? null;
 
 if ($phpPath !== null && (! is_string($phpPath) || $phpPath === '' || ! is_file($phpPath))) {
     fwrite(STDERR, "PHP predicate file not found: ".(is_string($phpPath) ? $phpPath : '')."\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 if ($outputPath !== null && (! is_string($outputPath) || $outputPath === '')) {
     fwrite(STDERR, "--output requires a file path.\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 try {
     $property = require $specPath;
 } catch (\Throwable $exception) {
     fwrite(STDERR, "Unable to load specification: {$exception->getMessage()}\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 if (! $property instanceof PropertySpecification) {
     fwrite(STDERR, "Specification file must return a Pest\\Formal\\Dsl\\PropertySpecification.\n");
-    exit(2);
+    exit(ReportExitCode::UsageError->value);
 }
 
 $phpPredicate = null;
@@ -194,12 +295,12 @@ if (is_string($phpPath)) {
         $phpPredicate = require $phpPath;
     } catch (\Throwable $exception) {
         fwrite(STDERR, "Unable to load PHP predicate: {$exception->getMessage()}\n");
-        exit(2);
+        exit(ReportExitCode::UsageError->value);
     }
 
     if (! $phpPredicate instanceof Closure) {
         fwrite(STDERR, "PHP predicate file must return a Closure.\n");
-        exit(2);
+        exit(ReportExitCode::UsageError->value);
     }
 }
 
@@ -244,7 +345,7 @@ try {
         echo "Replay: {$replayCommand}\n";
     }
 
-    exit(1);
+    exit(ReportExitCode::VerificationFailed->value);
 }
 
 $result = (new CounterexampleReplay)->replay(
@@ -259,7 +360,7 @@ $result = (new CounterexampleReplay)->replay(
 if (is_string($outputPath)) {
     if (file_put_contents($outputPath, $result->minimizedWitness->toJson()) === false) {
         fwrite(STDERR, "Unable to write minimized witness: {$outputPath}\n");
-        exit(2);
+        exit(ReportExitCode::UsageError->value);
     }
 
     $outputCommandParts = array_map(
@@ -284,4 +385,4 @@ if ($jsonOutput) {
     echo $result->describe(), "\n";
 }
 
-exit($result->isRefuted() ? 0 : 1);
+exit($result->isRefuted() ? ReportExitCode::Success->value : ReportExitCode::VerificationFailed->value);

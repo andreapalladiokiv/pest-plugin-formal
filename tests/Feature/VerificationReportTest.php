@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+use Pest\Formal\Contract\MethodContractDiscovery;
+use Pest\Formal\Lean\Diagnostic;
+use Pest\Formal\Lean\DiagnosticSeverity;
+use Pest\Formal\Lean\SourceLocation;
+use Pest\Formal\Report\CheckDefinition;
+use Pest\Formal\Report\CheckKind;
+use Pest\Formal\Report\CheckManifest;
+use Pest\Formal\Report\ContractEvidence;
+use Pest\Formal\Report\ContractEvidenceKind;
+use Pest\Formal\Report\ReportCheck;
+use Pest\Formal\Report\ReportEvidenceKind;
+use Pest\Formal\Report\ReportExitCode;
+use Pest\Formal\Report\ReportLocation;
+use Pest\Formal\Report\ReplayHint;
+use Pest\Formal\Report\VerificationReport;
+use Pest\Formal\Report\VerificationReportRunner;
+use Pest\Formal\Tests\Support\Tools;
+use Pest\Formal\Verification\VerificationOutcomeStatus;
+use Pest\Formal\Verification\VerificationResult;
+use Pest\Formal\Verification\VerificationStatus;
+
+require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
+
+it('builds a versioned JSON report with evidence kind, locations, diagnostics and replay hints', function (): void {
+    $result = new VerificationResult(
+        status: VerificationStatus::ElaborationFailed,
+        module: 'Broken',
+        declaration: 'Broken.failed',
+        expectedProposition: '2 + 2 = 5',
+        diagnostics: [
+            new Diagnostic(
+                DiagnosticSeverity::Error,
+                new SourceLocation('/project/Broken.lean', 4, 2),
+                'unsolved goals',
+                'Broken.lean:4:2: error: unsolved goals',
+            ),
+        ],
+        message: 'Lean build failed for module Broken.',
+    );
+    $replay = new ReplayHint('vendor/bin/pest-formal verify --manifest=checks.json --filter=broken', 'Re-run after fixing the proof.');
+    $check = ReportCheck::fromVerificationResult($result, 'broken', 'Broken.failed', true, ReportEvidenceKind::LeanProof, $replay);
+
+    expect($check->passed)->toBeFalse();
+    expect($check->status)->toBe('elaboration_failed');
+    expect($check->evidenceKind)->toBe(ReportEvidenceKind::LeanProof);
+    expect($check->locations)->toHaveCount(1);
+    expect($check->locations[0]->format())->toBe('/project/Broken.lean:4:2');
+    expect($check->diagnostics)->toHaveCount(1);
+    expect($check->diagnostics[0]->message)->toBe('unsolved goals');
+    expect($check->replay?->command)->toContain('--filter=broken');
+
+    $report = VerificationReport::fromChecks([$check], ['manifest' => 'checks.json']);
+    $array = $report->toArray();
+
+    expect($array['schema'])->toBe('pest-formal-report');
+    expect($array['version'])->toBe(1);
+    expect($array['status'])->toBe('failed');
+    expect($array['exitCode'])->toBe(1);
+    expect($array['summary']['total'])->toBe(1);
+    expect($array['summary']['requiredFailed'])->toBe(1);
+    expect($array['checks'][0]['evidenceKind'])->toBe('lean_proof');
+    expect($array['checks'][0]['locations'][0]['file'])->toBe('/project/Broken.lean');
+    expect($array['checks'][0]['diagnostics'][0]['severity'])->toBe('error');
+    expect($array['checks'][0]['replay']['command'])->toContain('--filter=broken');
+    expect($array['checks'][0]['replay']['hint'])->toBe('Re-run after fixing the proof.');
+
+    $json = $report->toJson();
+    $decoded = VerificationReport::fromJson($json);
+    expect($decoded->toArray())->toBe($array);
+    expect($decoded->exitCode)->toBe(ReportExitCode::VerificationFailed);
+    expect(fn () => VerificationReport::fromJson('{"schema":"pest-formal-report","version":2}'))
+        ->toThrow(InvalidArgumentException::class, 'Unsupported report version');
+});
+
+it('separates required and optional failures and documents empty and error exit codes', function (): void {
+    $pass = new ReportCheck('pass', 'passing proof', true, 'verified', ReportEvidenceKind::LeanProof, true);
+    $optionalFail = new ReportCheck('optional', 'optional proof', false, 'declaration_not_found', ReportEvidenceKind::LeanProof, false);
+    $requiredFail = new ReportCheck('required', 'required proof', true, 'timeout', ReportEvidenceKind::LeanProof, false);
+
+    $optionalOnly = VerificationReport::fromChecks([$pass, $optionalFail]);
+    expect($optionalOnly->exitCode)->toBe(ReportExitCode::Success);
+    expect($optionalOnly->exitCode->value)->toBe(0);
+    expect($optionalOnly->summary()['requiredFailed'])->toBe(0);
+    expect($optionalOnly->summary()['optionalFailed'])->toBe(1);
+    expect($optionalOnly->summary()['passed'])->toBe(1);
+    expect($optionalOnly->summary()['failed'])->toBe(1);
+
+    $required = VerificationReport::fromChecks([$pass, $requiredFail]);
+    expect($required->exitCode)->toBe(ReportExitCode::VerificationFailed);
+    expect($required->exitCode->value)->toBe(1);
+    expect($required->summary()['requiredFailed'])->toBe(1);
+
+    $empty = VerificationReport::fromChecks([]);
+    expect($empty->exitCode)->toBe(ReportExitCode::EmptySelection);
+    expect($empty->exitCode->value)->toBe(3);
+    expect($empty->toArray()['status'])->toBe('empty');
+    expect($empty->error)->toContain('matched no checks');
+
+    $error = VerificationReport::error('bad manifest', ['manifest' => 'missing.json']);
+    expect($error->exitCode)->toBe(ReportExitCode::UsageError);
+    expect($error->exitCode->value)->toBe(2);
+    expect($error->toArray()['status'])->toBe('error');
+    expect($error->error)->toBe('bad manifest');
+});
+
+it('reports contract evidence as a distinct non-proof evidence kind with source locations', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
+    $evidence = new ContractEvidence(
+        kind: ContractEvidenceKind::SampledPhpCheck,
+        status: VerificationOutcomeStatus::Refuted,
+        contract: $contract,
+        assumptions: ['a >= b'],
+        summary: 'sample mismatch',
+        failureLocation: $contract->source->span,
+    );
+    $check = ReportCheck::fromContractEvidence($evidence, 'sample', 'subtraction sample', true);
+    $array = $check->toArray();
+
+    expect($check->passed)->toBeFalse();
+    expect($check->evidenceKind)->toBe(ReportEvidenceKind::SampledPhpCheck);
+    expect($array['evidenceKind'])->toBe('sampled_php_check');
+    expect($array['locations'][0]['file'])->toBe($contract->source->file);
+    expect($array['details']['method'])->toBe(\PestFormalFixture\Contracts\SubtractionAttributes::class.'::sub');
+    expect($array['details']['experimental'])->toBeFalse();
+});
+
+it('parses versioned check manifests and rejects malformed manifests with clear errors', function (): void {
+    $base = Tools::buildDirectory('report-manifest');
+    $project = Tools::root().'/tests/Fixtures/lean-runner/verify';
+    $spec = Tools::root().'/tests/Fixtures/report/property.php';
+    $valid = [
+        'schema' => 'pest-formal-checks',
+        'version' => 1,
+        'checks' => [
+            [
+                'id' => 'complete',
+                'name' => 'Verification complete',
+                'required' => true,
+                'kind' => 'theorem',
+                'project' => $project,
+                'module' => 'VerificationCases',
+                'declaration' => 'VerificationCases.complete',
+                'expect' => '2 + 2 = 4',
+                'timeout' => 120,
+            ],
+            [
+                'id' => 'property',
+                'required' => false,
+                'kind' => 'property',
+                'spec' => $spec,
+                'timeout' => 30,
+            ],
+        ],
+    ];
+    $manifestPath = $base.'/checks.json';
+    file_put_contents($manifestPath, json_encode($valid, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+    $manifest = CheckManifest::loadFile($manifestPath);
+
+    expect($manifest->checks)->toHaveCount(2);
+    expect($manifest->checks[0]->kind)->toBe(CheckKind::Theorem);
+    expect($manifest->checks[0]->required)->toBeTrue();
+    expect($manifest->checks[0]->timeoutSeconds)->toBe(120.0);
+    expect($manifest->checks[0]->replayCommand)->toContain('--manifest=')->toContain('--filter=');
+    expect($manifest->checks[1]->kind)->toBe(CheckKind::Property);
+    expect($manifest->checks[1]->required)->toBeFalse();
+    expect($manifest->checks[1]->specPath)->toBe($spec);
+
+    $invalidSchemas = [
+        ['schema' => 'wrong', 'version' => 1, 'checks' => []],
+        ['schema' => 'pest-formal-checks', 'version' => 2, 'checks' => []],
+        ['schema' => 'pest-formal-checks', 'version' => 1, 'checks' => [['id' => 'x', 'project' => $project]]],
+        ['schema' => 'pest-formal-checks', 'version' => 1, 'checks' => [
+            ['id' => 'x', 'project' => $project, 'module' => 'VerificationCases', 'declaration' => 'a'],
+            ['id' => 'x', 'project' => $project, 'module' => 'VerificationCases', 'declaration' => 'b'],
+        ]],
+        ['schema' => 'pest-formal-checks', 'version' => 1, 'checks' => [
+            ['id' => 'x', 'project' => $project, 'module' => 'VerificationCases', 'declaration' => 'a', 'timeout' => 0],
+        ]],
+        ['schema' => 'pest-formal-checks', 'version' => 1, 'checks' => [
+            ['id' => 'x', 'kind' => 'unknown'],
+        ]],
+    ];
+
+    foreach ($invalidSchemas as $invalid) {
+        expect(fn () => CheckManifest::fromJson(json_encode($invalid, JSON_THROW_ON_ERROR), $base))
+            ->toThrow(InvalidArgumentException::class);
+    }
+
+    expect(fn () => CheckManifest::loadFile($base.'/missing.json'))->toThrow(InvalidArgumentException::class, 'not found');
+});
+
+it('runs checks through the runner API and records optional failures without failing the report', function (): void {
+    $runner = new VerificationReportRunner(cacheEnabled: false);
+    $project = Tools::root().'/tests/Fixtures/lean-runner/verify';
+    $missingTool = new CheckDefinition(
+        id: 'missing-tool',
+        name: 'missing lake',
+        required: false,
+        kind: CheckKind::Theorem,
+        projectDirectory: $project,
+        module: 'VerificationCases',
+        declaration: 'VerificationCases.complete',
+        lakeBinary: '/nonexistent/lake',
+    );
+    $requiredMissing = new CheckDefinition(
+        id: 'required-missing',
+        name: 'required missing lake',
+        required: true,
+        kind: CheckKind::Theorem,
+        projectDirectory: $project,
+        module: 'VerificationCases',
+        declaration: 'VerificationCases.complete',
+        lakeBinary: '/nonexistent/lake',
+    );
+
+    $optional = $runner->run([$missingTool], selection: ['mode' => 'optional-test']);
+    expect($optional->exitCode)->toBe(ReportExitCode::Success);
+    expect($optional->checks[0]->status)->toBe('missing_toolchain');
+    expect($optional->checks[0]->required)->toBeFalse();
+    expect($optional->checks[0]->replay)->not->toBeNull();
+
+    $required = $runner->run([$requiredMissing]);
+    expect($required->exitCode)->toBe(ReportExitCode::VerificationFailed);
+    expect($required->checks[0]->status)->toBe('missing_toolchain');
+    expect($required->checks[0]->message)->toContain('not found');
+
+    $empty = $runner->run([$missingTool], static fn (CheckDefinition $check): bool => $check->id === 'no-match');
+    expect($empty->exitCode)->toBe(ReportExitCode::EmptySelection);
+    expect($empty->checks)->toBe([]);
+});

@@ -308,3 +308,75 @@ jobs:
           grep -q "Unknown field minorUnit" "$RUNNER_TEMP/domain-phpstan.json"
           grep -q "Unknown enum case" "$RUNNER_TEMP/domain-phpstan.json"
           grep -q "incompatible operand types" "$RUNNER_TEMP/domain-phpstan.json"
+
+  compatibility-matrix:
+    name: PHP ${{ matrix.php }} / Pest 5.4 / Lean v4.37.1 clean fixtures
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install clean consumer fixture
+        working-directory: fixtures/consumer
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run consumer fixture normally, filtered and in parallel
+        working-directory: fixtures/consumer
+        run: |
+          vendor/bin/pest --colors=always
+          vendor/bin/pest --colors=always --filter='documented Pest Formal functions'
+          vendor/bin/pest --colors=always --parallel
+
+      - name: Install clean quickstart green fixture
+        working-directory: fixtures/quickstart/green
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run quickstart green normally and filtered
+        working-directory: fixtures/quickstart/green
+        run: |
+          vendor/bin/pest --colors=always
+          vendor/bin/pest --colors=always --filter=Demo.cap
+
+      - name: Run parallel workers against a cold cache
+        working-directory: fixtures/quickstart/green
+        run: |
+          rm -rf .formal-cache
+          vendor/bin/pest --colors=always --parallel
+
+      - name: Run installed CLI verification report
+        working-directory: fixtures/quickstart/green
+        run: |
+          vendor/bin/pest-formal verify --manifest=checks.json --json > "$RUNNER_TEMP/report.json"
+          grep -q '"schema": "pest-formal-report"' "$RUNNER_TEMP/report.json"
+          grep -q '"version": 1' "$RUNNER_TEMP/report.json"
+          grep -q '"status": "passed"' "$RUNNER_TEMP/report.json"
+          grep -q '"evidenceKind": "lean_proof"' "$RUNNER_TEMP/report.json"
+
+      - name: Install and fail quickstart red fixture
+        working-directory: fixtures/quickstart/red
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          set +e
+          vendor/bin/pest --colors=always > "$RUNNER_TEMP/red-${{ matrix.php }}.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/red-${{ matrix.php }}.log"
+          test "$status" -ne 0
+          grep -q "Theorem: Demo.unfinished" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
+          grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
