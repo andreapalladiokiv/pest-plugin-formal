@@ -50,6 +50,7 @@ final class StatefulObligationVerifier
                 $results[$obligation->declaration] = $this->verifier->verify(
                     project: $project,
                     declaration: $obligation->declaration,
+                    expectedProposition: $obligation->proposition,
                     timeoutSeconds: $timeoutSeconds,
                 );
             }
@@ -66,7 +67,15 @@ final class StatefulObligationVerifier
         StatefulLeanModel $model,
     ): void {
         $leanDirectory = $directory.DIRECTORY_SEPARATOR.'lean';
-        $generatedPath = $leanDirectory.DIRECTORY_SEPARATOR.str_replace('.', DIRECTORY_SEPARATOR, $generated->module).'.lean';
+        $generatedRelative = str_replace('.', '/', $generated->module).'.lean';
+        $generatedPath = $leanDirectory.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $generatedRelative);
+        $normalizedGenerated = $this->normalizeRelativePath($generatedRelative);
+
+        foreach ($model->sourceFiles as $sourceFile) {
+            if ($this->normalizeRelativePath($sourceFile) === $normalizedGenerated) {
+                throw new InvalidArgumentException("Lean model source file collides with generated obligations module: {$sourceFile}");
+            }
+        }
 
         if (! is_dir(dirname($generatedPath)) && ! mkdir(dirname($generatedPath), 0o777, true) && ! is_dir(dirname($generatedPath))) {
             throw new RuntimeException('Unable to create generated Lean directory: '.dirname($generatedPath));
@@ -84,8 +93,7 @@ srcDir = "lean"
 TOML;
 
         if (file_put_contents($directory.DIRECTORY_SEPARATOR.'lean-toolchain', $toolchain."\n") === false
-            || file_put_contents($directory.DIRECTORY_SEPARATOR.'lakefile.toml', $lakefile."\n") === false
-            || file_put_contents($generatedPath, $generated->source) === false) {
+            || file_put_contents($directory.DIRECTORY_SEPARATOR.'lakefile.toml', $lakefile."\n") === false) {
             throw new RuntimeException("Unable to write generated Lean project in {$directory}.");
         }
 
@@ -108,6 +116,26 @@ TOML;
                 throw new RuntimeException("Unable to copy Lean model source file: {$sourceFile}");
             }
         }
+
+        if (file_put_contents($generatedPath, $generated->source) === false) {
+            throw new RuntimeException("Unable to write generated obligations module in {$directory}.");
+        }
+    }
+
+    private function normalizeRelativePath(string $path): string
+    {
+        $normalized = str_replace(['\\', DIRECTORY_SEPARATOR], '/', $path);
+        $parts = [];
+
+        foreach (explode('/', $normalized) as $part) {
+            if ($part === '' || $part === '.') {
+                continue;
+            }
+
+            $parts[] = $part;
+        }
+
+        return implode('/', $parts);
     }
 
     private function defaultToolchain(): string

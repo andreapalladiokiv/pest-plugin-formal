@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Stateful Lean obligation verification now rejects model sources that collide
+  with the generated obligations module, writes generated source after model
+  sources, and checks each theorem against the generated closed proposition.
 - Parsed verification reports now enforce allowed statuses per evidence kind
   and sampled-check counter semantics, rejecting forged proof verdicts for
   sampled PHP checks, counterexamples and other non-proof evidence.

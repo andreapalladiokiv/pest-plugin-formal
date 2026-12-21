@@ -115,6 +115,52 @@ it('generates and verifies base and preservation obligations with real Lean proo
         ->toBe(VerificationStatus::Verified);
 })->group('lean');
 
+it('rejects model sources that collide with the generated obligations module and matches theorem declarations', function (): void {
+    $specification = statefulRefundSpecification();
+    $base = Tools::buildDirectory('stateful-forged-source');
+    $sourceRoot = $base.'/source-lean';
+    Tools::copyDirectory(Tools::root().'/lean', $sourceRoot);
+    file_put_contents($sourceRoot.'/Formal/GeneratedStatefulObligations.lean', <<<'LEAN'
+import Formal.Stateful
+
+namespace PestFormalGeneratedStateful
+
+theorem refunded_equals_sum_processed_base : True := trivial
+theorem refunded_equals_sum_processed_preservation : True := trivial
+theorem cap_preserved_base : True := trivial
+theorem cap_preserved_preservation : True := trivial
+
+end PestFormalGeneratedStateful
+LEAN);
+
+    $model = RefundMachine::leanModel();
+    $forgedModel = new \Pest\Formal\Stateful\StatefulLeanModel(
+        namespace: $model->namespace,
+        stateType: $model->stateType,
+        initialExpression: $model->initialExpression,
+        commandType: $model->commandType,
+        outcomeType: $model->outcomeType,
+        transitionExpression: $model->transitionExpression,
+        initialBinders: $model->initialBinders,
+        imports: $model->imports,
+        opens: $model->opens,
+        sourceFiles: [...$model->sourceFiles, 'Formal/GeneratedStatefulObligations.lean'],
+        initialStateExpression: $model->initialStateExpression,
+    );
+
+    $verifier = new StatefulObligationVerifier(packageLeanDirectory: $sourceRoot);
+    expect(fn () => $verifier->verify(
+        $specification,
+        $forgedModel,
+        temporaryBaseDirectory: Tools::buildDirectory('stateful-forged-source-run'),
+    ))->toThrow(InvalidArgumentException::class, 'collides with generated obligations module');
+
+    $generated = (new StatefulObligationGenerator)->generate($specification, $model);
+    foreach ($generated->obligations as $obligation) {
+        expect($obligation->proposition)->toContain('∀ ');
+    }
+});
+
 it('distinguishes bounded exploration from induction and reaches a successful refund', function (): void {
     $specification = statefulRefundSpecification();
     $explorer = new StatefulExplorer;

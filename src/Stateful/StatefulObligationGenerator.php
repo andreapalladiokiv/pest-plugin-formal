@@ -84,6 +84,12 @@ final class StatefulObligationGenerator
                     $invariant->leanExpression,
                     $initialExpression,
                 );
+                $baseType = $this->expectedProposition(
+                    $model,
+                    $baseHeader === ''
+                        ? $baseProposition
+                        : '∀'.$baseHeader.', '.$baseProposition,
+                );
                 $lines[] = "-- Base obligation for initial state {$initial->name}: invariant holds.";
                 $lines[] = "theorem {$baseTheorem}{$baseHeader} :";
                 $lines[] = "    {$baseProposition} := by";
@@ -94,10 +100,16 @@ final class StatefulObligationGenerator
                     kind: StatefulObligationKind::Base,
                     theorem: $baseTheorem,
                     declaration: "{$namespace}.{$baseTheorem}",
-                    proposition: $baseProposition,
+                    proposition: $baseType,
                 );
             }
 
+            $preservationBinders = " (s : {$model->stateType}) (command : {$model->commandType})"
+                ." (outcome : {$model->outcomeType}) (h : {$invariant->leanExpression})";
+            $preservationType = $this->expectedProposition(
+                $model,
+                '∀'.$preservationBinders.', '.$preservationProposition,
+            );
             $lines[] = '-- Preservation obligation: invariant is preserved by every admissible command/outcome event transition.';
             $lines[] = "theorem {$preservationTheorem} (s : {$model->stateType}) (command : {$model->commandType})";
             $lines[] = "    (outcome : {$model->outcomeType})";
@@ -110,7 +122,7 @@ final class StatefulObligationGenerator
                 kind: StatefulObligationKind::Preservation,
                 theorem: $preservationTheorem,
                 declaration: "{$namespace}.{$preservationTheorem}",
-                proposition: $preservationProposition,
+                proposition: $preservationType,
             );
         }
 
@@ -123,6 +135,15 @@ final class StatefulObligationGenerator
             source: implode("\n", $lines),
             obligations: $obligations,
         );
+    }
+
+    private function expectedProposition(StatefulLeanModel $model, string $proposition): string
+    {
+        if ($model->opens === []) {
+            return $proposition;
+        }
+
+        return 'open '.implode(' ', $model->opens).' in '.$proposition;
     }
 
     private function initialStateExpression(StatefulLeanModel $model, InitialState $initial, int $initialCount): string
