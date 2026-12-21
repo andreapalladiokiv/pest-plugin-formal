@@ -97,6 +97,12 @@ evidence reporting (model proofs, experimental translated obligations and
 sampled PHP checks) and source-mapped failures are documented in
 [docs/evidence.md](docs/evidence.md).
 
+Immutable value objects are modelled through explicit opt-in field mappings
+with strict field types and structural (not PHP object identity) equality;
+mapped fields reject mutable state, cycles and implicit conversions with source
+locations. The Money example (integer minor units plus a currency enum) and
+Lean generation are documented in [docs/domain-types.md](docs/domain-types.md).
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths), including the formal
 Lean outcome model (`Formal.PhpInt`), its explicit value, overflow,

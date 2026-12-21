@@ -214,7 +214,8 @@ final class FiniteEnum
 
             foreach ($this->cases as $case) {
                 $base = preg_replace('/[^A-Za-z0-9_]/', '_', $case->name) ?? 'case';
-                $base = lcfirst(trim($base, '_'));
+                $base = trim($base, '_');
+                $base = strtoupper($base) === $base ? strtolower($base) : lcfirst($base);
 
                 if ($base === '' || preg_match('/^[0-9]/', $base) === 1) {
                     $base = 'case_'.$base;
