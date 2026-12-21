@@ -37,7 +37,9 @@ final class ValueObjectLeanGenerator
         }
 
         $mappings = [];
-        $this->collectMappings($mapping, $registry, $mappings);
+        $state = [];
+        $stack = [];
+        $this->collectMappings($mapping, $registry, $mappings, $state, $stack);
         $enums = $this->collectEnums($mappings);
         $leanNames = [];
         $usedTypes = [];
@@ -122,20 +124,42 @@ final class ValueObjectLeanGenerator
     }
 
     /**
+     * Collects mappings in dependency-first topological order. Nested value
+     * objects must be declared before the structures that reference them, and
+     * cycles are rejected with the field edge that closes the cycle.
+     *
      * @param  array<string, ValueObjectMapping>  $out
+     * @param  array<string, int>  $state
+     * @param  list<array{class: string, field: ?ValueObjectField}>  $stack
      */
     private function collectMappings(
         ValueObjectMapping $mapping,
         ?ValueObjectMappingRegistry $registry,
         array &$out,
+        array &$state,
+        array &$stack,
     ): void {
         $key = strtolower($mapping->class);
 
-        if (isset($out[$key])) {
+        if (($state[$key] ?? 0) === 2) {
             return;
         }
 
-        $out[$key] = $mapping;
+        if (($state[$key] ?? 0) === 1) {
+            $path = array_map(
+                static fn (array $entry): string => $entry['class'],
+                $stack,
+            );
+            $path[] = $mapping->class;
+            $edge = $stack[count($stack) - 1]['field'] ?? null;
+            throw new DomainDefinitionException(
+                $edge?->span ?? $mapping->span,
+                'Cyclic value-object field mapping: '.implode(' -> ', $path).'.',
+            );
+        }
+
+        $state[$key] = 1;
+        $stack[] = ['class' => $mapping->class, 'field' => null];
 
         foreach ($mapping->fields as $field) {
             if ($field->type->kind !== MappedTypeKind::ValueObject) {
@@ -152,8 +176,14 @@ final class ValueObjectLeanGenerator
                 );
             }
 
-            $this->collectMappings($target, $registry, $out);
+            $stack[count($stack) - 1]['field'] = $field;
+            $this->collectMappings($target, $registry, $out, $state, $stack);
+            $stack[count($stack) - 1]['field'] = null;
         }
+
+        array_pop($stack);
+        $state[$key] = 2;
+        $out[$key] = $mapping;
     }
 
     /**

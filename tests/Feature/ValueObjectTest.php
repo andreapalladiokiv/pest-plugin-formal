@@ -21,6 +21,8 @@ use PestFormalFixture\Domain\Money;
 use PestFormalFixture\Domain\MutableMoney;
 use PestFormalFixture\Domain\NodeA;
 use PestFormalFixture\Domain\NodeB;
+use PestFormalFixture\Domain\NestedInner;
+use PestFormalFixture\Domain\NestedOuter;
 use PestFormalFixture\Domain\OtherState;
 use PestFormalFixture\Domain\StringMoney;
 use PestFormalFixture\Domain\SubtractionOutcomeKind;
@@ -213,6 +215,46 @@ it('checks same-currency subtraction and explicit currency mismatch outcomes in 
     expect($mismatch->money)->toBeNull();
     expect($mismatch->leftCurrency)->toBe(Currency::USD);
     expect($mismatch->rightCurrency)->toBe(Currency::EUR);
+});
+
+it('orders nested value-object declarations before their dependents and verifies them in Lean', function (): void {
+    $registry = new ValueObjectMappingRegistry;
+    ValueObjectMapping::define(NestedInner::class)->integer('value')->build($registry);
+    $outer = ValueObjectMapping::define(NestedOuter::class)
+        ->valueObject('inner', NestedInner::class)
+        ->build($registry);
+    $registry->validate();
+
+    $generated = (new ValueObjectLeanGenerator)->generate($outer, $registry);
+    $innerPosition = strpos($generated->source, 'structure NestedInner where');
+    $outerPosition = strpos($generated->source, 'structure NestedOuter where');
+
+    expect($innerPosition)->not->toBeFalse();
+    expect($outerPosition)->not->toBeFalse();
+    expect($innerPosition)->toBeLessThan($outerPosition);
+    expect($generated->declarations)->toBe([
+        'PestFormalGeneratedDomain.NestedInner.ext_eq',
+        'PestFormalGeneratedDomain.NestedOuter.ext_eq',
+    ]);
+
+    $report = (new ValueObjectLeanVerifier)->verify(
+        $outer,
+        $registry,
+        temporaryBaseDirectory: Tools::buildDirectory('value-object-nested-lean'),
+    );
+
+    expect($report->isVerified())->toBeTrue($report->describe());
+    expect($report->resultsByType()['NestedInner']->status)->toBe(VerificationStatus::Verified);
+    expect($report->resultsByType()['NestedOuter']->status)->toBe(VerificationStatus::Verified);
+});
+
+it('rejects cyclic nested value-object mappings before generating Lean', function (): void {
+    $registry = new ValueObjectMappingRegistry;
+    $nodeA = ValueObjectMapping::define(NodeA::class)->valueObject('next', NodeB::class)->build($registry);
+    ValueObjectMapping::define(NodeB::class)->valueObject('next', NodeA::class)->build($registry);
+
+    expect(fn () => (new ValueObjectLeanGenerator)->generate($nodeA, $registry))
+        ->toThrow(DomainDefinitionException::class, 'Cyclic value-object field mapping');
 });
 
 it('generates and Lean-verifies field-wise structural equality from the Money mapping', function (): void {

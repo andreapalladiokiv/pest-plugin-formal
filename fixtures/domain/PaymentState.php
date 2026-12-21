@@ -75,3 +75,14 @@ final readonly class SubtractionOutcome
         return new self(SubtractionOutcomeKind::CurrencyMismatch, null, $left, $right);
     }
 }
+
+
+final readonly class NestedInner
+{
+    public function __construct(public int $value) {}
+}
+
+final readonly class NestedOuter
+{
+    public function __construct(public NestedInner $inner) {}
+}
