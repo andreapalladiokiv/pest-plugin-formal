@@ -9,6 +9,7 @@ use Pest\Formal\Stateful\InitialState;
 use Pest\Formal\Stateful\StatefulCommand;
 use Pest\Formal\Stateful\StatefulEvent;
 use Pest\Formal\Stateful\StatefulInvariant;
+use Pest\Formal\Stateful\StatefulLeanModel;
 use Pest\Formal\Stateful\StatefulSpecification;
 
 /**
@@ -111,17 +112,17 @@ final class OrderMachine
                 name: 'inventory_units_conserved',
                 predicate: static fn (mixed $state): bool => $state instanceof OrderWorkflowState
                     && $state->totalUnits() === $initialStock,
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: "s.stock + s.reserved + s.delivered = {$initialStock}",
+                leanBaseProof: 'simp',
+                leanPreservationProof: "rw [applyEvent_total]\nexact h",
             ),
             new StatefulInvariant(
                 name: 'delivered_is_terminal_status',
                 predicate: static fn (mixed $state): bool => $state instanceof OrderWorkflowState
                     && ($state->delivered === 0 || $state->status === OrderStatus::Delivered),
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: 's.delivered = 0 ∨ s.status = OrderStatus.delivered',
+                leanBaseProof: 'simp',
+                leanPreservationProof: 'exact eventFor_applyEvent_delivered_terminal s command h',
             ),
             new StatefulInvariant(
                 name: 'reservation_matches_status',
@@ -130,11 +131,50 @@ final class OrderMachine
                         OrderStatus::Reserved, OrderStatus::Paid, OrderStatus::Shipped => $state->reserved === 1,
                         OrderStatus::Pending, OrderStatus::Delivered, OrderStatus::Cancelled => $state->reserved === 0,
                     },
-                leanExpression: 'True',
-                leanBaseProof: 'trivial',
-                leanPreservationProof: 'trivial',
+                leanExpression: '((s.status = OrderStatus.reserved ∨ s.status = OrderStatus.paid ∨ s.status = OrderStatus.shipped) → s.reserved = 1) ∧ ((s.status = OrderStatus.pending ∨ s.status = OrderStatus.delivered ∨ s.status = OrderStatus.cancelled) → s.reserved = 0)',
+                leanBaseProof: 'simp',
+                leanPreservationProof: 'exact eventFor_applyEvent_reservation_matches s command h',
             ),
         ];
+    }
+
+    public static function leanModel(int $initialStock = 5): StatefulLeanModel
+    {
+        return new StatefulLeanModel(
+            namespace: 'Formal.Orders',
+            stateType: 'OrderState',
+            initialExpression: "initial ({$initialStock} : Int)",
+            commandType: 'OrderAction',
+            outcomeType: 'Unit',
+            transitionExpression: '(applyEvent s (eventFor s command))',
+            imports: ['Formal.Orders'],
+            opens: ['Formal.Orders'],
+            sourceFiles: ['Formal/Orders.lean'],
+            initialStateExpression: static function (InitialState $initial): string {
+                $state = $initial->state;
+
+                if (! $state instanceof OrderWorkflowState) {
+                    throw new InvalidArgumentException("Initial state {$initial->name} requires an OrderWorkflowState.");
+                }
+
+                $status = match ($state->status) {
+                    OrderStatus::Pending => 'OrderStatus.pending',
+                    OrderStatus::Reserved => 'OrderStatus.reserved',
+                    OrderStatus::Paid => 'OrderStatus.paid',
+                    OrderStatus::Shipped => 'OrderStatus.shipped',
+                    OrderStatus::Delivered => 'OrderStatus.delivered',
+                    OrderStatus::Cancelled => 'OrderStatus.cancelled',
+                };
+
+                return sprintf(
+                    '({ status := %s, stock := (%d : Int), reserved := (%d : Int), delivered := (%d : Int) } : OrderState)',
+                    $status,
+                    $state->stock,
+                    $state->reserved,
+                    $state->delivered,
+                );
+            },
+        );
     }
 
     /**

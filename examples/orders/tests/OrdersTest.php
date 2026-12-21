@@ -17,6 +17,7 @@ use Pest\Formal\Stateful\ExplorationLimits;
 use Pest\Formal\Stateful\InitialState;
 use Pest\Formal\Stateful\StatefulEvent;
 use Pest\Formal\Stateful\StatefulExplorer;
+use Pest\Formal\Stateful\StatefulObligationVerifier;
 use Pest\Formal\Stateful\StatefulScenarioGenerator;
 use Pest\Formal\Stateful\StatefulSpecification;
 use Pest\Formal\Verification\VerificationStatus;
@@ -73,22 +74,6 @@ prove('an order follows only the allowed status transitions')
     ->that(
         fn ($state, $next) =>
             $state !== OrderStatus::Delivered && $state !== OrderStatus::Cancelled
-    );
-
-prove('delivering an order preserves total inventory units')
-    ->forAll(
-        stock: integer(),
-        reserved: integer(),
-        delivered: integer(),
-    )
-    ->assuming(
-        fn ($stock, $reserved, $delivered) =>
-            0 < $reserved
-    )
-    ->that(
-        fn ($stock, $reserved, $delivered) =>
-            $stock + $reserved + $delivered === $stock + ($reserved - 1) + ($delivered + 1)
-            && 0 <= $reserved - 1
     );
 
 it('rejects non-exhaustive match closures and invalid terminal transition mutations', function (): void {
@@ -215,6 +200,24 @@ it('counts only scenarios completed before the first conformance failure', funct
     expect($report->passedScenarios)->toBe(0);
     expect($report->summary())->toBe('Order conformance: 0/2 scenarios, 4/6 steps passed, 1 failure(s)');
 });
+
+it('verifies the order stateful invariants with real Lean base and preservation obligations', function (): void {
+    $initial = OrderWorkflowState::initial(5);
+    $specification = OrderMachine::specification($initial);
+    $report = (new StatefulObligationVerifier(packageLeanDirectory: __DIR__.'/../lean'))->verify(
+        $specification,
+        OrderMachine::leanModel(5),
+        temporaryBaseDirectory: __DIR__.'/../build/stateful-orders-proof',
+    );
+
+    expect($report->isVerified())->toBeTrue($report->describe());
+    expect($report->summary())->toContain('6/6 verified')->toContain('not bounded exploration');
+    expect($report->generated->source)
+        ->toContain('s.stock + s.reserved + s.delivered = 5')
+        ->toContain('s.delivered = 0 ∨ s.status = OrderStatus.delivered')
+        ->toContain('s.reserved = 1')
+        ->not->toContain('True := trivial');
+})->group('lean');
 
 it('explores the stateful order specification and catches a terminal mutation invariant violation', function (): void {
     $initial = OrderWorkflowState::initial(5);

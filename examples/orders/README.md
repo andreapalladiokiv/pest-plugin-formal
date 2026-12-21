@@ -44,11 +44,15 @@ scenario/step/state.
   `OrderScenarioRunner` compares the independent `OrderService` implementation
   against transitions generated from `OrderMachine::specification()` and
   reports scenario/step counts and replay commands separately from proofs.
-- **Stateful property:** `OrderMachine` defines commands for all five
-  `OrderAction` cases, explicit `order.rejected` events for invalid actions and
-  invariants for inventory unit conservation, terminal delivery status and
-  reservation/status agreement. `StatefulExplorer` performs bounded exploration
-  (explicitly not a proof) and rejects a mutation that allows paying a
-  delivered order; generated scenarios are replayed against `OrderService`.
-- **Stateful proof:** a typed property proof shows that moving one reserved unit
-  to delivered preserves total inventory units in real Lean.
+- **Stateful property and proofs:** `OrderMachine` defines commands for all
+  five `OrderAction` cases, explicit `order.rejected` events for invalid
+  actions and invariants for inventory unit conservation, terminal delivery
+  status and reservation/status agreement. `StatefulExplorer` performs bounded
+  exploration (explicitly not a proof) and rejects a mutation that allows
+  paying a delivered order; generated scenarios are replayed against
+  `OrderService`. The explicit Lean model in
+  `lean/Formal/Orders.lean` mirrors the status/action transition rules,
+  reservation/delivery/cancellation updates and rejected no-op events;
+  `StatefulObligationVerifier` proves the base and preservation obligations of
+  all three invariants (6/6 verified) over actual `OrderState` transitions,
+  replacing the earlier unrelated arithmetic-only property.
