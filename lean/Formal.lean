@@ -5,3 +5,4 @@ import Formal.Stateful
 import Formal.Replay
 import Formal.Payment
 import Formal.Money
+import Formal.SelfVerification

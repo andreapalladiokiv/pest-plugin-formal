@@ -24,3 +24,6 @@ build/
 /examples/refund/.phpunit.result.cache
 /fixtures/counterexample/vendor/
 /fixtures/counterexample/composer.lock
+/fixtures/self-verification/*/.lake/
+/fixtures/self-verification/*/build/
+/fixtures/self-verification/*/lake-manifest.json

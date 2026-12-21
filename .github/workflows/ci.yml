@@ -33,6 +33,70 @@ jobs:
       - name: Run Pest suite
         run: vendor/bin/pest --colors=always
 
+      - name: Run self-verification conformance green and red mutation checks
+        run: |
+          php fixtures/self-verification/check.php
+
+          for mutant in reversed-comparison timeout-as-proven skipped-theorem; do
+            set +e
+            SELF_VERIFICATION_MUTANT="$mutant" php fixtures/self-verification/check.php > "$RUNNER_TEMP/self-$mutant.log" 2>&1
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/self-$mutant.log"
+            test "$status" -ne 0
+
+            case "$mutant" in
+              reversed-comparison)
+                grep -q "Kind: translation" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Sample: refund-cap" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Observed: ∀" "$RUNNER_TEMP/self-$mutant.log"
+                ;;
+              timeout-as-proven)
+                grep -q "Kind: reporting" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Sample: timeout" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Expected: timeout" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Observed: proven" "$RUNNER_TEMP/self-$mutant.log"
+                ;;
+              skipped-theorem)
+                grep -q "PASS Skipped.present" "$RUNNER_TEMP/self-$mutant.log"
+                grep -q "Missing required theorem: Skipped.required" "$RUNNER_TEMP/self-$mutant.log"
+                ;;
+            esac
+          done
+
+  self-verification-independent:
+    name: Independent Lean self-verification manifest (clean build, no plugin/cache)
+    runs-on: ubuntu-latest
+    needs: php-and-lean
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install pinned Lean via elan
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Confirm no plugin install or proof cache exists
+        run: |
+          test ! -d vendor
+          test ! -d .formal-cache
+
+      - name: Independently verify reviewed self-verification theorems
+        run: php scripts/verify-self-theorems.php --manifest=lean/self-verification-manifest.json --project=.
+
+      - name: Confirm the independent job did not consume plugin verdicts or cache
+        run: |
+          test ! -d vendor
+          test ! -d .formal-cache
+
   clean-consumer:
     name: Clean Pest 5 consumer fixture
     runs-on: ubuntu-latest

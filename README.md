@@ -130,6 +130,16 @@ the optional PHPStan rule share one resolver and report the same source
 locations; see [docs/domain-contracts.md](docs/domain-contracts.md). PHPStan
 integration is optional and never auto-registered.
 
+Self-verification (#34) proves translation-evaluation preservation for the
+supported integer/Boolean expression fragment by structural induction and a
+sound reporting policy in `lean/Formal/SelfVerification.lean`. The actual PHP
+translator, declared semantics, axiom policy and evidence reporter are compared
+with exported model samples through the `Pest\Formal\SelfVerification`
+conformance API, kept separate from the universal Lean proofs. CI also checks a
+reviewed theorem manifest directly with pinned Lean in a fresh build without
+plugin verdicts or proof cache. See
+[docs/self-verification.md](docs/self-verification.md).
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths), including the formal
 Lean outcome model (`Formal.PhpInt`), its explicit value, overflow,
@@ -146,6 +156,7 @@ translation is currently **no-go**; see
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
+| Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 
 The runner should report timeouts, unsupported expressions and unfinished

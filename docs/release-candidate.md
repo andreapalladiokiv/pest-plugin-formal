@@ -89,10 +89,13 @@ The same validation runs in the `release-candidate` CI job and through
 
 ## Outstanding release blockers checklist
 
-- [ ] **#31 / #34 proof-claims and trusted-computing-base audit**: finish the
-  independent Lean self-verification proof/reporting checks, adversarial
+- [x] **#34 self-verification** (tracked with #31 / #34 proof-claims audit):
+  Lean translation-preservation and reporting-policy proofs, sampled PHP
+  conformance, independent clean-build manifest check and red-test mutations
+  are documented in [self-verification.md](self-verification.md).
+- [ ] **#31 proof-claims and trusted-computing-base audit**: finish adversarial
   fixtures (vacuous assumptions, mismatched declarations, stale artifacts,
-  unsupported syntax), isolated CI execution and removal of false positives.
+  unsupported syntax), audit remaining proof claims and remove false positives.
 - [ ] **#32 1.0 manual and support policy**: test installation, first proof,
   counterexample replay and conformance in a clean fixture; document supported
   versions, backward-compatibility/deprecation policy and troubleshooting;
@@ -113,5 +116,8 @@ The same validation runs in the `release-candidate` CI job and through
 - Lean proofs use unbounded mathematical integers; PHP arithmetic uses the
   documented 8.4 64-bit boundary with separate range/divisor obligations and
   differential checks.
+- Self-verification proves properties of modeled translation and reporting, not
+  of every PHP implementation path; remaining model/PHP gaps and the exact
+  proved properties are stated in [self-verification.md](self-verification.md).
 - Lean toolchain versions other than `v4.37.1` and PHP < 8.4 are unsupported.
 - Z3 is optional and not required for any CI or release check.

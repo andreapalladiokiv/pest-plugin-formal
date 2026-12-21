@@ -4,6 +4,19 @@ All notable changes to `sanchous98/pest-plugin-formal` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Self-verification (#34): independent Lean reference semantics for the
+  supported integer/Boolean expression fragment, structural-induction
+  translation-preservation proofs (including assumptions and implication), a
+  sound proof-reporting policy model, sampled PHP conformance through the
+  `Pest\Formal\SelfVerification` API, red-test mutations for reversed
+  comparisons, timeout-as-proven and skipped required theorems, and an
+  independent CI manifest check with pinned Lean in a clean build
+  ([docs/self-verification.md](docs/self-verification.md)).
+
 ## [1.0.0-RC.1] - 2026-12-21
 
 First release candidate freezing the 1.0 public surface. Not yet published to
@@ -56,5 +69,6 @@ Packagist; validate from the path repository as described in
   extraction remains experimental and never produces proof evidence.
 - Z3 support is opt-in experimental and never required by Composer or CI.
 - Packagist publication is deferred to #33; proof-audit/support-policy items
-  #31/#32/#34 remain release blockers listed in
-  [docs/release-candidate.md](docs/release-candidate.md).
+  #31/#32 remain release blockers listed in
+  [docs/release-candidate.md](docs/release-candidate.md); #34
+  self-verification is documented in [docs/self-verification.md](docs/self-verification.md).
