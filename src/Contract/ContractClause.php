@@ -9,6 +9,9 @@ use Pest\Formal\Expression\ExpressionCanonicalizer;
 use Pest\Formal\Expression\ExpressionFormatter;
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class ContractClause
 {
     public function __construct(

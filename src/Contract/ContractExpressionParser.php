@@ -20,6 +20,8 @@ use PhpParser\ParserFactory;
  * Parses attribute contract expressions with the same typed expression model
  * as Pest closures, mapping every AST node back to its source location in the
  * PHP file containing the attribute string.
+ *
+ * @api
  */
 final class ContractExpressionParser
 {

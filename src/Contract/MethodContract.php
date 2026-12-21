@@ -10,6 +10,8 @@ use Pest\Formal\Source\MethodSource;
 /**
  * Shared representation of requires/ensures method contracts, independent of
  * whether clauses were discovered from Pest closures or PHP attributes.
+ *
+ * @api
  */
 final readonly class MethodContract
 {

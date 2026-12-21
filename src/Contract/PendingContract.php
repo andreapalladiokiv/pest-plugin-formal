@@ -10,6 +10,8 @@ use Closure;
  * Fluent Pest declaration for a method contract. Clauses are registered in the
  * contract registry and may be combined with PHP attributes on the method;
  * discover() fails closed if the two declarations conflict.
+ *
+ * @api
  */
 final class PendingContract
 {

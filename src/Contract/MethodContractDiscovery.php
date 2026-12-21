@@ -21,6 +21,8 @@ use PhpParser\Node\Scalar;
  * Discovers a method contract from Pest declarations and optional PHP attributes
  * on the exact source method. Both declaration forms produce the same shared
  * MethodContract representation; conflicting declarations fail closed.
+ *
+ * @api
  */
 final class MethodContractDiscovery
 {

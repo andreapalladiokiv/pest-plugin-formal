@@ -9,6 +9,8 @@ use Closure;
 /**
  * Process-local registry of Pest-declared method contracts. Attribute
  * declarations live on the target source and are discovered from AST nodes.
+ *
+ * @api
  */
 final class ContractRegistry
 {

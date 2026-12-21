@@ -7,6 +7,9 @@ namespace Pest\Formal\Contract;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\SourceSpan;
 
+/**
+ * @api
+ */
 final readonly class ContractResult
 {
     public const string NAME = 'result';

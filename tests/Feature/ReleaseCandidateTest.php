@@ -71,6 +71,19 @@ it('marks stable public API entry points with @api and keeps cache internals int
         \Pest\Formal\Report\ReportExitCode::class,
         \Pest\Formal\Integration\PHPStan\DomainContractRule::class,
         \Pest\Formal\Source\PhpTargetPlatform::class,
+        \Pest\Formal\Contract\ConflictingContractDeclaration::class,
+        \Pest\Formal\Contract\ContractClause::class,
+        \Pest\Formal\Contract\ContractClauseKind::class,
+        \Pest\Formal\Contract\ContractExpressionParser::class,
+        \Pest\Formal\Contract\ContractParameter::class,
+        \Pest\Formal\Contract\ContractRegistry::class,
+        \Pest\Formal\Contract\ContractResult::class,
+        \Pest\Formal\Contract\ContractSource::class,
+        \Pest\Formal\Contract\Ensures::class,
+        \Pest\Formal\Contract\MethodContract::class,
+        \Pest\Formal\Contract\MethodContractDiscovery::class,
+        \Pest\Formal\Contract\PendingContract::class,
+        \Pest\Formal\Contract\Requires::class,
     ];
 
     foreach ($stableClasses as $class) {

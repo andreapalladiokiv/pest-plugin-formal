@@ -6,6 +6,9 @@ namespace Pest\Formal\Contract;
 
 use RuntimeException;
 
+/**
+ * @api
+ */
 final class ConflictingContractDeclaration extends RuntimeException
 {
     /**
