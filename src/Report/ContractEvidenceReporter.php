@@ -14,7 +14,13 @@ use Pest\Formal\Contract\MethodContract;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Expression\BigInteger;
+use Pest\Formal\Expression\BinaryExpression;
+use Pest\Formal\Expression\BinaryOperator;
+use Pest\Formal\Expression\BooleanLiteral;
+use Pest\Formal\Expression\Expression;
+use Pest\Formal\Expression\ExpressionFormatter;
 use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Semantics\DeclaredSemantics;
 use Pest\Formal\Source\MethodExtraction;
 use Pest\Formal\Source\MethodSource;
@@ -46,7 +52,11 @@ final class ContractEvidenceReporter
         array $extraAssumptions = [],
         ?MethodSource $currentSource = null,
     ): ContractEvidence {
-        $assumptions = $this->assumptions($contract, $extraAssumptions);
+        $assumptions = array_values(array_unique([
+            ...$contract->assumptions(),
+            ExpressionFormatter::format($property->assumption),
+            ...$extraAssumptions,
+        ]));
         $stale = $this->staleSourceEvidence(ContractEvidenceKind::ModelProof, $contract, $assumptions, $currentSource, false);
 
         if ($stale !== null) {
@@ -54,18 +64,25 @@ final class ContractEvidenceReporter
         }
 
         $obligation = $this->obligations->generate($property);
+        $correspondenceProblem = $this->modelProofCorrespondenceProblem($contract, $property);
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
         $matchesProperty = $result->declaration === $obligation->declaration
             && $result->expectedProposition === $obligation->proposition;
-        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified() && $matchesProperty;
+        $proven = $correspondenceProblem === null
+            && $status === VerificationOutcomeStatus::Proven
+            && $result->isVerified()
+            && $matchesProperty;
         $effectiveStatus = $proven
             ? VerificationOutcomeStatus::Proven
-            : ($status === VerificationOutcomeStatus::Proven ? VerificationOutcomeStatus::InvalidSpecification : $status);
-        $summary = $proven
-            ? "Lean verified model property \"{$property->name}\" under the declared assumptions."
-            : ($status === VerificationOutcomeStatus::Proven && ! $matchesProperty
-                ? "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation."
-                : "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value));
+            : (($correspondenceProblem !== null || $status === VerificationOutcomeStatus::Proven)
+                ? VerificationOutcomeStatus::InvalidSpecification
+                : $status);
+        $summary = match (true) {
+            $proven => "Lean verified model property \"{$property->name}\" under the declared assumptions.",
+            $correspondenceProblem !== null => "Model proof for \"{$property->name}\" did not verify: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
+            $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation.",
+            default => "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value),
+        };
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::ModelProof,
@@ -81,6 +98,7 @@ final class ContractEvidenceReporter
                 'module' => $result->module,
                 'verificationStatus' => $result->status->value,
                 'verificationMessage' => $result->message,
+                'correspondenceProblem' => $correspondenceProblem,
             ],
         );
     }
@@ -433,6 +451,93 @@ final class ContractEvidenceReporter
                 'underlyingVerificationStatus' => $result->status->value,
             ],
         );
+    }
+
+    private function modelProofCorrespondenceProblem(MethodContract $contract, PropertySpecification $property): ?string
+    {
+        $contractParameters = [];
+
+        foreach ($contract->parameters as $parameter) {
+            $contractParameters[$parameter->name] = $parameter->type;
+        }
+
+        $bindings = [];
+
+        foreach ($property->bindings as $binding) {
+            $bindings[$binding->name] = $binding;
+        }
+
+        foreach ($property->bindings as $binding) {
+            if ($binding->name === ContractResult::NAME) {
+                if ($binding->type !== $contract->result->type) {
+                    return "property result binding has type {$binding->type->value}, contract result has type {$contract->result->type->value}";
+                }
+
+                continue;
+            }
+
+            if (! isset($contractParameters[$binding->name])) {
+                return "property binding \${$binding->name} is not a parameter of the contract";
+            }
+
+            if ($binding->type !== $contractParameters[$binding->name]) {
+                return "property binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$contractParameters[$binding->name]->value}";
+            }
+        }
+
+        foreach ($contract->parameters as $parameter) {
+            if (! isset($bindings[$parameter->name])) {
+                return "property is missing contract parameter \${$parameter->name}";
+            }
+
+            if ($bindings[$parameter->name]->type !== $parameter->type) {
+                return "property binding \${$parameter->name} has type {$bindings[$parameter->name]->type->value}, contract parameter has type {$parameter->type->value}";
+            }
+        }
+
+        $propertyConjuncts = $this->conjunctionCanonical($property->assumption);
+        $requires = array_map(
+            static fn (ContractClause $clause): string => $clause->canonical(),
+            $contract->requires,
+        );
+        $ensures = array_map(
+            static fn (ContractClause $clause): string => $clause->canonical(),
+            $contract->ensures,
+        );
+
+        foreach ($requires as $clause) {
+            if (! in_array($clause, $propertyConjuncts, true)) {
+                return "property assumption does not include contract Requires clause {$clause}";
+            }
+        }
+
+        foreach ($propertyConjuncts as $conjunct) {
+            if ($conjunct === 'bool:true') {
+                continue;
+            }
+
+            if (! in_array($conjunct, $requires, true) && ! in_array($conjunct, $ensures, true)) {
+                return "property assumption clause {$conjunct} does not correspond to a contract Requires or Ensures clause";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function conjunctionCanonical(Expression $expression): array
+    {
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::And) {
+            return [...$this->conjunctionCanonical($expression->left), ...$this->conjunctionCanonical($expression->right)];
+        }
+
+        if ($expression instanceof BooleanLiteral && $expression->value) {
+            return [];
+        }
+
+        return [\Pest\Formal\Expression\ExpressionCanonicalizer::canonical($expression)];
     }
 
     /**

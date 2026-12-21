@@ -8,6 +8,10 @@ use Pest\Formal\Contract\MethodContractDiscovery;
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Lean\DeclarationInspection;
+use Pest\Formal\Lean\DeclarationKind;
+use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Property\PropertyVerifier;
 use Pest\Formal\Report\ContractCheckFailed;
 use Pest\Formal\Report\ContractEvidenceKind;
@@ -61,7 +65,11 @@ it('reports a model proof with method, contract, source location and assumptions
     expect($evidence->experimental)->toBeFalse();
     expect($evidence->isSuccessful())->toBeTrue();
     expect($evidence->contract->fingerprint())->toBe($contract->fingerprint());
-    expect($evidence->assumptions)->toBe(['(0 <= $b)', 'unbounded mathematical integers (pest-formal.unbounded-integers v1)']);
+    expect($evidence->assumptions)->toBe([
+        '(0 <= $b)',
+        '((0 <= $b) && ($result === ($a - $b)))',
+        'unbounded mathematical integers (pest-formal.unbounded-integers v1)',
+    ]);
     expect($evidence->failureLocation)->toBeNull();
     expect($evidence->describe())->toContain('Evidence: model_proof');
     expect($evidence->describe())->toContain('Method: '.SubtractionAttributes::class.'::sub');
@@ -77,6 +85,72 @@ it('reports a model proof with method, contract, source location and assumptions
     expect($report->evidenceOf(ContractEvidenceKind::ModelProof))->toBe([$evidence]);
     expect($report->describe())->toContain('Contract report')->toContain('Evidence: model_proof');
     $report->assertPassed();
+});
+
+function verifiedResultForProperty(PropertySpecification $property): VerificationResult
+{
+    $obligation = (new LeanObligationGenerator)->generate($property);
+
+    return new VerificationResult(
+        status: VerificationStatus::Verified,
+        module: $obligation->module,
+        declaration: $obligation->declaration,
+        expectedProposition: $obligation->proposition,
+        inspection: new DeclarationInspection(
+            name: $obligation->declaration,
+            kind: DeclarationKind::Theorem,
+            proposition: $obligation->proposition,
+            axioms: [],
+            statementMatches: true,
+        ),
+    );
+}
+
+it('rejects model proofs whose property bindings or assumptions do not correspond to the contract', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
+    $reporter = new ContractEvidenceReporter;
+
+    $unrelated = (new PropertyParser)->parse(
+        'unrelated property',
+        [new VariableBinding('x', ExpressionType::Integer)],
+        fn ($x) => $x >= 0,
+        fn ($x) => $x >= 0,
+    );
+    $unrelatedEvidence = $reporter->modelProof($contract, $unrelated, verifiedResultForProperty($unrelated));
+    expect($unrelatedEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($unrelatedEvidence->isSuccessful())->toBeFalse();
+    expect($unrelatedEvidence->details['correspondenceProblem'])->toContain('property binding $x is not a parameter of the contract');
+    expect($unrelatedEvidence->assumptions)->toContain('($x >= 0)');
+
+    $extraAssumption = (new PropertyParser)->parse(
+        'extra assumption',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b && $a >= 0,
+        fn ($a, $b, $result) => $result === $a - $b,
+    );
+    $extraEvidence = $reporter->modelProof($contract, $extraAssumption, verifiedResultForProperty($extraAssumption));
+    expect($extraEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($extraEvidence->isSuccessful())->toBeFalse();
+    expect($extraEvidence->details['correspondenceProblem'])->toContain('does not correspond');
+
+    $wrongResultType = (new PropertyParser)->parse(
+        'wrong result type',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Boolean),
+        ],
+        fn ($a, $b, $result) => 0 <= $b,
+        fn ($a, $b, $result) => $result,
+    );
+    $wrongEvidence = $reporter->modelProof($contract, $wrongResultType, verifiedResultForProperty($wrongResultType));
+    expect($wrongEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($wrongEvidence->isSuccessful())->toBeFalse();
+    expect($wrongEvidence->details['correspondenceProblem'])->toContain('result binding has type boolean');
 });
 
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {
