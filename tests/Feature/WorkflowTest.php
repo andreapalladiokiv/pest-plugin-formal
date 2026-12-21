@@ -38,6 +38,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'php fixtures/smt/benchmark.php',
         'php fixtures/release-1.0/validate.php',
         'php scripts/verify-examples.php',
+        'php scripts/check-toolchain.php --project=examples/ledger',
         "php: ['8.4', '8.5']",
         'Pest 5.4',
         'Lean v4.37.1',

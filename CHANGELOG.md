@@ -25,6 +25,12 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Duplicate identical Pest/attribute method-contract clauses are collapsed
+  before equivalence checks, so a repeated constraint no longer falsely raises
+  `ConflictingContractDeclaration`; conflicting clauses still fail closed.
+- Counterexample replay text and JSON output now format enum witnesses with
+  their class and case (`App\Mode::Live`) and no longer crash when serializing
+  unbacked enums.
 - Arithmetic safety range obligations for bounded non-negative multiplication
   now generate explicit interval proof steps using `Int.mul_le_mul_*` lemmas
   instead of relying on linear `omega` alone; unsupported nonlinear intervals

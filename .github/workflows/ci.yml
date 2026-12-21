@@ -440,8 +440,8 @@ jobs:
       - name: Validate and run all examples from clean installs
         run: php scripts/verify-examples.php --run --clean
 
-      - name: Verify resolved Pest 5.4.x in an installed example
-        run: php scripts/check-toolchain.php --skip-lean --project=examples/ledger
+      - name: Verify resolved Pest 5.4.x and pinned Lean 4.37.1 in an installed example
+        run: php scripts/check-toolchain.php --project=examples/ledger
 
   compatibility-matrix:
     name: PHP ${{ matrix.php }} / Pest 5.4 / Lean v4.37.1 clean fixtures
