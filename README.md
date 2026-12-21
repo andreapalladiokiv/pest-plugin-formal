@@ -79,6 +79,9 @@ See [docs/expressions.md](docs/expressions.md),
 [docs/scenarios.md](docs/scenarios.md) and
 [docs/conformance.md](docs/conformance.md).
 
+Bounded deterministic counterexample search and the opt-in Z3 adapter are
+documented in [docs/counterexamples.md](docs/counterexamples.md).
+
 Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 

@@ -71,3 +71,7 @@ duplicate/unknown assignments, wrong types and stale property/semantics
 identity (`StaleWitnessException` extends `InvalidWitnessException`).
 `Witness::assertMatches($property)` performs the same freshness and
 completeness check for an already-parsed witness.
+
+Counterexample search produces these witnesses; see
+[counterexamples.md](counterexamples.md) for bounded search limits and the
+opt-in Z3 adapter.
