@@ -2049,7 +2049,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "36f17cb6449083ec23269174ba87bb725c37c126"
+                "reference": "d519c4f94990a71185a552fe825ed5f36ab1ab03"
             },
             "require": {
                 "nikic/php-parser": "^5.6",
@@ -2059,7 +2059,7 @@
                 "symfony/process": "^8.2"
             },
             "require-dev": {
-                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan": "^2.4",
                 "phpstan/phpstan-strict-rules": "^2.1"
             },
             "bin": [
