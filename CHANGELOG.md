@@ -29,6 +29,35 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Model-proof contract evidence now requires the property conclusion to
+  canonically correspond to the contract `Ensures`, requires a `$result`
+  binding whenever `Ensures` references `$result`, and rejects contract
+  `Ensures` clauses used as property assumptions; legitimate corresponding
+  properties still report `proven`.
+- Approved translated obligations now compare the extraction's target,
+  file/fingerprint and bindings/types against the contract source (and current
+  source when supplied), rejecting mismatched extractions instead of proving
+  them under another method's contract.
+- Value-object mapping validation now rejects classes using traits fail-closed,
+  so hidden mutable or unmapped trait state can no longer escape structural
+  equality.
+- Domain contract resolution no longer falls back to global class or enum names
+  for unqualified references inside a namespace; only imports, the declaring
+  namespace or an explicit leading backslash resolve names.
+- Straight-line extraction now rejects expressions whose inferred type differs
+  from the declared return type with a sourced `unsupported_return_type`
+  diagnostic.
+- Domain contract validation now rejects empty finite-enum `match` clauses and
+  treats unresolved non-Boolean clause types as sourced diagnostics in both the
+  Pest adapter and PHPStan rule.
+- Finite enums, `EnumValue` and `EnumCaseReference` now canonicalize class
+  casing via reflection and use lowercase cache keys, avoiding strict enum
+  identity mismatches between differently cased references.
+- Arithmetic safety evidence now requires the verified report specification
+  (name, bindings, expression, precondition) and every obligation result to
+  match the supplied explicit specification.
+- Method contracts and source locators now resolve attributes and source from
+  trait declarations used by a class, including PHPStan-visited trait methods.
 - `RefundHistory::fromArray()` now requires the exact `format` and `version`
   fields instead of accepting histories with either field omitted.
 - `RefundHistoryConformance` now compares each executed step against the
