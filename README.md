@@ -88,6 +88,10 @@ Counterexample replay, minimization, the Pest `counterexample()` helper and the
 Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 
+Method contracts can be declared with Pest closures or optional PHP
+`Requires`/`Ensures` attributes and share one source-spanned representation; see
+[docs/contracts.md](docs/contracts.md).
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths) is documented in
 [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source

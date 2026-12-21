@@ -46,8 +46,21 @@ final class SymbolicExpressionParser
      */
     public function parse(Closure $closure, VariableEnvironment $declared): Expression
     {
+        return $this->parseClosure($closure, $declared)->expression;
+    }
+
+    /**
+     * Parses a closure symbolically and also returns the resolved closure
+     * parameter bindings with their source spans.
+     */
+    public function parseClosure(
+        Closure $closure,
+        VariableEnvironment $declared,
+        string $environmentLabel = 'forAll()',
+    ): ParsedClosureExpression
+    {
         [$node, $file, $source] = $this->locateClosure($closure);
-        $environment = $this->bindParameters($node, $declared, $file, $source);
+        [$environment, $bindings] = $this->bindParameters($node, $declared, $file, $source, $environmentLabel);
 
         if ($node instanceof ArrowFunction) {
             $body = $node->expr;
@@ -60,7 +73,24 @@ final class SymbolicExpressionParser
             $body = $node->stmts[0]->expr;
         }
 
-        return $this->parseExpression($body, $environment, $file, $source);
+        $expression = $this->parseNode(
+            $body,
+            $environment,
+            fn (Node $node): SourceSpan => $this->span($file, $source, $node),
+        );
+
+        return new ParsedClosureExpression($expression, $bindings);
+    }
+
+    /**
+     * Parses a PHP expression AST node into the typed model using a caller
+     * supplied source span resolver. Used by contracts and source extraction.
+     *
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    public function parseNode(Expr $node, VariableEnvironment $environment, callable $spanResolver): Expression
+    {
+        return $this->parseExpressionNode($node, $environment, $spanResolver);
     }
 
     /**
@@ -167,8 +197,16 @@ final class SymbolicExpressionParser
         return $closures;
     }
 
-    private function bindParameters(ArrowFunction|ClosureNode $node, VariableEnvironment $declared, string $file, string $source): VariableEnvironment
-    {
+    /**
+     * @return array{VariableEnvironment, list<VariableBinding>}
+     */
+    private function bindParameters(
+        ArrowFunction|ClosureNode $node,
+        VariableEnvironment $declared,
+        string $file,
+        string $source,
+        string $environmentLabel = 'forAll()',
+    ): array {
         if ($node instanceof ClosureNode && $node->uses !== []) {
             throw new ParseException($this->span($file, $source, $node), 'Closure `use` variables are not supported; pass variables as parameters.');
         }
@@ -198,7 +236,7 @@ final class SymbolicExpressionParser
             $name = $param->var->name;
 
             if (! $declared->has($name)) {
-                throw new ParseException($paramSpan, "Unknown parameter \${$name}: it is not declared in forAll().");
+                throw new ParseException($paramSpan, "Unknown parameter \${$name}: it is not declared in {$environmentLabel}.");
             }
 
             if (isset($seen[$name])) {
@@ -209,15 +247,15 @@ final class SymbolicExpressionParser
             $bindings[] = new VariableBinding($name, $declared->typeOf($name), $paramSpan);
         }
 
-        return new VariableEnvironment($bindings);
+        return [new VariableEnvironment($bindings), $bindings];
     }
 
     /**
-     * @param  array<string, VariableBinding>  $overrides
+     * @param  callable(Node): SourceSpan  $spanResolver
      */
-    private function parseExpression(Expr $node, VariableEnvironment $environment, string $file, string $source): Expression
+    private function parseExpressionNode(Expr $node, VariableEnvironment $environment, callable $spanResolver): Expression
     {
-        $span = $this->span($file, $source, $node);
+        $span = $spanResolver($node);
 
         if ($node instanceof Scalar\Int_) {
             if (! is_int($node->value)) {
@@ -262,7 +300,7 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof Expr\UnaryMinus) {
-            $inner = $this->parseExpression($node->expr, $environment, $file, $source);
+            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver);
 
             if ($inner->type() !== ExpressionType::Integer) {
                 throw new ParseException($span, 'Unary minus requires an integer operand.');
@@ -276,7 +314,7 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof Expr\UnaryPlus) {
-            $inner = $this->parseExpression($node->expr, $environment, $file, $source);
+            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver);
 
             if ($inner->type() !== ExpressionType::Integer) {
                 throw new ParseException($span, 'Unary plus requires an integer operand.');
@@ -298,13 +336,13 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof BinaryOp) {
-            return $this->parseBinary($node, $environment, $file, $source, $span);
+            return $this->parseBinary($node, $environment, $spanResolver, $span);
         }
 
         throw new ParseException($span, 'Unsupported PHP expression '.get_class($node).' in symbolic property.');
     }
 
-    private function parseBinary(BinaryOp $node, VariableEnvironment $environment, string $file, string $source, SourceSpan $span): Expression
+    private function parseBinary(BinaryOp $node, VariableEnvironment $environment, callable $spanResolver, SourceSpan $span): Expression
     {
         $operator = match (true) {
             $node instanceof BinaryOp\Plus => BinaryOperator::Add,
@@ -334,8 +372,8 @@ final class SymbolicExpressionParser
             ),
         };
 
-        $left = $this->parseExpression($node->left, $environment, $file, $source);
-        $right = $this->parseExpression($node->right, $environment, $file, $source);
+        $left = $this->parseExpressionNode($node->left, $environment, $spanResolver);
+        $right = $this->parseExpressionNode($node->right, $environment, $spanResolver);
 
         try {
             return new BinaryExpression($operator, $left, $right, $span);

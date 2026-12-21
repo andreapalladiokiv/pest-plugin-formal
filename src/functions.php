@@ -6,6 +6,8 @@ namespace Pest\Formal;
 
 use Closure;
 use Pest\Formal\Conformance\ConformanceFailed;
+use Pest\Formal\Contract\ContractRegistry;
+use Pest\Formal\Contract\PendingContract;
 use Pest\Formal\Counterexample\CounterexampleReplay;
 use Pest\Formal\Counterexample\CounterexampleReplayFailed;
 use Pest\Formal\Counterexample\MinimizationBudget;
@@ -40,6 +42,20 @@ if (! function_exists(__NAMESPACE__.'\prove')) {
         }
 
         return new PendingProof($test, $definition);
+    }
+}
+
+
+if (! function_exists(__NAMESPACE__.'\contract')) {
+    /**
+     * Declares a method contract from Pest. Clauses are combined with optional
+     * Requires/Ensures attributes on the method when discover() is called.
+     * Attributes are optional; without either declaration the contract stays
+     * on the model-only path.
+     */
+    function contract(string $class, string $method): PendingContract
+    {
+        return new PendingContract($class, $method, ContractRegistry::default());
     }
 }
 

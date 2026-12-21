@@ -6,12 +6,9 @@ namespace Pest\Formal\Witness;
 
 use InvalidArgumentException;
 use Pest\Formal\Dsl\PropertySpecification;
-use Pest\Formal\Expression\BinaryExpression;
-use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
+use Pest\Formal\Expression\ExpressionCanonicalizer;
 use Pest\Formal\Expression\ExpressionType;
-use Pest\Formal\Expression\IntegerLiteral;
-use Pest\Formal\Expression\VariableReference;
 
 /**
  * Stable identity of a property: its name plus a SHA-256 fingerprint of the
@@ -143,22 +140,6 @@ final readonly class PropertyIdentity
 
     private static function canonicalExpression(Expression $expression): string
     {
-        if ($expression instanceof IntegerLiteral) {
-            return 'int:'.$expression->value;
-        }
-
-        if ($expression instanceof BooleanLiteral) {
-            return 'bool:'.($expression->value ? 'true' : 'false');
-        }
-
-        if ($expression instanceof VariableReference) {
-            return 'var:'.$expression->name.':'.$expression->type->value;
-        }
-
-        if ($expression instanceof BinaryExpression) {
-            return '('.$expression->operator->value.' '.self::canonicalExpression($expression->left).' '.self::canonicalExpression($expression->right).')';
-        }
-
-        throw new InvalidArgumentException('Unsupported expression class for property identity: '.$expression::class);
+        return ExpressionCanonicalizer::canonical($expression);
     }
 }

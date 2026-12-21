@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Source;
+
+use Pest\Formal\Expression\SourceSpan;
+use PhpParser\Error as PhpParserError;
+use PhpParser\Node;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
+use PhpParser\ParserFactory;
+use PhpParser\PrettyPrinter\Standard;
+use ReflectionClass;
+use ReflectionMethod;
+
+/**
+ * Resolves the exact AST node and source text of a named PHP method without
+ * executing it. The class must be loadable so its declaring file is known,
+ * but all source facts are read from the file through nikic/php-parser.
+ */
+final class SourceMethodLocator
+{
+    public function locate(string $class, string $method): LocatedMethod
+    {
+        $requestedClass = ltrim($class, '\\');
+
+        if ($requestedClass === '' || ! class_exists($requestedClass)) {
+            throw new SourceResolutionException("Class not found: {$class}");
+        }
+
+        $reflectionClass = new ReflectionClass($requestedClass);
+
+        if (! $reflectionClass->hasMethod($method)) {
+            throw new SourceResolutionException("Method not found: {$requestedClass}::{$method}");
+        }
+
+        $reflectionMethod = $reflectionClass->getMethod($method);
+        $file = $reflectionMethod->getFileName();
+
+        if ($file === false || ! is_file($file)) {
+            throw new SourceResolutionException("Method source file is not readable: {$requestedClass}::{$method}");
+        }
+
+        $realFile = realpath($file);
+        $file = $realFile === false ? $file : $realFile;
+        $sourceCode = file_get_contents($file);
+
+        if ($sourceCode === false) {
+            throw new SourceResolutionException("Unable to read method source file: {$file}");
+        }
+
+        $declaringClass = $reflectionMethod->getDeclaringClass()->getName();
+        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+
+        try {
+            $statements = $parser->parse($sourceCode);
+        } catch (PhpParserError $error) {
+            throw new SourceResolutionException(sprintf(
+                'Unable to parse %s: %s at line %d',
+                $file,
+                $error->getRawMessage(),
+                $error->getStartLine(),
+            ));
+        }
+
+        if ($statements === null) {
+            throw new SourceResolutionException("Unable to parse method source file: {$file}");
+        }
+
+        $tokens = array_values($parser->getTokens());
+        $traverser = new NodeTraverser;
+        $traverser->addVisitor(new NameResolver);
+        $statements = $traverser->traverse($statements);
+
+        $classNode = null;
+
+        foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+            if ($candidate->namespacedName !== null && strcasecmp($candidate->namespacedName->toString(), $declaringClass) === 0) {
+                $classNode = $candidate;
+
+                break;
+            }
+        }
+
+        if (! $classNode instanceof ClassLike) {
+            throw new SourceResolutionException("Unable to locate class {$declaringClass} in {$file}.");
+        }
+
+        $methodNode = null;
+
+        foreach ($classNode->getMethods() as $candidate) {
+            if (strcasecmp($candidate->name->toString(), $reflectionMethod->getName()) === 0) {
+                $methodNode = $candidate;
+
+                break;
+            }
+        }
+
+        if (! $methodNode instanceof ClassMethod) {
+            throw new SourceResolutionException("Unable to locate method {$declaringClass}::{$method} in {$file}.");
+        }
+
+        $source = $this->buildSource($declaringClass, $methodNode, $file, $sourceCode, $tokens);
+
+        return new LocatedMethod(
+            source: $source,
+            classNode: $classNode,
+            methodNode: $methodNode,
+            file: $file,
+            sourceCode: $sourceCode,
+            tokens: $tokens,
+        );
+    }
+
+    /**
+     * @param  list<\PhpParser\Token>  $tokens
+     */
+    private function buildSource(
+        string $className,
+        ClassMethod $methodNode,
+        string $file,
+        string $sourceCode,
+        array $tokens,
+    ): MethodSource {
+        $fileHash = hash('sha256', $sourceCode);
+        $signatureNode = new ClassMethod($methodNode->name, [
+            'flags' => $methodNode->flags,
+            'byRef' => $methodNode->byRef,
+            'params' => $methodNode->params,
+            'returnType' => $methodNode->returnType,
+            'stmts' => [],
+            'attrGroups' => [],
+        ]);
+        $signature = trim((new Standard)->prettyPrint([$signatureNode]));
+        $signatureHash = hash('sha256', $signature);
+        $body = $this->bodyText($methodNode, $sourceCode, $tokens);
+        $bodyHash = hash('sha256', $body);
+        $fingerprint = hash('sha256', implode("\n", [
+            'pest-formal-method/v1',
+            'class='.$className,
+            'method='.$methodNode->name->toString(),
+            'signature='.$signatureHash,
+            'body='.$bodyHash,
+        ]));
+        $span = SourceSpan::fromOffsets(
+            $file,
+            $sourceCode,
+            $methodNode->getStartFilePos(),
+            $methodNode->getEndFilePos(),
+        );
+
+        return new MethodSource(
+            className: $className,
+            methodName: $methodNode->name->toString(),
+            file: $file,
+            fileHash: $fileHash,
+            signature: $signature,
+            signatureHash: $signatureHash,
+            bodyHash: $bodyHash,
+            fingerprint: $fingerprint,
+            span: $span,
+        );
+    }
+
+    /**
+     * @param  list<\PhpParser\Token>  $tokens
+     */
+    private function bodyText(ClassMethod $methodNode, string $sourceCode, array $tokens): string
+    {
+        $startToken = $methodNode->getStartTokenPos();
+        $endToken = $methodNode->getEndTokenPos();
+        $openPos = null;
+        $closePos = null;
+
+        for ($index = $startToken; $index <= $endToken && $index < count($tokens); $index++) {
+            $token = $tokens[$index];
+
+            if ($token->text === '{') {
+                if ($openPos === null) {
+                    $openPos = $token->pos;
+                }
+            }
+
+            if ($token->text === '}') {
+                $closePos = $token->pos;
+            }
+        }
+
+        if ($openPos === null || $closePos === null || $closePos < $openPos) {
+            return '';
+        }
+
+        $start = $openPos + 1;
+
+        return substr($sourceCode, $start, $closePos - $start);
+    }
+}
