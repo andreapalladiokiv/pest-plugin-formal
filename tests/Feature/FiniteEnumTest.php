@@ -8,8 +8,10 @@ use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Dsl\SymbolicExpressionParser;
 use Pest\Formal\Dsl\VariableDeclaration;
+use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\EnumCaseReference;
 use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\MatchArm;
 use Pest\Formal\Expression\MatchExpression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
@@ -231,6 +233,40 @@ it('checks every enum case and reports missing or unsupported branches at source
         expect($exception->reason)->toContain('Duplicate match branch')
             ->toContain('PaymentState::Pending');
     }
+});
+
+it('rejects associative or mistyped match arms with clear errors', function (): void {
+    $bindings = [VariableDeclaration::finiteEnum(PaymentState::class)->bind('state')];
+    $property = (new PropertyParser)->parse(
+        'match arm validation',
+        $bindings,
+        fn ($state) => match ($state) {
+            PaymentState::Pending => true,
+            PaymentState::Authorized => true,
+            PaymentState::Captured => true,
+            PaymentState::Refunded => false,
+        },
+        fn ($state) => $state !== PaymentState::Pending,
+    );
+
+    $expression = $property->assumption;
+    expect($expression)->toBeInstanceOf(MatchExpression::class);
+
+    if (! $expression instanceof MatchExpression) {
+        $this->fail('Expected a MatchExpression assumption.');
+    }
+
+    $arm = $expression->arms[0];
+    $case = $arm->cases[0];
+
+    expect(fn () => new MatchArm([2 => $case], $arm->result, $arm->span))
+        ->toThrow(InvalidArgumentException::class, 'list of EnumCaseReference instances');
+    expect(fn () => new MatchArm([true], $arm->result, $arm->span))
+        ->toThrow(InvalidArgumentException::class, 'only EnumCaseReference instances');
+    expect(fn () => new MatchExpression($expression->subject, [3 => $arm], $expression->span))
+        ->toThrow(InvalidArgumentException::class, 'list of MatchArm instances');
+    expect(fn () => new MatchExpression($expression->subject, [new BooleanLiteral(true)], $expression->span))
+        ->toThrow(InvalidArgumentException::class, 'only MatchArm instances');
 });
 
 it('reports a newly added enum case as a missing branch when a match is stale', function (): void {

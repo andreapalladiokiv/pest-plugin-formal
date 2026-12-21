@@ -15,17 +15,31 @@ final readonly class MatchArm
     public array $cases;
 
     /**
-     * @param  list<EnumCaseReference>  $cases
+     * @param  array<array-key, mixed>  $cases
      */
     public function __construct(
         array $cases,
         public Expression $result,
         public SourceSpan $span,
     ) {
+        if (! array_is_list($cases)) {
+            throw new InvalidArgumentException('Match arm cases must be a list of EnumCaseReference instances.');
+        }
+
         if ($cases === []) {
             throw new InvalidArgumentException('A match arm must name at least one finite enum case.');
         }
 
-        $this->cases = $cases;
+        $resolved = [];
+
+        foreach ($cases as $case) {
+            if (! $case instanceof EnumCaseReference) {
+                throw new InvalidArgumentException('Match arm cases must contain only EnumCaseReference instances.');
+            }
+
+            $resolved[] = $case;
+        }
+
+        $this->cases = $resolved;
     }
 }

@@ -18,7 +18,7 @@ final readonly class MatchExpression implements Expression
     public array $arms;
 
     /**
-     * @param  list<MatchArm>  $arms
+     * @param  array<array-key, mixed>  $arms
      */
     public function __construct(
         public Expression $subject,
@@ -31,10 +31,25 @@ final readonly class MatchExpression implements Expression
             throw new InvalidArgumentException('Match subject must be a typed finite enum expression.');
         }
 
+        if (! array_is_list($arms)) {
+            throw new InvalidArgumentException('Match expression arms must be a list of MatchArm instances.');
+        }
+
         if ($arms === []) {
             throw new InvalidArgumentException('A match expression must contain at least one branch.');
         }
 
+        $resolved = [];
+
+        foreach ($arms as $arm) {
+            if (! $arm instanceof MatchArm) {
+                throw new InvalidArgumentException('Match expression arms must contain only MatchArm instances.');
+            }
+
+            $resolved[] = $arm;
+        }
+
+        $arms = $resolved;
         $this->arms = $arms;
         $seen = [];
         $resultType = null;
