@@ -292,8 +292,8 @@ it('emits a versioned verification report from the example check manifest with s
     expect($report['status'])->toBe('passed');
     expect($report['summary']['total'])->toBe(3);
     expect($report['summary']['passed'])->toBe(3);
-    expect($report['checks'][0]['evidenceKind'])->toBe('lean_proof');
-    expect($report['checks'][2]['evidenceKind'])->toBe('model_proof');
+    expect(array_column($report['checks'], 'evidenceKind'))
+        ->toBe(['lean_proof', 'lean_proof', 'model_proof']);
 
     $empty = new Process([
         PHP_BINARY,

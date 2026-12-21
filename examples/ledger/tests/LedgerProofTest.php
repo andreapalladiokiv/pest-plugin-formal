@@ -20,7 +20,7 @@ prove('Ledger.replaySplit_eq_full')
     ->module('Ledger')
     ->timeout(120);
 
-prove('a posting preserves the total of debits and credits')
+prove('a posting preserves the total and keeps the source non-negative')
     ->forAll(
         source: integer(),
         destination: integer(),
@@ -28,11 +28,12 @@ prove('a posting preserves the total of debits and credits')
     )
     ->assuming(
         fn ($source, $destination, $amount) =>
-            $amount > 0
+            $amount > 0 && $amount <= $source
     )
     ->that(
         fn ($source, $destination, $amount) =>
             ($source - $amount) + ($destination + $amount) === $source + $destination
+            && 0 <= $source - $amount
     );
 
 prove('a transfer within the available balance keeps the source non-negative')

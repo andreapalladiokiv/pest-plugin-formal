@@ -30,7 +30,7 @@ php replay-ledger.php --history=histories/posting-lifecycle.json --variant=dupli
 passing `TransferPolicy`; `composer analyse:invalid` is expected to exit `1`
 with three source-located diagnostics for `fixtures/InvalidLedgerContract.php`
 (stale enum case, misspelled Money field and incompatible operand types). The
-CLI report run exits `0` with `pest-formal-report` v1, one `lean_proof` check
+CLI report run exits `0` with `pest-formal-report` v1, two `lean_proof` checks
 and one `model_proof` property check; filtering to a nonexistent check exits
 `3` with `status: empty`.
 

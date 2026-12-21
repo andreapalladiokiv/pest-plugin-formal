@@ -133,6 +133,7 @@ prove('discount plus payable reconstructs the subtotal')
     ->that(
         fn ($subtotal, $discount) =>
             $discount + ($subtotal - $discount) === $subtotal
+            && 0 <= $subtotal - $discount
     );
 
 prove('a non-negative split keeps both shares bounded')
