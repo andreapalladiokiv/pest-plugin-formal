@@ -206,3 +206,44 @@ it('keeps Lean verification usable when the solver is absent', function (): void
     expect($lean->status)->toBe(VerificationStatus::Verified, $lean->describe());
     expect($lean->isVerified())->toBeTrue();
 });
+
+it('replays declared enum assignments as actual PHP enum cases in typed predicates', function (): void {
+    require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
+
+    $property = (new PropertyParser)->parse(
+        'pending state is not pending',
+        [Pest\Formal\Dsl\VariableDeclaration::finiteEnum(PestFormalFixture\Domain\PaymentState::class)->bind('state')],
+        fn ($state) => $state === PestFormalFixture\Domain\PaymentState::Pending,
+        fn ($state) => $state !== PestFormalFixture\Domain\PaymentState::Pending,
+    );
+    $replay = new PhpReplay;
+
+    $agrees = $replay->replay(
+        $property,
+        ['state' => PestFormalFixture\Domain\PaymentState::Pending],
+        fn (PestFormalFixture\Domain\PaymentState $state): bool => $state !== PestFormalFixture\Domain\PaymentState::Pending,
+    );
+    expect($agrees->classification)->toBe(ReplayClassification::ModelViolation);
+    expect($agrees->isConfirmedRefutation())->toBeTrue();
+    expect($agrees->phpValue)->toBeFalse();
+    expect($agrees->assignments)->toBe(['state' => PestFormalFixture\Domain\PaymentState::class.'::Pending']);
+
+    $diverges = $replay->replay(
+        $property,
+        ['state' => PestFormalFixture\Domain\PaymentState::Pending],
+        fn (PestFormalFixture\Domain\PaymentState $state): bool => true,
+    );
+    expect($diverges->classification)->toBe(ReplayClassification::PhpDivergence);
+    expect($diverges->phpValue)->toBeTrue();
+
+    $fails = $replay->replay(
+        $property,
+        ['state' => PestFormalFixture\Domain\PaymentState::Pending],
+        function (PestFormalFixture\Domain\PaymentState $state): bool {
+            throw new RuntimeException('typed enum predicate failure');
+        },
+    );
+    expect($fails->classification)->toBe(ReplayClassification::PhpFailure);
+    expect($fails->phpError)->toContain('RuntimeException')->toContain('typed enum predicate failure');
+    expect($fails->modelReplay->isModelViolation())->toBeTrue();
+});

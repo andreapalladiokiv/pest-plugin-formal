@@ -6,6 +6,7 @@ namespace Pest\Formal\Replay;
 
 use Closure;
 use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Domain\EnumValue;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Semantics\DeclaredSemantics;
@@ -74,6 +75,12 @@ final readonly class PhpReplay
                     }
 
                     $arguments[] = $value->toInt($binding->name);
+                } elseif ($binding->type === ExpressionType::Enum) {
+                    if (! $value instanceof EnumValue) {
+                        throw new \InvalidArgumentException("Assignment {$binding->name} is not an enum case.");
+                    }
+
+                    $arguments[] = $this->phpEnumCase($value, $binding->name);
                 } else {
                     $arguments[] = $value;
                 }
@@ -136,11 +143,34 @@ final readonly class PhpReplay
                 $printable[$name] = $value;
             } elseif ($value instanceof BigInteger) {
                 $printable[$name] = $value->toDecimal();
+            } elseif ($value instanceof EnumValue) {
+                $printable[$name] = $value->describe();
+            } elseif ($value instanceof \UnitEnum) {
+                $printable[$name] = $value::class.'::'.$value->name;
             } else {
                 $printable[$name] = get_debug_type($value);
             }
         }
 
         return $printable;
+    }
+
+    private function phpEnumCase(EnumValue $value, string $variable): \UnitEnum
+    {
+        $class = $value->enumClass;
+
+        if (! enum_exists($class)) {
+            throw new \InvalidArgumentException("Enum {$class} for assignment {$variable} is not loaded.");
+        }
+
+        foreach ($class::cases() as $case) {
+            if ($case->name === $value->caseName) {
+                return $case;
+            }
+        }
+
+        throw new \InvalidArgumentException(
+            "Enum case {$value->describe()} for assignment {$variable} is not loaded.",
+        );
     }
 }
