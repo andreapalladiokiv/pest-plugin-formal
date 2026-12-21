@@ -204,6 +204,54 @@ it('distinguishes bounded exploration from induction and reaches a successful re
     expect($scenarios[0]->trace->steps[0]->events[0]->type)->toBe('refund.processed');
 });
 
+it('does not hide a failing base obligation behind an earlier passing initial state', function (): void {
+    $generated = new \Pest\Formal\Stateful\GeneratedStatefulObligations(
+        module: 'Generated',
+        namespace: 'Generated',
+        source: '',
+        obligations: [
+            new \Pest\Formal\Stateful\GeneratedStatefulObligation(
+                invariant: 'inv',
+                kind: StatefulObligationKind::Base,
+                theorem: 'inv_base_0_good',
+                declaration: 'Generated.inv_base_0_good',
+                proposition: 'True',
+            ),
+            new \Pest\Formal\Stateful\GeneratedStatefulObligation(
+                invariant: 'inv',
+                kind: StatefulObligationKind::Base,
+                theorem: 'inv_base_1_bad',
+                declaration: 'Generated.inv_base_1_bad',
+                proposition: 'True',
+            ),
+        ],
+    );
+    $report = new \Pest\Formal\Stateful\StatefulProofReport($generated, [
+        'Generated.inv_base_0_good' => new \Pest\Formal\Verification\VerificationResult(
+            status: VerificationStatus::Verified,
+            module: 'Generated',
+            declaration: 'Generated.inv_base_0_good',
+            inspection: new \Pest\Formal\Lean\DeclarationInspection(
+                name: 'Generated.inv_base_0_good',
+                kind: \Pest\Formal\Lean\DeclarationKind::Theorem,
+                proposition: 'True',
+                axioms: ['propext'],
+                statementMatches: true,
+            ),
+        ),
+        'Generated.inv_base_1_bad' => new \Pest\Formal\Verification\VerificationResult(
+            status: VerificationStatus::Timeout,
+            module: 'Generated',
+            declaration: 'Generated.inv_base_1_bad',
+        ),
+    ]);
+
+    expect($report->isVerified())->toBeFalse();
+    expect($report->resultsFor('inv', StatefulObligationKind::Base))->toHaveCount(2);
+    expect($report->resultFor('inv', StatefulObligationKind::Base)?->declaration)->toBe('Generated.inv_base_1_bad');
+    expect($report->resultFor('inv', StatefulObligationKind::Base)?->status)->toBe(VerificationStatus::Timeout);
+});
+
 it('enforces maxStates for initial states and marks truncated exploration consistently', function (): void {
     $specification = statefulRefundSpecificationWithInitials('refund-three-initials', [
         new Pest\Formal\Stateful\InitialState('one', new RefundState(1000, 0, [], [])),
@@ -357,6 +405,10 @@ it('verifies real Lean base obligations for every declared initial state and rej
         ->not->toContain('6/6 verified')
         ->not->toContain('4/4 verified');
     expect($mixedReport->results['PestFormalGeneratedStateful.refunded_equals_sum_processed_base_1_bad']->isVerified())
+        ->toBeFalse();
+    expect($mixedReport->resultsFor('refunded_equals_sum_processed', StatefulObligationKind::Base))
+        ->toHaveCount(2);
+    expect($mixedReport->resultFor('refunded_equals_sum_processed', StatefulObligationKind::Base)?->isVerified())
         ->toBeFalse();
 
     $validSpec = statefulRefundSpecificationWithInitials('refund-valid-initials', [

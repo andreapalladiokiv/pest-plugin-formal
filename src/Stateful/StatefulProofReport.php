@@ -38,15 +38,37 @@ final readonly class StatefulProofReport
         return true;
     }
 
-    public function resultFor(string $invariant, StatefulObligationKind $kind): ?VerificationResult
+    /**
+     * @return list<VerificationResult>
+     */
+    public function resultsFor(string $invariant, StatefulObligationKind $kind): array
     {
+        $matches = [];
+
         foreach ($this->generated->obligations as $obligation) {
             if ($obligation->invariant === $invariant && $obligation->kind === $kind) {
-                return $this->results[$obligation->declaration] ?? null;
+                $result = $this->results[$obligation->declaration] ?? null;
+
+                if ($result !== null) {
+                    $matches[] = $result;
+                }
             }
         }
 
-        return null;
+        return $matches;
+    }
+
+    public function resultFor(string $invariant, StatefulObligationKind $kind): ?VerificationResult
+    {
+        $results = $this->resultsFor($invariant, $kind);
+
+        foreach ($results as $result) {
+            if (! $result->isVerified()) {
+                return $result;
+            }
+        }
+
+        return $results[0] ?? null;
     }
 
     public function summary(): string

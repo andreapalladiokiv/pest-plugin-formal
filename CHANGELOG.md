@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `StatefulProofReport::resultFor()` no longer hides a failing base obligation
+  behind an earlier passing initial state; `resultsFor()` exposes all matching
+  results while fail-if-any lookup preserves the existing single-result API.
 - `StatefulExplorer` now enforces `maxStates` for initial states as well as
   discovered transitions, marks the report truncated when roots are skipped,
   and still checks invariants on every declared initial state.
