@@ -65,3 +65,9 @@ The prototype extractor, rejection boundary, source fingerprints and explicit
 `SubtractionModelAdapter` are documented in
 [source-extraction.md](source-extraction.md). They never make unvalidated
 source translation proof evidence.
+
+## Evidence reporting
+
+How contract evidence distinguishes model proofs, experimental translated
+obligations and sampled PHP checks, and how failures map back to PHP source
+locations, is documented in [evidence.md](evidence.md).

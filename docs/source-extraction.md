@@ -42,3 +42,6 @@ body, and returns the shared `MethodContract` representation with
 `result === a - b`. It rejects a different method name, incompatible signature
 or a changed signature; a body-only change leaves the model contract intact
 while the source fingerprint changes.
+
+See [evidence.md](evidence.md) for contract evidence reporting, source-mapped
+failures and the changed-body demonstration.

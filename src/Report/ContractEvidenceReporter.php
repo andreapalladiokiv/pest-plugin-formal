@@ -1,0 +1,529 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Report;
+
+use Closure;
+use InvalidArgumentException;
+use Pest\Formal\Contract\ContractClause;
+use Pest\Formal\Contract\ContractResult;
+use Pest\Formal\Contract\MethodContract;
+use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Expression\BigInteger;
+use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Semantics\DeclaredSemantics;
+use Pest\Formal\Source\MethodExtraction;
+use Pest\Formal\Source\MethodSource;
+use Pest\Formal\Source\SourceTranslationAssessment;
+use Pest\Formal\Verification\VerificationOutcomeStatus;
+use Pest\Formal\Verification\VerificationResult;
+use Throwable;
+
+/**
+ * Reports contract evidence without conflating model proofs, unvalidated
+ * translated obligations and sampled PHP checks. Every failure carries the
+ * method, contract, PHP source location and assumptions.
+ */
+final class ContractEvidenceReporter
+{
+    public function __construct(
+        private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
+    ) {}
+
+    /**
+     * @param  list<string>  $extraAssumptions
+     */
+    public function modelProof(
+        MethodContract $contract,
+        PropertySpecification $property,
+        VerificationResult $result,
+        array $extraAssumptions = [],
+        ?MethodSource $currentSource = null,
+    ): ContractEvidence {
+        $assumptions = $this->assumptions($contract, $extraAssumptions);
+        $stale = $this->staleSourceEvidence(ContractEvidenceKind::ModelProof, $contract, $assumptions, $currentSource, false);
+
+        if ($stale !== null) {
+            return $stale;
+        }
+
+        $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
+        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified();
+        $summary = $proven
+            ? "Lean verified model property \"{$property->name}\" under the declared assumptions."
+            : "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value);
+
+        return new ContractEvidence(
+            kind: ContractEvidenceKind::ModelProof,
+            status: $proven ? VerificationOutcomeStatus::Proven : $status,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: $summary,
+            failureLocation: $proven ? null : $contract->source->span,
+            experimental: false,
+            details: [
+                'property' => $property->name,
+                'declaration' => $result->declaration,
+                'module' => $result->module,
+                'verificationStatus' => $result->status->value,
+                'verificationMessage' => $result->message,
+            ],
+        );
+    }
+
+    /**
+     * Runs concrete PHP samples against a method contract. Passing samples are
+     * sampled evidence only, never a universal proof.
+     *
+     * @param  Closure(mixed...): mixed  $method
+     * @param  list<array<string, mixed>>  $samples
+     * @param  list<string>  $extraAssumptions
+     */
+    public function sampledPhpCheck(
+        MethodContract $contract,
+        Closure $method,
+        array $samples,
+        array $extraAssumptions = [],
+        ?MethodSource $currentSource = null,
+    ): ContractEvidence {
+        $assumptions = $this->assumptions($contract, $extraAssumptions);
+        $stale = $this->staleSourceEvidence(ContractEvidenceKind::SampledPhpCheck, $contract, $assumptions, $currentSource, false);
+
+        if ($stale !== null) {
+            return $stale;
+        }
+
+        if ($samples === []) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: 'No sample assignments were provided for the sampled PHP check.',
+                failureLocation: $contract->source->span,
+                details: [
+                    'checkedSamples' => 0,
+                    'passedSamples' => 0,
+                    'failedSamples' => 0,
+                    'skippedSamples' => 0,
+                ],
+            );
+        }
+
+        $checked = 0;
+        $passed = 0;
+        $failed = 0;
+        $skipped = 0;
+        $failure = null;
+
+        foreach (array_values($samples) as $index => $sample) {
+            if (! is_array($sample)) {
+                throw new InvalidArgumentException("Sample at index {$index} must be an associative array of parameter assignments.");
+            }
+
+            $normalized = $this->normalizeSample($contract, $sample);
+
+            if (! $this->clausesHold($contract->requires, $normalized)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $checked++;
+            $arguments = [];
+
+            foreach ($contract->parameters as $parameter) {
+                $arguments[] = $normalized[$parameter->name];
+            }
+
+            try {
+                $observed = $method(...$arguments);
+            } catch (Throwable $exception) {
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $normalized,
+                    'error' => $exception::class.': '.$exception->getMessage(),
+                ];
+
+                break;
+            }
+
+            $resultProblem = $this->resultTypeProblem($contract, $observed);
+
+            if ($resultProblem !== null) {
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'return_type',
+                    'assignments' => $normalized,
+                    'observed' => $this->printableValue($observed),
+                    'problem' => $resultProblem,
+                ];
+
+                break;
+            }
+
+            $ensuresAssignments = [...$normalized, ContractResult::NAME => $observed];
+            $failedClause = $this->firstFalseClause($contract->ensures, $ensuresAssignments);
+
+            if ($failedClause !== null) {
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'postcondition',
+                    'assignments' => $normalized,
+                    'result' => $this->printableValue($observed),
+                    'clause' => $failedClause->format(),
+                    'clauseLocation' => $failedClause->span->format(),
+                ];
+
+                break;
+            }
+
+            $passed++;
+        }
+
+        if ($failure !== null) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Refuted,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Sampled PHP check refuted the contract for %s on sample index %d (%s): %s.',
+                    $contract->target(),
+                    $failure['index'],
+                    $failure['kind'],
+                    $this->failureSummary($failure),
+                ),
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: [
+                    'checkedSamples' => $checked,
+                    'passedSamples' => $passed,
+                    'failedSamples' => $failed,
+                    'skippedSamples' => $skipped,
+                    'failure' => $failure,
+                ],
+            );
+        }
+
+        if ($checked === 0) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: 'No sample satisfied the contract preconditions; no sampled PHP evidence was produced.',
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: [
+                    'checkedSamples' => 0,
+                    'passedSamples' => 0,
+                    'failedSamples' => 0,
+                    'skippedSamples' => $skipped,
+                ],
+            );
+        }
+
+        return new ContractEvidence(
+            kind: ContractEvidenceKind::SampledPhpCheck,
+            status: VerificationOutcomeStatus::Unknown,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: sprintf(
+                'Sampled PHP check passed %d/%d samples for %s; sampled checks are not a universal proof.',
+                $passed,
+                $checked,
+                $contract->target(),
+            ),
+            experimental: false,
+            details: [
+                'checkedSamples' => $checked,
+                'passedSamples' => $passed,
+                'failedSamples' => 0,
+                'skippedSamples' => $skipped,
+                'sampledPassed' => true,
+            ],
+        );
+    }
+
+    /**
+     * @param  list<string>  $extraAssumptions
+     */
+    public function translatedObligation(
+        MethodContract $contract,
+        MethodExtraction $extraction,
+        ?VerificationResult $result = null,
+        array $extraAssumptions = [],
+        ?MethodSource $currentSource = null,
+    ): ContractEvidence {
+        $assessment = SourceTranslationAssessment::current();
+        $approved = $assessment->isApproved() && $extraction->translationApproved;
+        $extra = $extraAssumptions;
+
+        if (! $approved) {
+            $extra[] = 'automatic PHP source translation is experimental/no_go (ADR 0001)';
+        }
+
+        $assumptions = $this->assumptions($contract, $extra);
+        $stale = $this->staleSourceEvidence(ContractEvidenceKind::TranslatedObligation, $contract, $assumptions, $currentSource, ! $approved);
+
+        if ($stale !== null) {
+            return $stale;
+        }
+
+        if ($extraction->rejection !== null) {
+            $rejection = $extraction->rejection;
+
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::TranslatedObligation,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: "Translated obligation unavailable: source extraction rejected at {$rejection->span->format()}: {$rejection->reason}",
+                failureLocation: $rejection->span,
+                experimental: ! $approved,
+                details: [
+                    'translationDecision' => $assessment->decision->value,
+                    'extractionStatus' => $extraction->status->value,
+                    'rejectionCode' => $rejection->code,
+                    'underlyingVerificationStatus' => $result?->status->value,
+                ],
+            );
+        }
+
+        if (! $approved) {
+            $location = $extraction->expression?->span() ?? $contract->source->span;
+
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::TranslatedObligation,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: 'Extracted expression is experimental prototype data only; automatic PHP source translation is no-go in ADR 0001 and cannot produce proof evidence.',
+                failureLocation: $location,
+                experimental: true,
+                details: [
+                    'translationDecision' => $assessment->decision->value,
+                    'extractionStatus' => $extraction->status->value,
+                    'underlyingVerificationStatus' => $result?->status->value,
+                    'underlyingVerificationMessage' => $result?->message,
+                ],
+            );
+        }
+
+        if ($result === null) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::TranslatedObligation,
+                status: VerificationOutcomeStatus::Unknown,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: 'No verification result was supplied for the translated obligation.',
+                failureLocation: $contract->source->span,
+                experimental: true,
+                details: ['translationDecision' => $assessment->decision->value],
+            );
+        }
+
+        $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
+        $proven = $status === VerificationOutcomeStatus::Proven && $result->isVerified();
+
+        return new ContractEvidence(
+            kind: ContractEvidenceKind::TranslatedObligation,
+            status: $proven ? VerificationOutcomeStatus::Proven : $status,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: $proven
+                ? 'Translated obligation verified under the approved translation.'
+                : 'Translated obligation did not verify: '.($result->message ?? $result->status->value),
+            failureLocation: $proven ? null : $contract->source->span,
+            experimental: false,
+            details: [
+                'translationDecision' => $assessment->decision->value,
+                'underlyingVerificationStatus' => $result->status->value,
+            ],
+        );
+    }
+
+    /**
+     * @param  list<string>  $extraAssumptions
+     * @return list<string>
+     */
+    private function assumptions(MethodContract $contract, array $extraAssumptions): array
+    {
+        return array_values(array_unique([...$contract->assumptions(), ...$extraAssumptions]));
+    }
+
+    /**
+     * @param  list<string>  $assumptions
+     */
+    private function staleSourceEvidence(
+        ContractEvidenceKind $kind,
+        MethodContract $contract,
+        array $assumptions,
+        ?MethodSource $currentSource,
+        bool $experimental,
+    ): ?ContractEvidence {
+        if ($currentSource === null || $currentSource->fingerprint === $contract->source->fingerprint) {
+            return null;
+        }
+
+        $change = $currentSource->changesFrom($contract->source);
+
+        return new ContractEvidence(
+            kind: $kind,
+            status: VerificationOutcomeStatus::Unsupported,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: 'Method source changed since the contract was recorded ('.$change->describe().'); re-discover or revalidate the contract before using this evidence.',
+            failureLocation: $currentSource->span,
+            experimental: $experimental,
+            details: [
+                'sourceChange' => $change->describe(),
+                'previousFingerprint' => $contract->source->fingerprint,
+                'currentFingerprint' => $currentSource->fingerprint,
+            ],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $sample
+     * @return array<string, int|bool>
+     */
+    private function normalizeSample(MethodContract $contract, array $sample): array
+    {
+        $known = [];
+
+        foreach ($contract->parameters as $parameter) {
+            $known[$parameter->name] = true;
+
+            if (! array_key_exists($parameter->name, $sample)) {
+                throw new InvalidArgumentException("Sample is missing assignment for parameter \${$parameter->name}.");
+            }
+
+            $value = $sample[$parameter->name];
+
+            if ($parameter->type === ExpressionType::Integer) {
+                if (is_int($value)) {
+                    continue;
+                }
+
+                if (is_string($value)) {
+                    try {
+                        BigInteger::fromDecimal($value)->toInt($parameter->name);
+                    } catch (InvalidArgumentException $exception) {
+                        throw new InvalidArgumentException("Sample parameter \${$parameter->name}: ".$exception->getMessage(), 0, $exception);
+                    }
+
+                    continue;
+                }
+
+                throw new InvalidArgumentException("Sample parameter \${$parameter->name} must be an integer or decimal string.");
+            }
+
+            if (! is_bool($value)) {
+                throw new InvalidArgumentException("Sample parameter \${$parameter->name} must be a bool.");
+            }
+        }
+
+        foreach (array_keys($sample) as $name) {
+            if (! isset($known[$name])) {
+                throw new InvalidArgumentException("Sample contains unknown parameter: {$name}");
+            }
+        }
+
+        $normalized = [];
+
+        foreach ($contract->parameters as $parameter) {
+            $value = $sample[$parameter->name];
+
+            if ($parameter->type === ExpressionType::Integer) {
+                $normalized[$parameter->name] = is_string($value)
+                    ? BigInteger::fromDecimal($value)->toInt($parameter->name)
+                    : $value;
+            } else {
+                $normalized[$parameter->name] = $value;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  list<ContractClause>  $clauses
+     * @param  array<string, mixed>  $assignments
+     */
+    private function clausesHold(array $clauses, array $assignments): bool
+    {
+        foreach ($clauses as $clause) {
+            $value = $this->semantics->evaluate($clause->expression, $assignments);
+
+            if ($value !== true) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  list<ContractClause>  $clauses
+     * @param  array<string, mixed>  $assignments
+     */
+    private function firstFalseClause(array $clauses, array $assignments): ?ContractClause
+    {
+        foreach ($clauses as $clause) {
+            $value = $this->semantics->evaluate($clause->expression, $assignments);
+
+            if ($value !== true) {
+                return $clause;
+            }
+        }
+
+        return null;
+    }
+
+    private function resultTypeProblem(MethodContract $contract, mixed $observed): ?string
+    {
+        if ($contract->result->type === ExpressionType::Integer && ! is_int($observed)) {
+            return 'expected an int result, observed '.get_debug_type($observed);
+        }
+
+        if ($contract->result->type === ExpressionType::Boolean && ! is_bool($observed)) {
+            return 'expected a bool result, observed '.get_debug_type($observed);
+        }
+
+        return null;
+    }
+
+    private function printableValue(mixed $value): string
+    {
+        if (is_int($value) || is_bool($value) || is_string($value)) {
+            return var_export($value, true);
+        }
+
+        return get_debug_type($value);
+    }
+
+    /**
+     * @param  array<string, mixed>  $failure
+     */
+    private function failureSummary(array $failure): string
+    {
+        return match ($failure['kind'] ?? null) {
+            'php_error' => (string) ($failure['error'] ?? 'PHP error'),
+            'return_type' => (string) ($failure['problem'] ?? 'invalid return type'),
+            'postcondition' => sprintf(
+                'postcondition %s failed for result %s with assignments %s',
+                (string) ($failure['clause'] ?? ''),
+                (string) ($failure['result'] ?? ''),
+                json_encode($failure['assignments'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            ),
+            default => 'unknown sample failure',
+        };
+    }
+}

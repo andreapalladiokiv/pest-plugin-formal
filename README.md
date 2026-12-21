@@ -92,7 +92,10 @@ Method contracts can be declared with Pest closures or optional PHP
 `Requires`/`Ensures` attributes and share one source-spanned representation; see
 [docs/contracts.md](docs/contracts.md). The fail-closed straight-line source
 extraction boundary, method source fingerprints and explicit model adapter are
-documented in [docs/source-extraction.md](docs/source-extraction.md).
+documented in [docs/source-extraction.md](docs/source-extraction.md). Contract
+evidence reporting (model proofs, experimental translated obligations and
+sampled PHP checks) and source-mapped failures are documented in
+[docs/evidence.md](docs/evidence.md).
 
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths) is documented in
