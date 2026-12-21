@@ -79,3 +79,14 @@ final class LowercaseAttributeContract
         return $a >= 0;
     }
 }
+
+final class DuplicateSubtractionAttributes
+{
+    #[Requires('0 <= $b')]
+    #[Requires('0 <= $b')]
+    #[Ensures('$result === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}

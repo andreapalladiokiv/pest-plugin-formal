@@ -45,7 +45,10 @@ plain string literals; escapes and interpolation are rejected rather than
 approximated.
 
 If a method has both Pest and attribute declarations, they must be equivalent.
-Equivalent clauses are represented once with the shared contract fingerprint;
+Identical duplicate clauses within one source are collapsed while keeping the
+first source span, so a repeated constraint does not falsely conflict with a
+single equivalent declaration. Equivalent clauses are represented once with
+the shared contract fingerprint;
 conflicting declarations throw `ConflictingContractDeclaration` and show both
 source locations. Declarations with unsupported types, unknown references or
 reserved names fail closed with a `ParseException` carrying a source span.

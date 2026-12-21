@@ -51,8 +51,8 @@ final class MethodContractDiscovery
             new VariableBinding(ContractResult::NAME, $result->type, $result->span),
         ]);
 
-        $pestClauses = $this->pestClauses($located, $requestedClass, $source->className, $requiresEnvironment, $ensuresEnvironment);
-        $attributeClauses = $this->attributeClauses($located, $requiresEnvironment, $ensuresEnvironment);
+        $pestClauses = $this->uniqueClauses($this->pestClauses($located, $requestedClass, $source->className, $requiresEnvironment, $ensuresEnvironment));
+        $attributeClauses = $this->uniqueClauses($this->attributeClauses($located, $requiresEnvironment, $ensuresEnvironment));
 
         if ($pestClauses !== [] && $attributeClauses !== []) {
             foreach ([ContractClauseKind::Requires, ContractClauseKind::Ensures] as $kind) {
@@ -286,6 +286,34 @@ final class MethodContractDiscovery
         }
 
         return $expression;
+    }
+
+    /**
+     * Collapses identical clauses within one declaration source while keeping
+     * the first source span in declaration order. Duplicate constraints are
+     * semantically redundant and must not look like a conflict against a
+     * single equivalent declaration from the other source.
+     *
+     * @param  list<ContractClause>  $clauses
+     * @return list<ContractClause>
+     */
+    private function uniqueClauses(array $clauses): array
+    {
+        $unique = [];
+        $seen = [];
+
+        foreach ($clauses as $clause) {
+            $key = $clause->kind->value.'|'.$clause->canonical();
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $unique[] = $clause;
+        }
+
+        return $unique;
     }
 
     /**

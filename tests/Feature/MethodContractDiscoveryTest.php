@@ -16,6 +16,7 @@ use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Tests\Support\Tools;
 use PestFormalFixture\Contracts\BooleanContract;
 use PestFormalFixture\Contracts\ConflictingSubtraction;
+use PestFormalFixture\Contracts\DuplicateSubtractionAttributes;
 use PestFormalFixture\Contracts\LowercaseAttributeContract;
 use PestFormalFixture\Contracts\NoAttributes;
 use PestFormalFixture\Contracts\ReservedResult;
@@ -111,6 +112,28 @@ it('matches contract attribute class and member names case-insensitively', funct
     expect($contract->requires)->toHaveCount(1);
     expect($contract->requires[0]->format())->toBe('(0 <= $a)');
     expect($contract->requires[0]->span->file)->toBe(contractFixtureFile());
+});
+
+it('collapses duplicate identical clauses within and across declaration sources', function (): void {
+    $discovery = new MethodContractDiscovery;
+    $attributesOnly = $discovery->discover(DuplicateSubtractionAttributes::class, 'sub');
+
+    expect($attributesOnly->sources)->toBe([ContractSource::Attribute]);
+    expect($attributesOnly->requires)->toHaveCount(1);
+    expect($attributesOnly->ensures)->toHaveCount(1);
+    expect($attributesOnly->requires[0]->format())->toBe('(0 <= $b)');
+
+    contract(DuplicateSubtractionAttributes::class, 'sub')
+        ->requires(fn ($a, $b) => 0 <= $b)
+        ->requires(fn ($a, $b) => 0 <= $b)
+        ->ensures(fn ($result, $a, $b) => $result === $a - $b);
+
+    $merged = $discovery->discover(DuplicateSubtractionAttributes::class, 'sub');
+    expect($merged->sources)->toBe([ContractSource::Pest, ContractSource::Attribute]);
+    expect($merged->requires)->toHaveCount(1);
+    expect($merged->ensures)->toHaveCount(1);
+    expect($merged->equalsSemantically($attributesOnly))->toBeTrue();
+    expect($merged->fingerprint())->toBe($attributesOnly->fingerprint());
 });
 
 it('produces the same contract representation for equivalent Pest and attribute declarations', function (): void {
