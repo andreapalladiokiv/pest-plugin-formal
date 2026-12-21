@@ -62,7 +62,7 @@ it('compares actual PHP translation and reporting against the Lean model through
 
     expect($fixture->version)->toBe(1);
     expect($fixture->translationSamples)->toHaveCount(4);
-    expect($fixture->reportingSamples)->toHaveCount(11);
+    expect($fixture->reportingSamples)->toHaveCount(17);
 
     $refund = $fixture->translationSamples[0];
     expect($refund->name)->toBe('refund-cap');
@@ -85,11 +85,11 @@ it('compares actual PHP translation and reporting against the Lean model through
     expect($report->matchedTranslations)->toBe(4);
     expect($report->assignmentSamples)->toBe(9);
     expect($report->matchedAssignments)->toBe(9);
-    expect($report->reportingSamples)->toBe(11);
-    expect($report->matchedReports)->toBe(11);
+    expect($report->reportingSamples)->toBe(17);
+    expect($report->matchedReports)->toBe(17);
     expect($report->failures)->toBe([]);
     expect($report->summary())->toBe(
-        'Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
+        'Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
     );
     $report->assertPassed();
 });
@@ -110,7 +110,20 @@ it('rejects complete evidence for an unrelated request and reports search-only r
     expect($implementation->report($samples['unrelated-request']))->toBe('invalid_specification');
     expect($samples['search-only']->expectedStatus)->toBe('refuted');
     expect($implementation->report($samples['search-only']))->toBe('refuted');
+    expect($samples['search-only-unknown']->expectedStatus)->toBe('unknown');
+    expect($implementation->report($samples['search-only-unknown']))->toBe('unknown');
+    expect($samples['search-only-timeout']->expectedStatus)->toBe('timeout');
+    expect($implementation->report($samples['search-only-timeout']))->toBe('timeout');
+    expect($samples['search-only-invalid']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['search-only-invalid']))->toBe('invalid_specification');
     expect($samples['mismatched-declaration']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['mismatched-declaration']))->toBe('invalid_specification');
+    expect($samples['mismatched-property-declaration']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['mismatched-property-declaration']))->toBe('invalid_specification');
+    expect($samples['mismatched-property-proposition']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['mismatched-property-proposition']))->toBe('invalid_specification');
+    expect($samples['stale-mismatched-property']->expectedStatus)->toBe('invalid_specification');
+    expect($implementation->report($samples['stale-mismatched-property']))->toBe('invalid_specification');
     expect($samples['rejected-custom-axiom']->expectedStatus)->toBe('invalid_specification');
     expect($samples['stale-evidence']->expectedStatus)->toBe('unsupported');
     expect($samples['timeout']->expectedStatus)->toBe('timeout');
@@ -201,7 +214,7 @@ it('demonstrates red tests for reversed comparisons, timeout-as-success and a sk
             'Sample: timeout',
             'Expected: timeout',
             'Observed: proven',
-            '10/11 reporting samples matched',
+            '15/17 reporting samples matched',
         ],
     ],
     'skipped theorem' => [
@@ -219,7 +232,7 @@ it('passes the green self-verification fixture and exposes a red-test failure ob
     $greenOutput = $green->getOutput().$green->getErrorOutput();
 
     expect($green->getExitCode())->toBe(0, $greenOutput);
-    expect($greenOutput)->toContain('Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched');
+    expect($greenOutput)->toContain('Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples matched');
 
     $fixture = selfVerificationFixture();
     $base = selfVerificationImplementation();

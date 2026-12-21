@@ -112,7 +112,7 @@ only; branch pushed for review, no tag or publication):
   `Self-verification manifest check passed: 15 theorem(s) matched reviewed
   names, types and allowed axioms.`
 - `php fixtures/self-verification/check.php`: green conformance
-  `4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples
+  `4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples
   matched`. Red mutations all exited `1` with the expected diagnostics:
   `reversed-comparison` (`Kind: translation`, `Sample: refund-cap`),
   `timeout-as-proven` (`Expected: timeout`, `Observed: proven`) and

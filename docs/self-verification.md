@@ -64,9 +64,10 @@ The modeled reporting policy `reportPolicy` mirrors the PHP outcome vocabulary:
 timeout → `timeout`; search-only evidence maps the bounded-search outcome
 (`refuted` → `refuted`, `unknown` → `unknown`, `timeout` → `timeout`,
 `invalid_specification` → `invalid_specification`); incomplete → `unknown`;
-stale → `unsupported`; mismatched declaration/proposition, mismatched generated
-property obligation or rejected axiom → `invalid_specification`; only complete,
-fresh, matching, accepted evidence → `proven`.
+mismatched declaration/proposition or generated property declaration/proposition
+→ `invalid_specification` (before freshness/axioms); stale → `unsupported`;
+rejected axiom → `invalid_specification`; only complete, matching, fresh,
+accepted evidence → `proven`.
 
 ## Bootstrap and trusted components
 
@@ -141,7 +142,7 @@ The plugin exposes a conformance API under `Pest\Formal\SelfVerification`:
 The current report is:
 
 ```
-Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)
+Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)
 ```
 
 The reported samples cover the refund-cap obligation (including assumptions and
@@ -149,9 +150,11 @@ implication), a mixed Boolean/integer expression with negative literals and
 `≠`, Boolean literals, underscore/collision-prone hygienic names, and reporting
 cases: complete requested evidence, complete evidence for an unrelated request
 (rejected as `invalid_specification`), mismatched declaration, mismatched
-proposition, rejected custom axiom, `sorryAx` even when allowlisted, explicitly
-trusted custom axiom, stale evidence, timeout, search-only evidence from a
-violating property (bounded search `refuted`) and incomplete evidence.
+proposition, mismatched generated property declaration/proposition (including
+mismatch winning over stale freshness), rejected custom axiom, `sorryAx` even
+when allowlisted, explicitly trusted custom axiom, stale evidence, timeout,
+search-only evidence for all bounded-search outcomes (`refuted`, `unknown`,
+`timeout`, `invalid_specification`) and incomplete evidence.
 
 These samples are finite integration checks of the PHP implementations. They
 do **not** upgrade the Lean universal theorems to claims about PHP source
@@ -208,8 +211,8 @@ The proofs are deliberately bounded and do not eliminate the following gaps:
 - **Reporting abstraction gap.** The policy model assumes evidence fields were
   produced truthfully by a Lean `declare`/build/axiom collector and fresh
   source detection. It models the bounded-search outcome supplied as
-  `searchOutcome`; finite sampling exercises the violating-property `refuted`
-  path, not every possible timeout or budget-exhaustion path. It does not prove the Lean kernel, parser, elaborator,
+  `searchOutcome`; finite sampling exercises the `refuted`, `unknown`,
+  `timeout` and `invalid_specification` paths but is not exhaustive. It does not prove the Lean kernel, parser, elaborator,
   `collectAxioms` implementation, process timeout handling, filesystem/cache
   integrity, or that every PHP code path constructs evidence matching the
   model fields. Cache hits, cache keys, report serialization, contradictory

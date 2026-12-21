@@ -101,12 +101,14 @@ findings were found and fixed in code:
    for an unrelated request as `invalid_specification`. The Lean model records
    the generated property identity (`propertyDeclaration`/`propertyProposition`)
    and bounded-search outcome (`refuted`, `unknown`, `timeout`,
-   `invalid_specification`) so search-only evidence matches PHP behavior.
-   Review checks `incomplete` status before mismatch/freshness/axioms to match
-   the Lean `reportPolicy` ordering. The Lean hygiene renderer now applies the
+   `invalid_specification`) so search-only evidence matches PHP behavior. Both
+   PHP and Lean check generated property identity before freshness and axioms,
+   then map every search-only outcome explicitly. Review checks `incomplete`
+   status before mismatch/freshness/axioms to match the Lean `reportPolicy`
+   ordering. The Lean hygiene renderer now applies the
    same underscore-trimming sanitization as the PHP generator, exercised by
    underscore/collision-prone samples. The green conformance counts are `4/4`
-   translation, `9/9` assignment and `11/11` reporting samples.
+   translation, `9/9` assignment and `17/17` reporting samples.
 
 After these fixes the adversarial script passes:
 
@@ -144,10 +146,10 @@ green after the fixes above:
   autoloader, no plugin class and no proof cache; it elaborates expected types
   and checks `collectAxioms` directly in Lean.
 - Sampled PHP conformance passes its separate counts:
-  `Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)`.
+  `Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)`.
 - The three red mutations from #34 were re-run and fail as documented:
   - `SELF_VERIFICATION_MUTANT=reversed-comparison`: exit `1`, `Kind: translation`, `Sample: refund-cap`, expected `≤`/`<` observed `≥`/`>`, `2 divergence(s)`.
-  - `SELF_VERIFICATION_MUTANT=timeout-as-proven`: exit `1`, `Kind: reporting`, `Sample: timeout`, `Expected: timeout`, `Observed: proven`, `10/11 reporting samples matched`.
+  - `SELF_VERIFICATION_MUTANT=timeout-as-proven`: exit `1`, `Kind: reporting`, `Sample: timeout`, `Expected: timeout`, `Observed: proven`, `15/17 reporting samples matched`.
   - `SELF_VERIFICATION_MUTANT=skipped-theorem`: exit `1`, `PASS Skipped.present` and `FAIL Missing required theorem: Skipped.required`.
   Reproduction commands and the fixture files are in
   [self-verification.md](self-verification.md) and

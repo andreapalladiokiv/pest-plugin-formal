@@ -356,7 +356,27 @@ def reportingSamples : List ReportSample := [
     evidence := { reportingEvidence with status := .searchOnly, searchOutcome := .refuted } },
   { name := "incomplete",
     request := reportingRequest,
-    evidence := { reportingEvidence with status := .incomplete } }
+    evidence := { reportingEvidence with status := .incomplete } },
+  { name := "mismatched-property-declaration",
+    request := reportingRequest,
+    evidence := { reportingEvidence with propertyDeclaration := "Other.property" } },
+  { name := "mismatched-property-proposition",
+    request := reportingRequest,
+    evidence := { reportingEvidence with propertyProposition := "True" } },
+  { name := "stale-mismatched-property",
+    request := reportingRequest,
+    evidence := { reportingEvidence with
+      fresh := false
+      propertyDeclaration := "Other.property" } },
+  { name := "search-only-unknown",
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .searchOnly, searchOutcome := .unknown } },
+  { name := "search-only-timeout",
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .searchOnly, searchOutcome := .timeout } },
+  { name := "search-only-invalid",
+    request := reportingRequest,
+    evidence := { reportingEvidence with status := .searchOnly, searchOutcome := .invalidSpecification } }
 ]
 
 def fixtureJson : Lean.Json :=

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\SelfVerification;
 
-use Pest\Formal\Counterexample\BoundedCounterexampleSearch;
-use Pest\Formal\Counterexample\SearchLimits;
+use InvalidArgumentException;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Lean\DeclarationInspection;
 use Pest\Formal\Lean\DeclarationKind;
@@ -15,12 +14,13 @@ use Pest\Formal\Semantics\DeclaredSemantics;
 use Pest\Formal\Source\MethodSource;
 use Pest\Formal\Contract\MethodContract;
 use Pest\Formal\Verification\AxiomPolicy;
+use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
 
 /**
  * Exercises the actual PHP obligation translator, declared-semantics replay,
- * axiom policy, contract evidence reporter and bounded search. The behavior
+ * axiom policy, contract evidence reporter and reporting policy. The behavior
  * compared with the Lean models is sampled PHP conformance, separate from the
  * universal Lean theorems.
   * @api
@@ -33,7 +33,6 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         private readonly LeanObligationGenerator $generator = new LeanObligationGenerator,
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
         private readonly ContractEvidenceReporter $reporter = new ContractEvidenceReporter,
-        private readonly BoundedCounterexampleSearch $search = new BoundedCounterexampleSearch,
     ) {}
 
     public function translate(SelfVerificationTranslationSample $sample): string
@@ -73,12 +72,13 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         }
 
         if ($evidence['status'] === 'search_only') {
-            $result = $this->search->search(
-                $this->property,
-                new SearchLimits(integerMin: 0, integerMax: 0, maxAssignments: 2),
-            );
-
-            return $result->outcome->status->value;
+            return match ($evidence['searchOutcome']) {
+                'unknown' => VerificationOutcomeStatus::Unknown->value,
+                'refuted' => VerificationOutcomeStatus::Refuted->value,
+                'timeout' => VerificationOutcomeStatus::Timeout->value,
+                'invalid_specification' => VerificationOutcomeStatus::InvalidSpecification->value,
+                default => throw new InvalidArgumentException("Unsupported self-verification search outcome: {$evidence['searchOutcome']}"),
+            };
         }
 
         if ($evidence['status'] === 'incomplete') {
@@ -110,6 +110,34 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         }
 
         if ($evidence['proposition'] !== $proposition) {
+            return $this->reportVerificationResult(
+                new VerificationResult(
+                    status: VerificationStatus::StatementMismatch,
+                    module: 'Formal.SelfVerification',
+                    declaration: $declaration,
+                    expectedProposition: $proposition,
+                ),
+                $declaration,
+                $proposition,
+                $evidence['axioms'],
+            );
+        }
+
+        if ($evidence['propertyDeclaration'] !== $declaration) {
+            return $this->reportVerificationResult(
+                new VerificationResult(
+                    status: VerificationStatus::DeclarationNotFound,
+                    module: 'Formal.SelfVerification',
+                    declaration: $declaration,
+                    expectedProposition: $proposition,
+                ),
+                $declaration,
+                $proposition,
+                $evidence['axioms'],
+            );
+        }
+
+        if ($evidence['propertyProposition'] !== $proposition) {
             return $this->reportVerificationResult(
                 new VerificationResult(
                     status: VerificationStatus::StatementMismatch,

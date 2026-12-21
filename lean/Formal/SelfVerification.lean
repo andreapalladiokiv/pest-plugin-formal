@@ -299,13 +299,13 @@ def reportPolicy (request : Request) (evidence : Evidence) : ReportStatus :=
         .invalidSpecification
       else if evidence.proposition ≠ request.proposition then
         .invalidSpecification
-      else if evidence.fresh = false then
-        .unsupported
-      else if axiomsAccepted request evidence = false then
-        .invalidSpecification
       else if evidence.propertyDeclaration ≠ request.declaration then
         .invalidSpecification
       else if evidence.propertyProposition ≠ request.proposition then
+        .invalidSpecification
+      else if evidence.fresh = false then
+        .unsupported
+      else if axiomsAccepted request evidence = false then
         .invalidSpecification
       else
         .proven
@@ -324,15 +324,15 @@ theorem reportPolicy_proven_iff (request : Request) (evidence : Evidence) :
       simp only [reportPolicy, hstatus]
       by_cases hdeclaration : evidence.declaration = request.declaration
       · by_cases hproposition : evidence.proposition = request.proposition
-        · by_cases hfresh : evidence.fresh = true
-          · by_cases haxioms : axiomsAccepted request evidence = true
-            · by_cases hpropertyDeclaration : evidence.propertyDeclaration = request.declaration
-              · by_cases hpropertyProposition : evidence.propertyProposition = request.proposition
-                · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration, hpropertyProposition]
-                · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration, hpropertyProposition]
-              · simp [hdeclaration, hproposition, hfresh, haxioms, hpropertyDeclaration]
-            · simp [hdeclaration, hproposition, hfresh, haxioms]
-          · simp [hdeclaration, hproposition, hfresh]
+        · by_cases hpropertyDeclaration : evidence.propertyDeclaration = request.declaration
+          · by_cases hpropertyProposition : evidence.propertyProposition = request.proposition
+            · by_cases hfresh : evidence.fresh = true
+              · by_cases haxioms : axiomsAccepted request evidence = true
+                · simp [hdeclaration, hproposition, hpropertyDeclaration, hpropertyProposition, hfresh, haxioms]
+                · simp [hdeclaration, hproposition, hpropertyDeclaration, hpropertyProposition, hfresh, haxioms]
+              · simp [hdeclaration, hproposition, hpropertyDeclaration, hpropertyProposition, hfresh]
+            · simp [hdeclaration, hproposition, hpropertyDeclaration, hpropertyProposition]
+          · simp [hdeclaration, hproposition, hpropertyDeclaration]
         · simp [hdeclaration, hproposition]
       · simp [hdeclaration]
   | incomplete => simp [reportPolicy, hstatus]
@@ -509,5 +509,31 @@ theorem sorry_sample_is_invalid :
       { completeEvidence with axioms := ["propext", "sorryAx"] } =
       .invalidSpecification := by
   simp [reportPolicy, sampleRequest, completeEvidence, axiomsAccepted, axiomAllowed]
+
+theorem mismatched_property_declaration_sample_is_invalid :
+    reportPolicy sampleRequest
+      { completeEvidence with propertyDeclaration := "Other.property" } =
+      .invalidSpecification := by
+  simp [reportPolicy, sampleRequest, completeEvidence]
+
+theorem mismatched_property_proposition_sample_is_invalid :
+    reportPolicy sampleRequest
+      { completeEvidence with propertyProposition := "True" } =
+      .invalidSpecification := by
+  simp [reportPolicy, sampleRequest, completeEvidence]
+
+theorem stale_mismatched_property_sample_is_invalid :
+    reportPolicy sampleRequest
+      { completeEvidence with
+        fresh := false
+        propertyDeclaration := "Other.property" } =
+      .invalidSpecification := by
+  simp [reportPolicy, sampleRequest, completeEvidence]
+
+theorem search_only_unknown_sample_is_unknown :
+    reportPolicy sampleRequest
+      { completeEvidence with status := .searchOnly, searchOutcome := .unknown } =
+      .unknown := by
+  simp [reportPolicy]
 
 end Formal.SelfVerification

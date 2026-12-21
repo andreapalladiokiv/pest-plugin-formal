@@ -166,7 +166,7 @@ it('resolves default runtime resources from the installed package', function ():
     $selfVerification = (new SelfVerificationExporter)->export();
     expect($selfVerification->version)->toBe(1);
     expect($selfVerification->translationSamples)->toHaveCount(4);
-    expect($selfVerification->reportingSamples)->toHaveCount(11);
+    expect($selfVerification->reportingSamples)->toHaveCount(17);
 });
 
 PHP);

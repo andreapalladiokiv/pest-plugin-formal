@@ -59,6 +59,10 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   proposition, rejects complete evidence for an unrelated property request,
   models bounded-search `refuted`/`timeout`/unknown outcomes truthfully, and
   aligns Lean fixture name sanitization for underscore/collision-prone bindings.
+- Self-verification reporting now also checks generated property identity
+  before freshness/axioms, maps every search-only outcome (`refuted`,
+  `unknown`, `timeout`, `invalid_specification`), and conformance samples
+  cover mismatched property identities and all search-only outcomes.
 - Empty finite enum domains are rejected as invalid specifications instead of
   vacuously yielding `contradictory_assumptions`.
 - Z3-dependent tests skip explicitly with a reason when pinned Z3 is absent

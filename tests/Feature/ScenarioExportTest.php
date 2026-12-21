@@ -180,5 +180,5 @@ it('builds package Lean models before exporting from a clean project without pre
     $selfVerification = (new SelfVerificationExporter(projectDirectory: $project))->export();
     expect($selfVerification->version)->toBe(1);
     expect($selfVerification->translationSamples)->toHaveCount(4);
-    expect($selfVerification->reportingSamples)->toHaveCount(11);
+    expect($selfVerification->reportingSamples)->toHaveCount(17);
 })->group('lean');
