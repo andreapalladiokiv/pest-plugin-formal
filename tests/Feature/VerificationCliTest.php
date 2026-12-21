@@ -283,3 +283,55 @@ it('reports property checks as model_proof evidence with replay hints and option
     expect($decoded['checks'][1]['evidenceKind'])->toBe('model_proof');
     expect($decoded['checks'][1]['required'])->toBeFalse();
 });
+
+it('atomically replaces existing report output files with preserved permissions', function (): void {
+    $base = Tools::buildDirectory('verification-cli-atomic-report');
+    $project = $base.'/project';
+    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/verify', $project);
+    $manifest = writeCheckManifest($base.'/checks.json', [[
+        'id' => 'missing-lake',
+        'name' => 'Missing lake toolchain',
+        'required' => true,
+        'kind' => 'theorem',
+        'project' => $project,
+        'module' => 'VerificationCases',
+        'declaration' => 'VerificationCases.complete',
+        'lakeBinary' => '/nonexistent/lake',
+        'timeout' => 30,
+    ]]);
+    $reportFile = $base.'/report.json';
+    file_put_contents($reportFile, str_repeat('stale report data ', 512));
+    chmod($reportFile, 0o600);
+    clearstatcache(true, $reportFile);
+    $originalInode = fileinode($reportFile);
+
+    $process = runFormalCli([
+        'verify',
+        '--manifest='.$manifest,
+        '--cache-dir='.$base.'/cache',
+        '--json',
+        '--output='.$reportFile,
+    ]);
+    $output = $process->getOutput().$process->getErrorOutput();
+    expect($process->getExitCode())->toBe(1, $output);
+    $decoded = json_decode((string) file_get_contents($reportFile), true, 512, JSON_THROW_ON_ERROR);
+    expect($decoded)->toBe(json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR));
+    expect($decoded['status'])->toBe('failed');
+    expect(filesize($reportFile))->toBeLessThan(strlen(str_repeat('stale report data ', 512)));
+    clearstatcache(true, $reportFile);
+    expect(fileinode($reportFile))->not->toBe($originalInode);
+    expect(fileperms($reportFile) & 0o777)->toBe(0o600);
+    expect(glob($base.'/.report.json.*.tmp'))->toBe([]);
+
+    $usage = runFormalCli([
+        'verify',
+        '--manifest='.$base.'/missing.json',
+        '--json',
+        '--output='.$reportFile,
+    ]);
+    expect($usage->getExitCode())->toBe(2);
+    $usageDecoded = json_decode((string) file_get_contents($reportFile), true, 512, JSON_THROW_ON_ERROR);
+    expect($usageDecoded['status'])->toBe('error');
+    expect($usageDecoded['exitCode'])->toBe(2);
+    expect(glob($base.'/.report.json.*.tmp'))->toBe([]);
+});

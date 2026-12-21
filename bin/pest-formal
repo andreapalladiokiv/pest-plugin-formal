@@ -124,6 +124,79 @@ function buildReplayCommand(array $parts): string
     return implode(' ', array_map(static fn (string $part): string => escapeshellarg($part), $parts));
 }
 
+/**
+ * Writes a complete file to a uniquely named sibling temporary file, flushes
+ * it and atomically renames it into place so readers never observe a truncated
+ * or partially written report or witness.
+ */
+function writeFileAtomically(string $path, string $contents): bool
+{
+    $directory = dirname($path);
+
+    if (! is_dir($directory) || ! is_writable($directory)) {
+        return false;
+    }
+
+    $permissions = 0o644;
+
+    if (is_file($path)) {
+        $existing = @fileperms($path);
+
+        if (is_int($existing)) {
+            $permissions = $existing & 0o777;
+        }
+    }
+
+    $temporary = $directory.DIRECTORY_SEPARATOR.'.'.basename($path).'.'.getmypid().'.'.bin2hex(random_bytes(8)).'.tmp';
+    $handle = @fopen($temporary, 'xb');
+
+    if ($handle === false) {
+        return false;
+    }
+
+    $written = 0;
+    $length = strlen($contents);
+    $ok = true;
+
+    while ($written < $length) {
+        $chunk = @fwrite($handle, substr($contents, $written));
+
+        if ($chunk === false || $chunk === 0) {
+            $ok = false;
+
+            break;
+        }
+
+        $written += $chunk;
+    }
+
+    if ($ok && @fflush($handle) === false) {
+        $ok = false;
+    }
+
+    if ($ok && function_exists('fsync')) {
+        @fsync($handle);
+    }
+
+    @fclose($handle);
+
+    if (! $ok) {
+        @unlink($temporary);
+
+        return false;
+    }
+
+    @chmod($temporary, $permissions);
+
+    if (! @rename($temporary, $path)) {
+        @unlink($temporary);
+
+        return false;
+    }
+
+    return true;
+}
+
 $parsed = parseArguments($argv);
 $command = $parsed['command'];
 $options = $parsed['options'];
@@ -158,7 +231,7 @@ if ($command === 'verify') {
         $encoded = $report->toJson();
 
         if (is_string($outputPath)) {
-            @file_put_contents($outputPath, $encoded, LOCK_EX);
+            writeFileAtomically($outputPath, $encoded);
         }
 
         if ($jsonOutput) {
@@ -211,7 +284,7 @@ if ($command === 'verify') {
     $encoded = $report->toJson();
 
     if (is_string($outputPath)) {
-        if (@file_put_contents($outputPath, $encoded, LOCK_EX) === false) {
+        if (! writeFileAtomically($outputPath, $encoded)) {
             $emitError("Unable to write report file: {$outputPath}");
         }
     }
@@ -358,7 +431,7 @@ $result = (new CounterexampleReplay)->replay(
 );
 
 if (is_string($outputPath)) {
-    if (file_put_contents($outputPath, $result->minimizedWitness->toJson()) === false) {
+    if (! writeFileAtomically($outputPath, $result->minimizedWitness->toJson())) {
         fwrite(STDERR, "Unable to write minimized witness: {$outputPath}\n");
         exit(ReportExitCode::UsageError->value);
     }

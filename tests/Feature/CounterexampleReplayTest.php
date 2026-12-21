@@ -257,6 +257,10 @@ it('replays, minimizes and prints replay commands from the CLI', function (): vo
 
     $build = Tools::buildDirectory('counterexample-cli');
     $minimizedPath = $build.'/minimized.json';
+    file_put_contents($minimizedPath, str_repeat('stale witness data ', 256));
+    chmod($minimizedPath, 0o600);
+    clearstatcache(true, $minimizedPath);
+    $originalInode = fileinode($minimizedPath);
     $withOutput = runCounterexampleCli([
         'minimize',
         '--spec='.$spec,
@@ -272,6 +276,10 @@ it('replays, minimizes and prints replay commands from the CLI', function (): vo
     $property = require $spec;
     $minimizedWitness = Witness::fromJson($minimizedJson, $property);
     expect($minimizedWitness->values())->toBe(['captured' => 0, 'refunded' => 0, 'amount' => 1]);
+    clearstatcache(true, $minimizedPath);
+    expect(fileinode($minimizedPath))->not->toBe($originalInode);
+    expect(fileperms($minimizedPath) & 0o777)->toBe(0o600);
+    expect(glob($build.'/.minimized.json.*.tmp'))->toBe([]);
     expect($outputWithOutput)->toContain('--witness='.$minimizedPath);
     $minimizedReplay = Tools::run(['sh', '-c', replayedCommand($outputWithOutput)], Tools::root(), 60);
     expect($minimizedReplay->getExitCode())->toBe(0, $minimizedReplay->getOutput().$minimizedReplay->getErrorOutput());
