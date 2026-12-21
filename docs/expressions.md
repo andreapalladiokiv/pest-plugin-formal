@@ -51,3 +51,8 @@ compared losslessly with the Lean model. Outside those bounds, a PHP result is
 not evidence about the unbounded specification: a PHP implementation would need
 explicit overflow checks or arbitrary-precision arithmetic and a separate
 contract.
+
+See [php-semantics.md](php-semantics.md) and
+[ADR 0001](adr/0001-php-source-translation.md) for the observed PHP 8.4
+bounds, overflow promotion, strict typing, exception paths and the no-go
+decision for automatic source translation.

@@ -79,6 +79,12 @@ See [docs/expressions.md](docs/expressions.md),
 [docs/scenarios.md](docs/scenarios.md) and
 [docs/conformance.md](docs/conformance.md).
 
+The boundary between unbounded model integers and PHP 8.4 arithmetic
+(overflow promotion, strict typing and exception paths) is documented in
+[docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source
+translation is currently **no-go**; see
+[docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
+
 ## What a result means
 
 | Check | Evidence | Limit |
