@@ -98,10 +98,11 @@ The same validation runs in the `release-candidate` CI job and through
   translation limits; adversarial fixtures for vacuous assumptions, mismatched
   declarations, stale artifacts and unsupported syntax added; false positives
   fixed and recorded in [proof-audit.md](proof-audit.md).
-- [ ] **#32 1.0 manual and support policy**: test installation, first proof,
-  counterexample replay and conformance in a clean fixture; document supported
-  versions, backward-compatibility/deprecation policy and troubleshooting;
-  review metadata/license/contribution policy and list experimental features.
+- [x] **#32 1.0 manual and support policy**: clean `fixtures/manual` validation
+  covers installation, first proof, counterexample replay and conformance;
+  published [manual.md](manual.md), [support-policy.md](support-policy.md),
+  [troubleshooting.md](troubleshooting.md) and [CONTRIBUTING.md](../CONTRIBUTING.md)
+  with metadata/license/ownership review and separate experimental list.
 - [ ] **#33 release authorization and distribution**: confirm maintainer
   approval, package owner/visibility/registry and final changelog; decide
   publication channel (Packagist not yet published), run the final release

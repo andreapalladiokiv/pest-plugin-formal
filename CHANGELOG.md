@@ -8,6 +8,12 @@ and versions follow semantic versioning.
 
 ### Added
 
+- 1.0 manual and support policy (#32): published `docs/manual.md`,
+  `docs/support-policy.md`, `docs/troubleshooting.md` and `CONTRIBUTING.md`;
+  reviewed MIT license/package metadata and listed experimental features
+  separately; added clean `fixtures/manual` validation covering installation,
+  first proof, counterexample replay and conformance, run by
+  `tests/Feature/ManualFixtureTest.php` and CI.
 - Proof-claims and trusted-computing-base audit (#31): documented every
   success-emitting path, its evidence, assumptions, axiom dependencies and
   translation limits in [docs/proof-audit.md](docs/proof-audit.md), added

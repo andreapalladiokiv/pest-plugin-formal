@@ -7,7 +7,10 @@ Lean 4 and comparing PHP implementations against executable specifications.
 surface in [docs/api-stability.md](docs/api-stability.md) and is validated in
 fresh Composer projects as described in
 [docs/release-candidate.md](docs/release-candidate.md); see
-[CHANGELOG.md](CHANGELOG.md). The package runs a pinned Lean 4 project as a
+[CHANGELOG.md](CHANGELOG.md). Start with the
+[1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
+[diagnostic troubleshooting](docs/troubleshooting.md); contribution policy is
+in [CONTRIBUTING.md](CONTRIBUTING.md). The package runs a pinned Lean 4 project as a
 bounded process, verifies named theorems with an explicit axiom policy, and
 exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
 (`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean
@@ -214,4 +217,8 @@ search.
 Pick an issue with satisfied dependencies. For a new proof rule, include a
 property that should pass and a closely related one that must fail. For a
 conformance failure, include the seed or minimal replayable input, the expected
-model outcome and the observed PHP outcome.
+model outcome and the observed PHP outcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full contribution, testing and
+release-safety policy, and [docs/manual.md](docs/manual.md) for installation,
+first proofs, counterexample replay and conformance examples validated by the
+clean `fixtures/manual` fixture (`php fixtures/manual/validate.php`).

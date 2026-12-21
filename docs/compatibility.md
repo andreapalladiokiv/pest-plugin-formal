@@ -38,8 +38,14 @@ combinations as unsupported; do not approximate them.
 - `fixtures/refund`: PHP scenario conformance variants.
 - `examples/refund`: standalone history replay/shrinking example.
 
+- `fixtures/manual`: self-contained 1.0 manual clean fixture (installation,
+  first proof, typed property, counterexample replay and conformance); validate
+  with `php fixtures/manual/validate.php`.
+
 All fixtures install with real Composer commands; generated `vendor/`,
 `composer.lock`, `.lake/`, `.formal-cache/` and build outputs are gitignored.
+The supported-version matrix, deprecation and compatibility commitments are in
+[support-policy.md](support-policy.md).
 
 Local commands (replace `composer` with `/home/dev/bin/composer84` and `php` with
 `/home/dev/bin/php84` when using the development wrapper):

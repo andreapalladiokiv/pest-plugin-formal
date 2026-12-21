@@ -30,3 +30,8 @@ build/
 
 /fixtures/proof-audit/lean/.lake/
 /fixtures/proof-audit/lean/lake-manifest.json
+
+/fixtures/manual/vendor/
+/fixtures/manual/composer.lock
+/fixtures/manual/lean/.lake/
+/fixtures/manual/lean/lake-manifest.json

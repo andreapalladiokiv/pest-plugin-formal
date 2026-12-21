@@ -67,6 +67,9 @@ jobs:
       - name: Run proof audit adversarial fixtures
         run: php fixtures/proof-audit/audit.php
 
+      - name: Validate 1.0 manual clean fixture
+        run: php fixtures/manual/validate.php
+
   self-verification-independent:
     name: Independent Lean self-verification manifest (clean build, no plugin/cache)
     runs-on: ubuntu-latest
