@@ -860,10 +860,6 @@ final class DomainContractResolver
             return $located->imports[$first].($rest !== null ? '\\'.$rest : '');
         }
 
-        if (enum_exists($raw) || class_exists($raw)) {
-            return $raw;
-        }
-
         $position = strrpos($located->class, '\\');
 
         if ($position !== false) {
@@ -871,6 +867,10 @@ final class DomainContractResolver
 
             if (enum_exists($candidate) || class_exists($candidate)) {
                 return $candidate;
+            }
+
+            if (enum_exists($raw) || class_exists($raw)) {
+                return $raw;
             }
 
             return $candidate;

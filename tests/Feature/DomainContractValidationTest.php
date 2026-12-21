@@ -11,11 +11,13 @@ use Pest\Formal\Tests\Support\Tools;
 use PestFormalFixture\Domain\BrokenMoneyContract;
 use PestFormalFixture\Domain\FixtureMappingProvider;
 use PestFormalFixture\Domain\MoneyLedger;
+use Pest\Formal\Domain\ValueObjectMapping;
 
 require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
 require_once __DIR__.'/../../fixtures/domain/FixtureMappingProvider.php';
 require_once __DIR__.'/../../fixtures/domain/DomainContracts.php';
 require_once __DIR__.'/../../fixtures/domain/InvalidDomainContracts.php';
+require_once __DIR__.'/../../fixtures/domain/NamespaceResolutionContracts.php';
 
 function domainContractFixtureRegistry(): ValueObjectMappingRegistry
 {
@@ -86,6 +88,32 @@ it('reports misspelled fields, stale enum cases and incompatible operand types w
         expect(fn () => $validator->assertValid(BrokenMoneyContract::class, $method))
             ->toThrow(DomainContractViolation::class);
     }
+});
+
+it('resolves unqualified class names through imports, the current namespace and then global fallback', function (): void {
+    $registry = new ValueObjectMappingRegistry;
+    ValueObjectMapping::define(\PestFormalFixture\Domain\NamespaceResolution\LocalWallet::class)
+        ->integer('units')
+        ->enum('currency', \PestFormalFixture\Domain\NamespaceResolution\SharedCurrency::class)
+        ->build($registry);
+    ValueObjectMapping::define(\PestFormalFixture\Domain\NamespaceResolution\GlobalWallet::class)
+        ->integer('units')
+        ->enum('currency', \SharedCurrency::class)
+        ->build($registry);
+
+    $validator = new DomainContractValidator($registry);
+    $local = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\LocalNamespaceContract::class, 'isUsd');
+    expect($local->isValid())->toBeTrue($local->describe());
+    expect($local->parameters['w']->className)->toBe(\PestFormalFixture\Domain\NamespaceResolution\LocalWallet::class);
+
+    $tautology = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\LocalNamespaceContract::class, 'localTautology');
+    expect($tautology->isValid())->toBeTrue($tautology->describe());
+
+    $imported = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\ImportedNamespaceContract::class, 'isUsd');
+    expect($imported->isValid())->toBeTrue($imported->describe());
+
+    $qualified = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\FullyQualifiedNamespaceContract::class, 'globalTautology');
+    expect($qualified->isValid())->toBeTrue($qualified->describe());
 });
 
 it('fails closed on missing mappings, unknown variables and non-boolean clauses', function (): void {
