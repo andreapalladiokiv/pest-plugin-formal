@@ -78,7 +78,9 @@ final readonly class SourceTranslationAssessment
         public TranslationDecision $decision = TranslationDecision::NoGo,
         public string $rationale = 'Observed PHP 8.4 arithmetic promotes overflowing integers to float, while strict return types raise TypeError and intdiv raises ArithmeticError/DivisionByZeroError; the unbounded expression model cannot faithfully claim proofs about extracted method bodies without a separately reviewed translation and exception model.',
         public PhpTargetPlatform $platform = new PhpTargetPlatform,
-    ) {}
+    ) {
+        $this->platform->assertRuntimeMatches();
+    }
 
     public static function current(): self
     {

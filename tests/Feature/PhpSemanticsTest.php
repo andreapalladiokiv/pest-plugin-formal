@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Pest\Formal\Source\PhpRuntimeSnapshot;
 use Pest\Formal\Source\PhpTargetPlatform;
 use Pest\Formal\Source\SourceTranslationAssessment;
 use Pest\Formal\Source\TranslationDecision;
@@ -39,6 +40,39 @@ it('declares the PHP 8.4 64-bit target platform and rejects other targets', func
         ->toThrow(InvalidArgumentException::class, 'signed 64-bit');
     expect(fn () => new PhpTargetPlatform(strictTypes: false))
         ->toThrow(InvalidArgumentException::class, 'strict_types=1');
+});
+
+it('rejects runtimes that do not match the declared PHP 8.4 64-bit target', function (): void {
+    $platform = PhpTargetPlatform::declared();
+    expect($platform->intMin)->toBe(-9223372036854775807 - 1);
+    expect($platform->intMax)->toBe(9223372036854775807);
+    expect($platform->matchesRuntime())->toBeTrue();
+    $platform->assertRuntimeMatches();
+
+    $wrongVersion = new PhpTargetPlatform(runtime: new PhpRuntimeSnapshot(
+        phpVersion: '8.3.6',
+        intSize: 8,
+        intMin: PhpTargetPlatform::INT_MIN_VALUE,
+        intMax: PhpTargetPlatform::INT_MAX_VALUE,
+    ));
+    expect($wrongVersion->matchesRuntime())->toBeFalse();
+    expect(fn () => $wrongVersion->assertRuntimeMatches())
+        ->toThrow(RuntimeException::class, 'does not match the declared target');
+    expect(fn () => new SourceTranslationAssessment(platform: $wrongVersion))
+        ->toThrow(RuntimeException::class, 'does not match the declared target');
+
+    $wrongBounds = new PhpTargetPlatform(runtime: new PhpRuntimeSnapshot(
+        phpVersion: PHP_VERSION,
+        intSize: 8,
+        intMin: PhpTargetPlatform::INT_MIN_VALUE + 1,
+        intMax: PhpTargetPlatform::INT_MAX_VALUE,
+    ));
+    expect($wrongBounds->matchesRuntime())->toBeFalse();
+    expect(fn () => new SourceTranslationAssessment(platform: $wrongBounds))
+        ->toThrow(RuntimeException::class, 'does not match the declared target');
+
+    $current = SourceTranslationAssessment::current();
+    expect($current->platform->matchesRuntime())->toBeTrue();
 });
 
 it('observes PHP integer bounds, overflow promotion, strict typing and exception paths', function (): void {

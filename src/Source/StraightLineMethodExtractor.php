@@ -35,6 +35,7 @@ final class StraightLineMethodExtractor
         ?SourceTranslationAssessment $assessment = null,
     ) {
         $this->assessment = $assessment ?? SourceTranslationAssessment::current();
+        $this->assessment->platform->assertRuntimeMatches();
     }
 
     public function extract(string $class, string $method, ?MethodSource $previous = null): MethodExtraction
@@ -55,6 +56,7 @@ final class StraightLineMethodExtractor
 
     public function extractLocated(LocatedMethod $located, ?MethodSource $previous = null): MethodExtraction
     {
+        $this->assessment->platform->assertRuntimeMatches();
         $source = $located->source;
         $change = $previous === null ? null : $source->changesFrom($previous);
 
