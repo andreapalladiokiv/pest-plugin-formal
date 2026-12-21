@@ -42,6 +42,18 @@ final readonly class MethodSource
         return $this->className.'::'.$this->methodName;
     }
 
+    public function changesFrom(self $previous): MethodSourceChange
+    {
+        return new MethodSourceChange(
+            fileChanged: $previous->file !== $this->file || $previous->fileHash !== $this->fileHash,
+            signatureChanged: $previous->signatureHash !== $this->signatureHash,
+            bodyChanged: $previous->bodyHash !== $this->bodyHash,
+            fingerprintChanged: $previous->fingerprint !== $this->fingerprint,
+            previousFingerprint: $previous->fingerprint,
+            currentFingerprint: $this->fingerprint,
+        );
+    }
+
     public function describe(): string
     {
         return sprintf(

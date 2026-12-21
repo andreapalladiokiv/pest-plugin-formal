@@ -58,3 +58,10 @@ empty `Requires` and `Ensures` lists), and the existing typed property DSL
 remains the supported proof boundary. Automatic PHP source translation is
 **no-go** in ADR 0001 (`docs/adr/0001-php-source-translation.md`); a discovered
 contract does not by itself claim a proof about the PHP method body.
+
+## Source extraction and explicit models
+
+The prototype extractor, rejection boundary, source fingerprints and explicit
+`SubtractionModelAdapter` are documented in
+[source-extraction.md](source-extraction.md). They never make unvalidated
+source translation proof evidence.

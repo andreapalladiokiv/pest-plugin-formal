@@ -113,6 +113,7 @@ final class SourceMethodLocator
             file: $file,
             sourceCode: $sourceCode,
             tokens: $tokens,
+            statements: $statements,
         );
     }
 

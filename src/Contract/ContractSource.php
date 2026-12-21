@@ -8,4 +8,5 @@ enum ContractSource: string
 {
     case Pest = 'pest';
     case Attribute = 'attribute';
+    case ModelAdapter = 'model_adapter';
 }
