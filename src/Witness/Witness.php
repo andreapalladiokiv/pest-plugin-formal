@@ -206,6 +206,20 @@ final readonly class Witness
      */
     public static function fromArray(array $data, ?PropertySpecification $expectedProperty = null): self
     {
+        try {
+            return self::parseArray($data, $expectedProperty);
+        } catch (InvalidWitnessException $exception) {
+            throw $exception;
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidWitnessException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function parseArray(array $data, ?PropertySpecification $expectedProperty): self
+    {
         foreach (['format', 'version', 'property', 'semantics', 'assignments', 'reproducibility'] as $key) {
             if (! array_key_exists($key, $data)) {
                 throw new InvalidWitnessException("Missing witness field: {$key}.");

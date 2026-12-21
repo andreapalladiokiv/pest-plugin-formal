@@ -64,6 +64,10 @@ final readonly class WitnessSemantics
             throw new InvalidWitnessException("Field {$field}.version must be a JSON integer.");
         }
 
-        return new self($data['name'], $data['version']);
+        try {
+            return new self($data['name'], $data['version']);
+        } catch (\InvalidArgumentException $exception) {
+            throw new InvalidWitnessException($exception->getMessage(), 0, $exception);
+        }
     }
 }

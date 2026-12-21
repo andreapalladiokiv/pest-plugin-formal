@@ -378,6 +378,40 @@ it('rejects stale, incomplete and divergent witness input from the CLI', functio
     $nonRefutingData['assignments'][2]['value'] = '0';
     $nonRefutingPath = $build.'/non-refuting.json';
     file_put_contents($nonRefutingPath, json_encode($nonRefutingData, JSON_THROW_ON_ERROR)."\n");
+    $badFingerprintData = $valid;
+    $badFingerprintData['property']['fingerprint'] = 'not-a-fingerprint';
+    $badFingerprintPath = $build.'/bad-fingerprint.json';
+    file_put_contents($badFingerprintPath, json_encode($badFingerprintData, JSON_THROW_ON_ERROR)."\n");
+    $badFingerprint = runCounterexampleCli([
+        'replay',
+        '--spec='.$spec,
+        '--witness='.$badFingerprintPath,
+        '--json',
+    ]);
+    $badFingerprintOutput = $badFingerprint->getOutput().$badFingerprint->getErrorOutput();
+    expect($badFingerprint->getExitCode())->toBe(1, $badFingerprintOutput);
+    expect($badFingerprintOutput)->not->toContain('Stack trace')->not->toContain('Uncaught');
+    $badFingerprintJson = json_decode($badFingerprint->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    expect($badFingerprintJson['status'])->toBe('invalid_witness');
+    expect($badFingerprintJson['message'])->toContain('fingerprint');
+
+    $badSemanticsData = $valid;
+    $badSemanticsData['semantics']['version'] = 0;
+    $badSemanticsPath = $build.'/bad-semantics.json';
+    file_put_contents($badSemanticsPath, json_encode($badSemanticsData, JSON_THROW_ON_ERROR)."\n");
+    $badSemantics = runCounterexampleCli([
+        'replay',
+        '--spec='.$spec,
+        '--witness='.$badSemanticsPath,
+        '--json',
+    ]);
+    $badSemanticsOutput = $badSemantics->getOutput().$badSemantics->getErrorOutput();
+    expect($badSemantics->getExitCode())->toBe(1, $badSemanticsOutput);
+    expect($badSemanticsOutput)->not->toContain('Stack trace')->not->toContain('Uncaught');
+    $badSemanticsJson = json_decode($badSemantics->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+    expect($badSemanticsJson['status'])->toBe('invalid_witness');
+    expect($badSemanticsJson['message'])->toContain('semantics version');
+
     $nonRefuting = runCounterexampleCli(['replay', '--spec='.$spec, '--witness='.$nonRefutingPath]);
     $nonRefutingOutput = $nonRefuting->getOutput().$nonRefuting->getErrorOutput();
     expect($nonRefuting->getExitCode())->toBe(1, $nonRefutingOutput);

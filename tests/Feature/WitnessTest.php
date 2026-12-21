@@ -395,3 +395,51 @@ it('round-trips actual enum cases in versioned witness assignments and rejects i
     expect(fn () => Witness::fromArray($extra))
         ->toThrow(InvalidWitnessException::class, 'exactly format, version, enumClass and case');
 });
+
+it('reports malformed witness identity, semantics and metadata as InvalidWitnessException', function (): void {
+    $property = witnessProperty();
+    $witness = Witness::forProperty($property, ['a' => 1, 'b' => 2, 'flag' => true], witnessMetadata());
+    $valid = json_decode($witness->toJson(), true, 512, JSON_THROW_ON_ERROR);
+
+    $badFingerprint = $valid;
+    $badFingerprint['property']['fingerprint'] = 'bad';
+
+    try {
+        Witness::fromArray($badFingerprint);
+        $this->fail('Expected malformed fingerprint to be rejected.');
+    } catch (InvalidWitnessException $exception) {
+        expect($exception::class)->toBe(InvalidWitnessException::class);
+        expect($exception->getMessage())->toContain('fingerprint');
+    }
+
+    $badFingerprintLength = $valid;
+    $badFingerprintLength['property']['fingerprint'] = str_repeat('a', 63);
+    expect(fn () => Witness::fromArray($badFingerprintLength))
+        ->toThrow(InvalidWitnessException::class, '64 lowercase hex');
+
+    $badSemanticsVersion = $valid;
+    $badSemanticsVersion['semantics']['version'] = 0;
+
+    try {
+        Witness::fromArray($badSemanticsVersion);
+        $this->fail('Expected zero semantics version to be rejected.');
+    } catch (InvalidWitnessException $exception) {
+        expect($exception::class)->toBe(InvalidWitnessException::class);
+        expect($exception->getMessage())->toContain('semantics version must be positive');
+    }
+
+    $badSemanticsName = $valid;
+    $badSemanticsName['semantics']['name'] = '';
+    expect(fn () => Witness::fromArray($badSemanticsName))
+        ->toThrow(InvalidWitnessException::class, 'semantics name must not be empty');
+
+    $badMetadata = $valid;
+    $badMetadata['reproducibility']['generator'] = '';
+    expect(fn () => Witness::fromArray($badMetadata))
+        ->toThrow(InvalidWitnessException::class, 'must be a non-empty string');
+
+    $badPropertyName = $valid;
+    $badPropertyName['property']['name'] = '';
+    expect(fn () => Witness::fromArray($badPropertyName))
+        ->toThrow(InvalidWitnessException::class, 'Property identity name must not be empty');
+});

@@ -113,6 +113,10 @@ final readonly class ReproducibilityMetadata
             }
         }
 
-        return new self($data['generator'], $data['targetPlatform'], $solverVersion, $seed, $options);
+        try {
+            return new self($data['generator'], $data['targetPlatform'], $solverVersion, $seed, $options);
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidWitnessException($exception->getMessage(), 0, $exception);
+        }
     }
 }
