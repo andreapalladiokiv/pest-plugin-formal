@@ -59,30 +59,38 @@ final class StatefulObligationGenerator
         $lines[] = '';
         $obligations = [];
 
+        $initialCount = count($specification->initialStates);
+
         foreach ($specification->invariants as $invariant) {
-            $baseTheorem = "{$invariant->name}_base";
             $preservationTheorem = "{$invariant->name}_preservation";
-            $baseProposition = $this->substituteState(
-                $invariant->leanExpression,
-                $model->initialExpression,
-            );
             $preservationProposition = $this->substituteState(
                 $invariant->leanExpression,
                 $model->transitionExpression,
             );
             $baseHeader = $this->baseBinders($model);
-            $lines[] = '-- Base obligation: invariant holds at every declared initial state.';
-            $lines[] = "theorem {$baseTheorem}{$baseHeader} :";
-            $lines[] = "    {$baseProposition} := by";
-            $lines[] = $this->proof($invariant->leanBaseProof);
-            $lines[] = '';
-            $obligations[] = new GeneratedStatefulObligation(
-                invariant: $invariant->name,
-                kind: StatefulObligationKind::Base,
-                theorem: $baseTheorem,
-                declaration: "{$namespace}.{$baseTheorem}",
-                proposition: $baseProposition,
-            );
+
+            foreach ($specification->initialStates as $stateIndex => $initial) {
+                $baseTheorem = $initialCount === 1
+                    ? "{$invariant->name}_base"
+                    : "{$invariant->name}_base_{$stateIndex}_{$this->identifierPart($initial->name)}";
+                $initialExpression = $this->initialStateExpression($model, $initial, $initialCount);
+                $baseProposition = $this->substituteState(
+                    $invariant->leanExpression,
+                    $initialExpression,
+                );
+                $lines[] = "-- Base obligation for initial state {$initial->name}: invariant holds.";
+                $lines[] = "theorem {$baseTheorem}{$baseHeader} :";
+                $lines[] = "    {$baseProposition} := by";
+                $lines[] = $this->proof($invariant->leanBaseProof);
+                $lines[] = '';
+                $obligations[] = new GeneratedStatefulObligation(
+                    invariant: $invariant->name,
+                    kind: StatefulObligationKind::Base,
+                    theorem: $baseTheorem,
+                    declaration: "{$namespace}.{$baseTheorem}",
+                    proposition: $baseProposition,
+                );
+            }
 
             $lines[] = '-- Preservation obligation: invariant is preserved by every admissible command/outcome event transition.';
             $lines[] = "theorem {$preservationTheorem} (s : {$model->stateType}) (command : {$model->commandType})";
@@ -109,6 +117,40 @@ final class StatefulObligationGenerator
             source: implode("\n", $lines),
             obligations: $obligations,
         );
+    }
+
+    private function initialStateExpression(StatefulLeanModel $model, InitialState $initial, int $initialCount): string
+    {
+        if ($model->initialStateExpression !== null) {
+            $expression = ($model->initialStateExpression)($initial);
+
+            if (! is_string($expression) || trim($expression) === '') {
+                throw new InvalidArgumentException(
+                    "Initial state expression mapper returned an empty expression for initial state {$initial->name}.",
+                );
+            }
+
+            return $expression;
+        }
+
+        if ($initialCount > 1) {
+            throw new InvalidArgumentException(
+                'Stateful Lean model requires an explicit initialStateExpression mapper for multiple declared initial states.',
+            );
+        }
+
+        return $model->initialExpression;
+    }
+
+    private function identifierPart(string $name): string
+    {
+        $part = preg_replace('/[^A-Za-z0-9_]/', '_', $name) ?? 'state';
+
+        if ($part === '' || preg_match('/^[0-9]/', $part) === 1) {
+            $part = 'state_'.$part;
+        }
+
+        return $part;
     }
 
     private function baseBinders(StatefulLeanModel $model): string

@@ -252,7 +252,52 @@ final class RefundMachine implements RefundImplementation
             imports: ['Formal.Stateful'],
             opens: ['Formal.Refund'],
             sourceFiles: ['Formal/Refund.lean', 'Formal/Stateful.lean'],
+            initialStateExpression: static fn (InitialState $initial): string => self::leanInitialStateExpression($initial),
         );
+    }
+
+    private static function leanInitialStateExpression(InitialState $initial): string
+    {
+        $state = $initial->state;
+
+        if (! $state instanceof RefundState) {
+            throw new InvalidArgumentException(
+                "Initial state {$initial->name} requires a RefundState.",
+            );
+        }
+
+        if ($state->captured < 0) {
+            throw new InvalidArgumentException(
+                "Initial state {$initial->name} violates the model binder assumption 0 ≤ captured (captured={$state->captured}).",
+            );
+        }
+
+        if ($state->refunded === 0 && $state->processed === [] && $state->declined === []) {
+            return 'initial '.$state->captured;
+        }
+
+        return sprintf(
+            '({ captured := (%d : Int), refunded := (%d : Int), processed := %s, declined := %s } : RefundState)',
+            $state->captured,
+            $state->refunded,
+            self::leanRequests($state->processed),
+            self::leanRequests($state->declined),
+        );
+    }
+
+    /**
+     * @param  list<RefundRequest>  $requests
+     */
+    private static function leanRequests(array $requests): string
+    {
+        return '['.implode(', ', array_map(
+            static fn (RefundRequest $request): string => sprintf(
+                '{ id := (%d : Int), amount := (%d : Int) }',
+                $request->id,
+                $request->amount,
+            ),
+            $requests,
+        )).']';
     }
 
     public function submit(RefundState $state, RefundRequest $request, Outcome $outcome): RefundExecution

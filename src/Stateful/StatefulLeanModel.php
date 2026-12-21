@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Stateful;
 
+use Closure;
 use InvalidArgumentException;
 
 /**
@@ -19,6 +20,9 @@ final readonly class StatefulLeanModel
      * @param  list<string>  $imports
      * @param  list<string>  $opens
      * @param  list<string>  $sourceFiles  Relative paths under the package lean/ directory.
+     * @param  (Closure(InitialState): string)|null  $initialStateExpression  Explicit mapper
+     *         from each declared PHP initial state to its Lean state expression. Required when a
+     *         specification declares multiple initial states.
      */
     public function __construct(
         public string $namespace,
@@ -31,6 +35,7 @@ final readonly class StatefulLeanModel
         public array $imports = [],
         public array $opens = [],
         public array $sourceFiles = [],
+        public ?Closure $initialStateExpression = null,
     ) {
         foreach (['namespace' => $namespace, 'stateType' => $stateType, 'commandType' => $commandType, 'outcomeType' => $outcomeType] as $label => $value) {
             if (trim($value) === '') {

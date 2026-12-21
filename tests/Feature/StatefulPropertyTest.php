@@ -209,3 +209,100 @@ it('demonstrates a failing transition mutation in bounded exploration and Lean p
     $preservation = $report->resultFor('refunded_equals_sum_processed', StatefulObligationKind::Preservation);
     expect($preservation?->status)->not->toBe(VerificationStatus::Verified);
 });
+
+function statefulRefundSpecificationWithInitials(string $name, array $initials): StatefulSpecification
+{
+    return new StatefulSpecification(
+        name: $name,
+        initialStates: $initials,
+        commands: [RefundMachine::submitCommand(1, 100)],
+        outcomes: Outcome::values(),
+        admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
+            && RefundMachine::admissible($state, $command),
+        eventFor: static function (mixed $state, StatefulCommand $command, string $outcome): array {
+            if (! $state instanceof RefundState) {
+                throw new InvalidArgumentException('Expected RefundState.');
+            }
+
+            return RefundMachine::eventFor($state, $command, $outcome);
+        },
+        applyEvent: static function (mixed $state, StatefulEvent $event): RefundState {
+            if (! $state instanceof RefundState) {
+                throw new InvalidArgumentException('Expected RefundState.');
+            }
+
+            return RefundMachine::applyEvent($state, $event);
+        },
+        invariants: RefundMachine::invariants(),
+    );
+}
+
+it('verifies real Lean base obligations for every declared initial state and rejects bad initial invariants', function (): void {
+    $badSpec = statefulRefundSpecificationWithInitials('refund-bad-initial', [
+        new Pest\Formal\Stateful\InitialState('bad', new RefundState(1000, 100, [], [])),
+    ]);
+    $badGenerated = (new StatefulObligationGenerator)->generate($badSpec, RefundMachine::leanModel());
+    expect($badGenerated->source)->toContain('refunded := (100 : Int)')
+        ->toContain('Base obligation for initial state bad');
+
+    $badReport = (new StatefulObligationVerifier)->verify(
+        $badSpec,
+        RefundMachine::leanModel(),
+        temporaryBaseDirectory: Tools::buildDirectory('stateful-bad-initial-lean'),
+    );
+    expect($badReport->isVerified())->toBeFalse();
+    expect($badReport->summary())->not->toContain('4/4 verified');
+    expect($badReport->resultFor('refunded_equals_sum_processed', StatefulObligationKind::Base)?->status)
+        ->not->toBe(VerificationStatus::Verified);
+
+    $mixedSpec = statefulRefundSpecificationWithInitials('refund-mixed-initials', [
+        new Pest\Formal\Stateful\InitialState('good', new RefundState(1000, 0, [], [])),
+        new Pest\Formal\Stateful\InitialState('bad', new RefundState(1000, 100, [], [])),
+    ]);
+    $mixedGenerated = (new StatefulObligationGenerator)->generate($mixedSpec, RefundMachine::leanModel());
+    expect($mixedGenerated->obligations)->toHaveCount(6);
+    expect($mixedGenerated->obligationsOfKind(StatefulObligationKind::Base))->toHaveCount(4);
+    expect($mixedGenerated->obligationsOfKind(StatefulObligationKind::Preservation))->toHaveCount(2);
+    expect($mixedGenerated->declarations())->toContain(
+        'PestFormalGeneratedStateful.refunded_equals_sum_processed_base_0_good',
+        'PestFormalGeneratedStateful.refunded_equals_sum_processed_base_1_bad',
+    );
+
+    $mixedReport = (new StatefulObligationVerifier)->verify(
+        $mixedSpec,
+        RefundMachine::leanModel(),
+        temporaryBaseDirectory: Tools::buildDirectory('stateful-mixed-initials-lean'),
+    );
+    expect($mixedReport->isVerified())->toBeFalse();
+    expect($mixedReport->summary())->toContain('/6 verified')
+        ->not->toContain('6/6 verified')
+        ->not->toContain('4/4 verified');
+    expect($mixedReport->results['PestFormalGeneratedStateful.refunded_equals_sum_processed_base_1_bad']->isVerified())
+        ->toBeFalse();
+
+    $validSpec = statefulRefundSpecificationWithInitials('refund-valid-initials', [
+        new Pest\Formal\Stateful\InitialState('one', new RefundState(1000, 0, [], [])),
+        new Pest\Formal\Stateful\InitialState('two', new RefundState(500, 0, [], [])),
+    ]);
+    $validReport = (new StatefulObligationVerifier)->verify(
+        $validSpec,
+        RefundMachine::leanModel(),
+        temporaryBaseDirectory: Tools::buildDirectory('stateful-valid-initials-lean'),
+    );
+    expect($validReport->isVerified())->toBeTrue($validReport->describe());
+    expect($validReport->summary())->toContain('6/6 verified');
+});
+
+it('rejects declared initial states that violate the model binder assumption', function (): void {
+    $negativeSpec = statefulRefundSpecificationWithInitials('refund-negative-captured', [
+        new Pest\Formal\Stateful\InitialState('negative', new RefundState(-1, 0, [], [])),
+    ]);
+
+    expect(fn () => (new StatefulObligationGenerator)->generate($negativeSpec, RefundMachine::leanModel()))
+        ->toThrow(InvalidArgumentException::class, 'violates the model binder assumption 0 ≤ captured');
+    expect(fn () => (new StatefulObligationVerifier)->verify(
+        $negativeSpec,
+        RefundMachine::leanModel(),
+        temporaryBaseDirectory: Tools::buildDirectory('stateful-negative-captured-lean'),
+    ))->toThrow(InvalidArgumentException::class, 'violates the model binder assumption 0 ≤ captured');
+});

@@ -56,17 +56,22 @@ exploration rules for that specification.
 
 ## Base and preservation obligations versus bounded exploration
 
-`StatefulObligationGenerator` emits two Lean theorems per invariant:
+`StatefulObligationGenerator` emits a base theorem for every invariant and
+every declared initial state, plus one preservation theorem per invariant:
 
-- `<invariant>_base`: the invariant holds at every declared initial state;
+- `<invariant>_base` (or `<invariant>_base_<index>_<state>` when multiple
+  initial states are declared): the invariant holds at that concrete initial
+  state, mapped explicitly through the model's `initialStateExpression`;
 - `<invariant>_preservation`: for an arbitrary state `s` satisfying the
   invariant, every admissible command and controlled outcome produces an event
   application whose state still satisfies the invariant.
 
-The invariant carries its executable PHP predicate and explicit Lean
-expression/proofs (`StatefulInvariant`); `RefundMachine::leanModel()` names the
-Lean types, initial expression and event transition. The generated module is
-checked with real Lean and the normal axiom policy by
+`RefundMachine::leanModel()` maps each declared `RefundState` explicitly (and
+rejects states that violate the `0 ≤ captured` binder assumption, such as a
+negative captured amount). The invariant carries its executable PHP predicate
+and explicit Lean expression/proofs (`StatefulInvariant`); the model also names
+the Lean types, initial expression and event transition. The generated module
+is checked with real Lean and the normal axiom policy by
 `StatefulObligationVerifier`, which copies the explicit Lean model sources into
 an isolated project. A passing report has
 `AssuranceBasis::InductiveObligations` and prints `base + preservation; not
