@@ -60,3 +60,18 @@ final class InheritedMoney extends MutableBase
         public Currency $currency,
     ) {}
 }
+
+trait HiddenMutableState
+{
+    public int $hidden = 0;
+}
+
+final class TraitStateMoney
+{
+    use HiddenMutableState;
+
+    public function __construct(
+        public readonly int $minorUnits,
+        public readonly Currency $currency,
+    ) {}
+}

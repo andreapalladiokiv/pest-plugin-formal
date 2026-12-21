@@ -74,7 +74,8 @@ Validation fails closed with a `DomainDefinitionException` carrying a
 `file:line:column` span and reason:
 
 - non-final classes and any mutable/non-readonly, untyped, static, unmapped or
-  multiply mapped property;
+  multiply mapped property; classes using traits are rejected fail-closed
+  because trait state or methods are not covered by the explicit field mapping;
 - constructor parameters not covered by the mapping, or properties/constructor
   types that differ from the mapped type (for example a `string $minorUnits`
   property mapped as `int`; implicit conversions outside the mapping are

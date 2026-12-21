@@ -11,6 +11,7 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\TraitUse;
 use ReflectionClass;
 
 /**
@@ -61,6 +62,18 @@ final class ValueObjectMappingValidator
         $constructorNode = null;
 
         foreach ($classNode->stmts as $statement) {
+            if ($statement instanceof TraitUse) {
+                $traitNames = implode(', ', array_map(
+                    static fn (Name $trait): string => $trait->toString(),
+                    $statement->traits,
+                ));
+
+                throw new DomainDefinitionException(
+                    $this->locator->nodeSpan($located, $statement),
+                    "Value object {$class} uses trait {$traitNames}; trait state is not supported by explicit value-object mappings because structural equality must cover every field.",
+                );
+            }
+
             if ($statement instanceof Property) {
                 $propertySpan = $this->locator->nodeSpan($located, $statement);
 

@@ -26,6 +26,7 @@ use PestFormalFixture\Domain\NestedInner;
 use PestFormalFixture\Domain\NestedOuter;
 use PestFormalFixture\Domain\OtherState;
 use PestFormalFixture\Domain\StringMoney;
+use PestFormalFixture\Domain\TraitStateMoney;
 use PestFormalFixture\Domain\SubtractionOutcomeKind;
 use PestFormalFixture\Domain\WrongCurrencyMoney;
 
@@ -198,6 +199,25 @@ it('rejects unmapped nested value objects and cyclic mappings with field locatio
     }
 
     expect($nodeA->field('next')->type->equals(MappedType::valueObject(NodeB::class)))->toBeTrue();
+});
+
+it('rejects trait state on mapped value objects fail-closed', function (): void {
+    $mapping = ValueObjectMapping::define(TraitStateMoney::class);
+
+    try {
+        $mapping
+            ->integer('minorUnits')
+            ->enum('currency', Currency::class)
+            ->build();
+        $this->fail('Expected trait state to be rejected.');
+    } catch (DomainDefinitionException $exception) {
+        expect($exception->span->file)->toEndWith('fixtures/domain/InvalidValueObjects.php');
+        expect($exception->span->startLine)->toBeGreaterThan(0);
+        expect($exception->reason)->toContain('uses trait')
+            ->toContain('HiddenMutableState')
+            ->toContain('trait state is not supported')
+            ->toContain('structural equality must cover every field');
+    }
 });
 
 it('rejects mapped value objects that inherit state from a parent class', function (): void {
