@@ -29,6 +29,19 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Stable API boundaries now normalize associative-key collections to lists
+  again: refund replay/optimized step indexes are zero-based and snapshot/state
+  JSON always emits `processed`/`declined` arrays, verification report and proof
+  cache details keep `axioms`/`disallowedAxioms`/`diagnostics` as arrays, and
+  sampled PHP check sample indexes are zero-based integers. Match arm and match
+  expression constructors now reject non-list or mistyped inputs explicitly.
+- `ValueObjectValue::of()` reports integer-keyed unknown fields with a
+  `DomainDefinitionException` (`Unknown field 0 ...`) instead of a `TypeError`,
+  and `ValueObjectLeanGenerator` again accepts its optional backward-compatible
+  `ClassSourceLocator` constructor parameter.
+- `Z3Solver::resolveBinary()` canonicalizes relative executable paths with
+  `realpath()`, so version checks and temporary-directory searches use the same
+  absolute binary and cache key.
 - Model-proof contract evidence now requires the property conclusion to
   canonically correspond to the contract `Ensures`, requires a `$result`
   binding whenever `Ensures` references `$result`, and rejects contract

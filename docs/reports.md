@@ -68,6 +68,9 @@ Stable fields:
 - `selection` records the manifest path and optional filter; `error` is set for
   usage/manifest errors or an empty selection.
 - Report output is deterministic (no timestamps) so identical runs diff cleanly.
+  Evidence collections such as `locations`, `diagnostics`, inspection `axioms`
+  and `disallowedAxioms` are normalized to JSON arrays even when supplied with
+  associative PHP keys.
 
 `ReportCheck::fromVerificationResult()` and
 `ReportCheck::fromContractEvidence()` adapt Lean verification results and

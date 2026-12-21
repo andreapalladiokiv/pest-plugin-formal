@@ -26,6 +26,10 @@ unbounded-integer semantics first, then optionally executes a PHP predicate and
 classifies `model_violation`, `php_divergence`, `php_failure` or
 `model_failure` separately.
 
+Relative binary paths are canonicalized with `realpath()` when resolved, so
+`version()` and `search()` use the same absolute executable even though search
+runs Z3 from a temporary directory.
+
 Install and benchmark commands, pinned solver version, mismatch notes and the
 ship recommendation are in
 [ADR 0002](adr/0002-z3-counterexample-backend.md). Run the reviewed benchmark

@@ -90,7 +90,9 @@ Validation fails closed with a `DomainDefinitionException` carrying a
 `ValueObjectLeanGenerator` emits one Lean `inductive` per referenced finite enum
 and one `structure` per mapped value object with `deriving DecidableEq, BEq,
 Repr`, plus an extensionality theorem per structure. Equality is field-wise
-structural equality over mapped fields, not PHP object identity.
+structural equality over mapped fields, not PHP object identity. Its optional
+`ClassSourceLocator` constructor parameter is retained for backward
+compatibility.
 
 `ValueObjectLeanVerifier` writes the generated module into an isolated Lean
 project and verifies every extensionality theorem with real Lean. The model-only
