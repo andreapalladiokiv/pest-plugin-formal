@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Refund;
 
 use Pest\Formal\Conformance\RefundImplementation;
+use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Stateful\HistoryFailure;
 use Throwable;
 
@@ -36,8 +37,10 @@ final class RefundHistoryConformance
                 $expectedState = $expectedStep?->state ?? $initial;
                 $error = $exception::class.': '.$exception->getMessage();
 
+                $signature = "conformance:exception:{$expectedKind->value}";
+
                 return new HistoryFailure(
-                    signature: "conformance:exception:{$expectedKind->value}",
+                    signature: $signature,
                     message: sprintf(
                         'step %d: expected kind=%s, refunded=%d; implementation threw %s',
                         $index,
@@ -53,6 +56,16 @@ final class RefundHistoryConformance
                         'request' => $step->request->toArray(),
                         'outcome' => $step->outcome->value,
                     ],
+                    fingerprint: self::fingerprint([
+                        'kind' => 'exception',
+                        'signature' => $signature,
+                        'expectedKind' => $expectedKind->value,
+                        'requestId' => $step->request->id,
+                        'requestAmount' => $step->request->amount,
+                        'outcome' => $step->outcome->value,
+                        'errorClass' => $exception::class,
+                        'errorMessage' => $exception->getMessage(),
+                    ]),
                 );
             }
 
@@ -80,6 +93,7 @@ final class RefundHistoryConformance
                     $observedState,
                 );
                 $signature = "conformance:{$expectedStep->kind->value}->{$observedStep->kind->value}";
+                $stateDelta = self::stateDelta($expectedStep->state, $observedStep->state);
 
                 return new HistoryFailure(
                     signature: $signature,
@@ -90,13 +104,28 @@ final class RefundHistoryConformance
                         'observedKind' => $observedStep->kind->value,
                         'expectedState' => $expectedStep->state->toArray(),
                         'observedState' => $observedStep->state->toArray(),
+                        'request' => $expectedStep->request->toArray(),
+                        'outcome' => $expectedStep->outcome->value,
+                        'stateDelta' => $stateDelta,
                     ],
+                    fingerprint: self::fingerprint([
+                        'kind' => 'step',
+                        'signature' => $signature,
+                        'expectedKind' => $expectedStep->kind->value,
+                        'observedKind' => $observedStep->kind->value,
+                        'mismatch' => $observedStep->kind !== $expectedStep->kind ? 'kind' : 'state',
+                        'requestId' => $expectedStep->request->id,
+                        'requestAmount' => $expectedStep->request->amount,
+                        'outcome' => $expectedStep->outcome->value,
+                        'stateDelta' => $stateDelta,
+                    ]),
                 );
             }
         }
 
         if (! $observedState->equals($expected->finalState)) {
             $signature = 'conformance:final_state';
+            $stateDelta = self::stateDelta($expected->finalState, $observedState);
 
             return new HistoryFailure(
                 signature: $signature,
@@ -104,10 +133,39 @@ final class RefundHistoryConformance
                 details: [
                     'expectedState' => $expected->finalState->toArray(),
                     'observedState' => $observedState->toArray(),
+                    'stateDelta' => $stateDelta,
                 ],
+                fingerprint: self::fingerprint([
+                    'kind' => 'final_state',
+                    'signature' => $signature,
+                    'stateDelta' => $stateDelta,
+                ]),
             );
         }
 
         return null;
+    }
+
+    /**
+     * @return array{captured: string, refunded: string, processed: int, declined: int}
+     */
+    private static function stateDelta(RefundState $expected, RefundState $observed): array
+    {
+        return [
+            'captured' => BigInteger::fromInt($observed->captured)
+                ->subtract(BigInteger::fromInt($expected->captured))->toDecimal(),
+            'refunded' => BigInteger::fromInt($observed->refunded)
+                ->subtract(BigInteger::fromInt($expected->refunded))->toDecimal(),
+            'processed' => count($observed->processed) - count($expected->processed),
+            'declined' => count($observed->declined) - count($expected->declined),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function fingerprint(array $data): string
+    {
+        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 }

@@ -36,7 +36,17 @@ final class RefundHistoryShrinker
             throw new InvalidArgumentException('History does not reproduce a failure.');
         }
 
-        $signature = $preserveSignature ?? $initialFailure->signature;
+        $signature = $initialFailure->signature;
+
+        if ($preserveSignature !== null && $preserveSignature !== $signature) {
+            throw new InvalidArgumentException(
+                "Requested preserve signature {$preserveSignature} does not match the original failure signature {$signature}.",
+            );
+        }
+
+        $identity = $initialFailure->identity();
+        $matchesOriginalFailure = static fn (HistoryFailure $failure): bool => $failure->signature === $signature
+            && $failure->identity() === $identity;
         $current = $history;
         $attempts = 0;
         $budgetExhausted = false;
@@ -69,7 +79,7 @@ final class RefundHistoryShrinker
                 $attempts++;
                 $failure = $failureDetector($candidate);
 
-                if ($failure !== null && $failure->signature === $signature) {
+                if ($failure !== null && $matchesOriginalFailure($failure)) {
                     $current = $candidate;
                     $changed = true;
 
@@ -78,7 +88,23 @@ final class RefundHistoryShrinker
             }
         }
 
-        $finalFailure = $failureDetector($current) ?? $initialFailure;
+        if ($current === $history) {
+            $finalFailure = $initialFailure;
+        } else {
+            $candidateFailure = $failureDetector($current);
+
+            if ($candidateFailure === null || ! $matchesOriginalFailure($candidateFailure)) {
+                return new HistoryShrinkingResult(
+                    original: $history,
+                    minimized: $history,
+                    failure: $initialFailure,
+                    attempts: $attempts,
+                    budgetExhausted: $budgetExhausted,
+                );
+            }
+
+            $finalFailure = $candidateFailure;
+        }
 
         return new HistoryShrinkingResult(
             original: $history,

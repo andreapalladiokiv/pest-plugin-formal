@@ -17,7 +17,17 @@ final readonly class HistoryFailure
         public string $message,
         public ?int $step = null,
         public array $details = [],
+        public ?string $fingerprint = null,
     ) {}
+
+    /**
+     * Richer failure identity used to prevent shrinking from silently
+     * changing the failure while keeping the same coarse signature.
+     */
+    public function identity(): string
+    {
+        return $this->fingerprint ?? $this->signature;
+    }
 
     public function describe(): string
     {

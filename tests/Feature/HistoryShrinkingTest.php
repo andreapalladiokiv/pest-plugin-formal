@@ -216,3 +216,54 @@ it('reports implementation exceptions during history conformance as structured H
     expect($failure->details['outcome'])->toBe('processed');
     expect($failure->describe())->toContain('Step 1:')->toContain('simulated history crash');
 });
+
+it('preserves the original richer failure identity and refuses candidates with a different failure signature', function (): void {
+    $history = new RefundHistory(1000, [
+        new HistoryCommand('a1', RefundMachine::submitCommand(1, 100), 'processed'),
+        new HistoryCommand('a2', RefundMachine::submitCommand(2, 100), 'processed'),
+    ]);
+    $detector = static function (RefundHistory $candidate): ?HistoryFailure {
+        return new HistoryFailure(
+            signature: 'conformance:same',
+            message: 'original failure changed',
+            step: 0,
+            fingerprint: 'identity:'.implode(',', $candidate->keys()),
+        );
+    };
+
+    $result = (new RefundHistoryShrinker)->shrink($history, $detector);
+    expect($result->minimized->keys())->toBe(['a1', 'a2']);
+    expect($result->removedCount())->toBe(0);
+    expect($result->failure->signature)->toBe('conformance:same');
+    expect($result->failure->identity())->toBe('identity:a1,a2');
+    expect($result->attempts)->toBe(2);
+
+    $historyA = new RefundHistory(1000, [
+        new HistoryCommand('a1', RefundMachine::submitCommand(1, 250), 'processed'),
+        new HistoryCommand('a2', RefundMachine::submitCommand(1, 250), 'processed'),
+    ]);
+    $historyB = new RefundHistory(1000, [
+        new HistoryCommand('b1', RefundMachine::submitCommand(2, 200), 'processed'),
+        new HistoryCommand('b2', RefundMachine::submitCommand(2, 200), 'processed'),
+    ]);
+    $failureA = (new RefundHistoryConformance)->detect($historyA, new DuplicateIdRefundService);
+    $failureB = (new RefundHistoryConformance)->detect($historyB, new DuplicateIdRefundService);
+    expect($failureA)->not->toBeNull();
+    expect($failureB)->not->toBeNull();
+    expect($failureA->signature)->toBe('conformance:declinedDuplicate->processed');
+    expect($failureB->signature)->toBe($failureA->signature);
+    expect($failureA->identity())->not->toBe($failureB->identity());
+    expect($failureA->details['request'])->toBe(['id' => '1', 'amount' => '250']);
+    expect($failureB->details['request'])->toBe(['id' => '2', 'amount' => '200']);
+    expect($failureA->details['stateDelta']['refunded'])->toBe('250');
+    expect($failureB->details['stateDelta']['refunded'])->toBe('200');
+
+    expect(fn () => (new RefundHistoryShrinker)->shrink(
+        $historyA,
+        static fn (RefundHistory $candidate): ?HistoryFailure => (new RefundHistoryConformance)->detect(
+            $candidate,
+            new DuplicateIdRefundService,
+        ),
+        preserveSignature: 'conformance:processed->declinedExceedsCap',
+    ))->toThrow(InvalidArgumentException::class, 'does not match the original failure signature');
+});
