@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Arithmetic;
 
 use InvalidArgumentException;
+use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
@@ -47,8 +48,9 @@ final class ArithmeticSafetyObligationGenerator
 
         $names = $this->naming->hygienicNames($specification->bindings);
         $precondition = $this->leanProposition($specification->precondition, $names);
+        $variableBounds = $this->variableBounds($specification->precondition);
         $pending = [];
-        $this->walk($specification->expression, $names, 'root', $pending);
+        $this->walk($specification->expression, $names, 'root', $pending, $variableBounds);
 
         $obligations = [];
         $counters = [
@@ -75,6 +77,7 @@ final class ArithmeticSafetyObligationGenerator
                 $proposition,
                 $specification->bindings,
                 $names,
+                $item['proof'],
             );
             $obligations[] = new ArithmeticSafetyObligation(
                 kind: $kind,
@@ -89,6 +92,7 @@ final class ArithmeticSafetyObligationGenerator
         }
 
         $source = $header."namespace {$namespace}\n\n";
+        $obligationIndex = 0;
 
         foreach ($obligations as $obligation) {
             $source .= $this->theoremSource(
@@ -96,7 +100,9 @@ final class ArithmeticSafetyObligationGenerator
                 $obligation->proposition,
                 $specification->bindings,
                 $names,
+                $pending[$obligationIndex]['proof'],
             )."\n";
+            $obligationIndex++;
         }
 
         $source .= "end {$namespace}\n";
@@ -115,9 +121,10 @@ final class ArithmeticSafetyObligationGenerator
 
     /**
      * @param  array<string, string>  $names
-     * @param  list<array{kind: ArithmeticObligationKind, path: string, goal: string, description: string}>  $pending
+     * @param  list<array{kind: ArithmeticObligationKind, path: string, goal: string, description: string, proof: string}>  $pending
+     * @param  array<string, array{lo: BigInteger, hi: BigInteger}>  $variableBounds
      */
-    private function walk(ArithmeticExpression $expression, array $names, string $path, array &$pending): string
+    private function walk(ArithmeticExpression $expression, array $names, string $path, array &$pending, array $variableBounds): string
     {
         if ($expression instanceof ArithmeticLiteral) {
             return $expression->value < 0 ? "({$expression->value})" : (string) $expression->value;
@@ -135,8 +142,8 @@ final class ArithmeticSafetyObligationGenerator
             throw new InvalidArgumentException('Unsupported arithmetic expression class: '.$expression::class);
         }
 
-        $left = $this->walk($expression->left, $names, $path.'.left', $pending);
-        $right = $this->walk($expression->right, $names, $path.'.right', $pending);
+        $left = $this->walk($expression->left, $names, $path.'.left', $pending, $variableBounds);
+        $right = $this->walk($expression->right, $names, $path.'.right', $pending, $variableBounds);
 
         if ($expression->operation === ArithmeticOperation::IntDiv) {
             $value = "Int.tdiv ({$left}) ({$right})";
@@ -151,17 +158,22 @@ final class ArithmeticSafetyObligationGenerator
                     $expression->format(),
                     $path,
                 ),
+                'proof' => 'omega',
             ];
 
             return $value;
         }
 
         $value = "({$left} {$expression->operation->symbol()} {$right})";
+        $proof = $this->containsMultiplication($expression)
+            ? $this->rangeProof($expression, $names, $variableBounds, $path) ?? 'omega'
+            : 'omega';
         $pending[] = [
             'kind' => ArithmeticObligationKind::Range,
             'path' => $path,
             'goal' => "((-9223372036854775808) ≤ {$value} ∧ {$value} ≤ 9223372036854775807)",
             'description' => sprintf('intermediate range of %s at %s', $expression->format(), $path),
+            'proof' => $proof,
         ];
 
         return $value;
@@ -191,14 +203,320 @@ final class ArithmeticSafetyObligationGenerator
      * @param  list<VariableBinding>  $bindings
      * @param  array<string, string>  $names
      */
-    private function theoremSource(string $theorem, string $proposition, array $bindings, array $names): string
+    private function theoremSource(string $theorem, string $proposition, array $bindings, array $names, string $proof = 'omega'): string
     {
         $introNames = array_map(static fn (VariableBinding $binding): string => $names[$binding->name], $bindings);
         $intro = $introNames === [] ? 'h' : implode(' ', [...$introNames, 'h']);
+        $lines = preg_split('/\R/', trim($proof)) ?: ['omega'];
+        $indented = implode("\n", array_map(static fn (string $line): string => '  '.$line, $lines));
 
         return "theorem {$theorem} : {$proposition} := by\n"
             ."  intro {$intro}\n"
-            ."  omega\n";
+            .$indented."\n";
+    }
+
+    /**
+     * Extracts direct interval constraints (`var <= literal`, `literal <= var`,
+     * etc.) from a conjunction of precondition comparisons.
+     *
+     * @return array<string, array{lo: BigInteger, hi: BigInteger}>
+     */
+    private function variableBounds(Expression $precondition): array
+    {
+        $bounds = [];
+        $this->collectBounds($precondition, $bounds);
+
+        return array_filter(
+            $bounds,
+            static fn (array $bound): bool => $bound['lo'] !== null && $bound['hi'] !== null,
+        );
+    }
+
+    /**
+     * @param  array<string, array{lo: ?BigInteger, hi: ?BigInteger}>  $bounds
+     */
+    private function collectBounds(Expression $expression, array &$bounds): void
+    {
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::And) {
+            $this->collectBounds($expression->left, $bounds);
+            $this->collectBounds($expression->right, $bounds);
+
+            return;
+        }
+
+        if (! $expression instanceof BinaryExpression) {
+            return;
+        }
+
+        $operator = $expression->operator;
+
+        if (! in_array($operator, [
+            BinaryOperator::LessThan,
+            BinaryOperator::LessOrEqual,
+            BinaryOperator::GreaterThan,
+            BinaryOperator::GreaterOrEqual,
+            BinaryOperator::Equal,
+        ], true)) {
+            return;
+        }
+
+        $left = $expression->left;
+        $right = $expression->right;
+
+        if ($left instanceof VariableReference && $right instanceof IntegerLiteral) {
+            $this->updateBounds($bounds, $left->name, $operator, BigInteger::fromInt($right->value));
+        } elseif ($left instanceof IntegerLiteral && $right instanceof VariableReference) {
+            $flipped = match ($operator) {
+                BinaryOperator::LessThan => BinaryOperator::GreaterThan,
+                BinaryOperator::LessOrEqual => BinaryOperator::GreaterOrEqual,
+                BinaryOperator::GreaterThan => BinaryOperator::LessThan,
+                BinaryOperator::GreaterOrEqual => BinaryOperator::LessOrEqual,
+                default => BinaryOperator::Equal,
+            };
+            $this->updateBounds($bounds, $right->name, $flipped, BigInteger::fromInt($left->value));
+        }
+    }
+
+    /**
+     * @param  array<string, array{lo: ?BigInteger, hi: ?BigInteger}>  $bounds
+     */
+    private function updateBounds(array &$bounds, string $name, BinaryOperator $operator, BigInteger $literal): void
+    {
+        $bound = $bounds[$name] ?? ['lo' => null, 'hi' => null];
+        $one = BigInteger::fromInt(1);
+
+        if ($operator === BinaryOperator::LessOrEqual) {
+            $candidate = $literal;
+            $bound['hi'] = $bound['hi'] === null || $candidate->compareTo($bound['hi']) < 0 ? $candidate : $bound['hi'];
+        } elseif ($operator === BinaryOperator::LessThan) {
+            $candidate = $literal->subtract($one);
+            $bound['hi'] = $bound['hi'] === null || $candidate->compareTo($bound['hi']) < 0 ? $candidate : $bound['hi'];
+        } elseif ($operator === BinaryOperator::GreaterOrEqual) {
+            $candidate = $literal;
+            $bound['lo'] = $bound['lo'] === null || $candidate->compareTo($bound['lo']) > 0 ? $candidate : $bound['lo'];
+        } elseif ($operator === BinaryOperator::GreaterThan) {
+            $candidate = $literal->add($one);
+            $bound['lo'] = $bound['lo'] === null || $candidate->compareTo($bound['lo']) > 0 ? $candidate : $bound['lo'];
+        } elseif ($operator === BinaryOperator::Equal) {
+            $bound['lo'] = $literal;
+            $bound['hi'] = $literal;
+        }
+
+        $bounds[$name] = $bound;
+    }
+
+    /**
+     * @return array{lo: BigInteger, hi: BigInteger}|null
+     */
+    private function interval(ArithmeticExpression $expression, array $variableBounds): ?array
+    {
+        if ($expression instanceof ArithmeticLiteral) {
+            $value = BigInteger::fromInt($expression->value);
+
+            return ['lo' => $value, 'hi' => $value];
+        }
+
+        if ($expression instanceof ArithmeticVariable) {
+            return $variableBounds[$expression->name] ?? null;
+        }
+
+        if (! $expression instanceof ArithmeticBinary) {
+            return null;
+        }
+
+        $left = $this->interval($expression->left, $variableBounds);
+        $right = $this->interval($expression->right, $variableBounds);
+
+        if ($left === null || $right === null) {
+            return null;
+        }
+
+        return match ($expression->operation) {
+            ArithmeticOperation::Add => [
+                'lo' => $left['lo']->add($right['lo']),
+                'hi' => $left['hi']->add($right['hi']),
+            ],
+            ArithmeticOperation::Subtract => [
+                'lo' => $left['lo']->subtract($right['hi']),
+                'hi' => $left['hi']->subtract($right['lo']),
+            ],
+            ArithmeticOperation::Multiply => $this->multiplyInterval($left, $right),
+            ArithmeticOperation::IntDiv => null,
+        };
+    }
+
+    /**
+     * @param  array{lo: BigInteger, hi: BigInteger}  $left
+     * @param  array{lo: BigInteger, hi: BigInteger}  $right
+     * @return array{lo: BigInteger, hi: BigInteger}
+     */
+    private function multiplyInterval(array $left, array $right): array
+    {
+        $products = [
+            $left['lo']->multiply($right['lo']),
+            $left['lo']->multiply($right['hi']),
+            $left['hi']->multiply($right['lo']),
+            $left['hi']->multiply($right['hi']),
+        ];
+        $min = $products[0];
+        $max = $products[0];
+
+        foreach ($products as $product) {
+            if ($product->compareTo($min) < 0) {
+                $min = $product;
+            }
+            if ($product->compareTo($max) > 0) {
+                $max = $product;
+            }
+        }
+
+        return ['lo' => $min, 'hi' => $max];
+    }
+
+    private function containsMultiplication(ArithmeticExpression $expression): bool
+    {
+        if ($expression instanceof ArithmeticBinary) {
+            return $expression->operation === ArithmeticOperation::Multiply
+                || $this->containsMultiplication($expression->left)
+                || $this->containsMultiplication($expression->right);
+        }
+
+        return false;
+    }
+
+    /**
+     * Generates an explicit interval proof script for range obligations that
+     * contain multiplication. Lean's `omega` handles the linear fragment only,
+     * so bounded non-negative factors are proved with `Int.mul_le_mul_*`
+     * lemmas and `omega` discharges the extracted variable bounds and ground
+     * constant arithmetic. Unsupported intervals fall back to `omega`, which
+     * fails closed and never turns an unproved obligation into a pass.
+     *
+     * @param  array<string, string>  $names
+     * @param  array<string, array{lo: BigInteger, hi: BigInteger}>  $variableBounds
+     */
+    private function rangeProof(ArithmeticExpression $expression, array $names, array $variableBounds, string $path): ?string
+    {
+        $root = $this->intervalProof($expression, $names, $variableBounds, $path);
+
+        if ($root === null) {
+            return null;
+        }
+
+        return implode("\n", $root['have']) . "\nconstructor <;> omega";
+    }
+
+    /**
+     * @param  array<string, string>  $names
+     * @param  array<string, array{lo: BigInteger, hi: BigInteger}>  $variableBounds
+     * @return array{lo: BigInteger, hi: BigInteger, expr: string, have: list<string>}|null
+     */
+    private function intervalProof(ArithmeticExpression $expression, array $names, array $variableBounds, string $path): ?array
+    {
+        $interval = $this->interval($expression, $variableBounds);
+        $lean = $this->leanArithmetic($expression, $names);
+
+        if ($interval === null || $lean === null) {
+            return null;
+        }
+
+        $id = 'h_'.preg_replace('/[^A-Za-z0-9_]/', '_', $path);
+        $lo = $this->leanLiteral($interval['lo']);
+        $hi = $this->leanLiteral($interval['hi']);
+
+        if ($expression instanceof ArithmeticLiteral || $expression instanceof ArithmeticVariable) {
+            return [
+                'lo' => $interval['lo'],
+                'hi' => $interval['hi'],
+                'expr' => $lean,
+                'have' => ["have {$id} : {$lo} ≤ {$lean} ∧ {$lean} ≤ {$hi} := by\n  constructor <;> omega"],
+            ];
+        }
+
+        if (! $expression instanceof ArithmeticBinary) {
+            return null;
+        }
+
+        if ($expression->operation === ArithmeticOperation::IntDiv) {
+            return null;
+        }
+
+        $left = $this->intervalProof($expression->left, $names, $variableBounds, $path.'.left');
+        $right = $this->intervalProof($expression->right, $names, $variableBounds, $path.'.right');
+
+        if ($left === null || $right === null) {
+            return null;
+        }
+
+        $lines = [...$left['have'], ...$right['have']];
+
+        if ($expression->operation === ArithmeticOperation::Multiply) {
+            if ($left['lo']->isNegative() || $right['lo']->isNegative()) {
+                return null;
+            }
+
+            $ll = $this->leanLiteral($left['lo']);
+            $lh = $this->leanLiteral($left['hi']);
+            $rl = $this->leanLiteral($right['lo']);
+            $rh = $this->leanLiteral($right['hi']);
+            $leftLean = $left['expr'];
+            $rightLean = $right['expr'];
+            $suffix = preg_replace('/[^A-Za-z0-9_]/', '_', $path);
+            $lines[] = "have hlo1_{$suffix} : ({$ll}) * ({$rl}) ≤ ({$leftLean}) * ({$rl}) := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)";
+            $lines[] = "have hlo2_{$suffix} : ({$leftLean}) * ({$rl}) ≤ ({$leftLean}) * ({$rightLean}) := Int.mul_le_mul_of_nonneg_left (by omega) (by omega)";
+            $lines[] = "have hlow_{$suffix} : ({$ll}) * ({$rl}) ≤ ({$leftLean}) * ({$rightLean}) := Int.le_trans hlo1_{$suffix} hlo2_{$suffix}";
+            $lines[] = "have hhi1_{$suffix} : ({$leftLean}) * ({$rightLean}) ≤ ({$lh}) * ({$rightLean}) := Int.mul_le_mul_of_nonneg_right (by omega) (by omega)";
+            $lines[] = "have hhi2_{$suffix} : ({$lh}) * ({$rightLean}) ≤ ({$lh}) * ({$rh}) := Int.mul_le_mul_of_nonneg_left (by omega) (by omega)";
+            $lines[] = "have hhigh_{$suffix} : ({$leftLean}) * ({$rightLean}) ≤ ({$lh}) * ({$rh}) := Int.le_trans hhi1_{$suffix} hhi2_{$suffix}";
+            $lines[] = "have {$id} : {$lo} ≤ {$lean} ∧ {$lean} ≤ {$hi} := ⟨by omega, by omega⟩";
+        } else {
+            $lines[] = "have {$id} : {$lo} ≤ {$lean} ∧ {$lean} ≤ {$hi} := by\n  constructor <;> omega";
+        }
+
+        return [
+            'lo' => $interval['lo'],
+            'hi' => $interval['hi'],
+            'expr' => $lean,
+            'have' => $lines,
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $names
+     */
+    private function leanArithmetic(ArithmeticExpression $expression, array $names): ?string
+    {
+        if ($expression instanceof ArithmeticLiteral) {
+            return $expression->value < 0 ? "({$expression->value})" : (string) $expression->value;
+        }
+
+        if ($expression instanceof ArithmeticVariable) {
+            return $names[$expression->name] ?? null;
+        }
+
+        if (! $expression instanceof ArithmeticBinary) {
+            return null;
+        }
+
+        $left = $this->leanArithmetic($expression->left, $names);
+        $right = $this->leanArithmetic($expression->right, $names);
+
+        if ($left === null || $right === null) {
+            return null;
+        }
+
+        if ($expression->operation === ArithmeticOperation::IntDiv) {
+            return "Int.tdiv ({$left}) ({$right})";
+        }
+
+        return "({$left} {$expression->operation->symbol()} {$right})";
+    }
+
+    private function leanLiteral(BigInteger $value): string
+    {
+        $decimal = $value->toDecimal();
+
+        return $decimal[0] === '-' ? "({$decimal})" : $decimal;
     }
 
     /**

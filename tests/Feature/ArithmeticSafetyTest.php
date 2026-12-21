@@ -273,3 +273,115 @@ it('rejects invalid arithmetic safety specifications', function (): void {
         new \Pest\Formal\Expression\IntegerLiteral(1),
     ))->toThrow(InvalidArgumentException::class, 'must be a Boolean expression');
 });
+
+function safeProductSpecification(): ArithmeticSafetySpecification
+{
+    $bindings = [
+        new VariableBinding('a', ExpressionType::Integer),
+        new VariableBinding('b', ExpressionType::Integer),
+    ];
+    $parsed = (new PropertyParser)->parse(
+        'bounded multiplication inputs',
+        $bindings,
+        fn ($a, $b) =>
+            0 <= $a && $a <= 1000000000
+            && 0 <= $b && $b <= 10000,
+        fn ($a, $b) => true,
+    );
+
+    return new ArithmeticSafetySpecification(
+        'bounded product intdiv(a * b, 10000)',
+        $bindings,
+        new ArithmeticBinary(
+            ArithmeticOperation::IntDiv,
+            new ArithmeticBinary(ArithmeticOperation::Multiply, new ArithmeticVariable('a'), new ArithmeticVariable('b')),
+            new ArithmeticLiteral(10000),
+        ),
+        $parsed->assumption,
+    );
+}
+
+function unboundedProductSpecification(): ArithmeticSafetySpecification
+{
+    $bindings = [
+        new VariableBinding('a', ExpressionType::Integer),
+        new VariableBinding('b', ExpressionType::Integer),
+    ];
+    $parsed = (new PropertyParser)->parse(
+        'unbounded multiplication inputs',
+        $bindings,
+        fn ($a, $b) =>
+            0 <= $a && 0 <= $b,
+        fn ($a, $b) => true,
+    );
+
+    return new ArithmeticSafetySpecification(
+        'unbounded product intdiv(a * b, 10000)',
+        $bindings,
+        new ArithmeticBinary(
+            ArithmeticOperation::IntDiv,
+            new ArithmeticBinary(ArithmeticOperation::Multiply, new ArithmeticVariable('a'), new ArithmeticVariable('b')),
+            new ArithmeticLiteral(10000),
+        ),
+        $parsed->assumption,
+    );
+}
+
+function negativeProductSpecification(): ArithmeticSafetySpecification
+{
+    $bindings = [
+        new VariableBinding('a', ExpressionType::Integer),
+        new VariableBinding('b', ExpressionType::Integer),
+    ];
+    $parsed = (new PropertyParser)->parse(
+        'negative multiplication inputs',
+        $bindings,
+        fn ($a, $b) =>
+            -10 <= $a && $a <= 10
+            && 0 <= $b && $b <= 10,
+        fn ($a, $b) => true,
+    );
+
+    return new ArithmeticSafetySpecification(
+        'negative product intdiv(a * b, 10000)',
+        $bindings,
+        new ArithmeticBinary(
+            ArithmeticOperation::IntDiv,
+            new ArithmeticBinary(ArithmeticOperation::Multiply, new ArithmeticVariable('a'), new ArithmeticVariable('b')),
+            new ArithmeticLiteral(10000),
+        ),
+        $parsed->assumption,
+    );
+}
+
+it('proves bounded non-negative multiplication range obligations and fails closed otherwise', function (): void {
+    $generated = (new ArithmeticSafetyObligationGenerator)->generate(safeProductSpecification());
+    expect($generated->source)
+        ->toContain('Int.mul_le_mul_of_nonneg_right')
+        ->toContain('Int.mul_le_mul_of_nonneg_left')
+        ->toContain('Int.le_trans')
+        ->toContain('omega');
+
+    $safe = (new ArithmeticSafetyVerifier)->verify(
+        safeProductSpecification(),
+        temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-safe'),
+    );
+    expect($safe->isVerified())->toBeTrue($safe->describe());
+    expect($safe->rangeResults())->toHaveCount(1);
+    expect($safe->divisorResults())->toHaveCount(1);
+
+    $unsafe = (new ArithmeticSafetyVerifier)->verify(
+        unboundedProductSpecification(),
+        temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-unsafe'),
+    );
+    expect($unsafe->isVerified())->toBeFalse();
+    expect($unsafe->rangeResults()[0]->isVerified())->toBeFalse();
+    expect($unsafe->divisorResults()[0]->isVerified())->toBeTrue();
+
+    $negative = (new ArithmeticSafetyVerifier)->verify(
+        negativeProductSpecification(),
+        temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-negative'),
+    );
+    expect($negative->isVerified())->toBeFalse();
+    expect($negative->rangeResults()[0]->isVerified())->toBeFalse();
+})->group('lean');
