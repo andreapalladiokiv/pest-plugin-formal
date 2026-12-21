@@ -174,6 +174,47 @@ jobs:
           grep -q '"refunded":"300"' "$RUNNER_TEMP/refund-declined.log"
           grep -q "Replay: " "$RUNNER_TEMP/refund-declined.log"
 
+  refund-history-example:
+    name: Standalone refund history example and mutation detection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install example dependencies via path repository
+        working-directory: examples/refund
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Run example Pest tests
+        working-directory: examples/refund
+        run: vendor/bin/pest --colors=always
+
+      - name: Replay correct history from disk
+        working-directory: examples/refund
+        run: |
+          php replay-history.php --history=histories/duplicate-failing.json --variant=correct | tee "$RUNNER_TEMP/example-correct.log"
+          grep -q "No divergence" "$RUNNER_TEMP/example-correct.log"
+
+      - name: Detect duplicate-id, counter and snapshot mutations
+        working-directory: examples/refund
+        run: |
+          for variant in duplicate-id counter snapshot; do
+            set +e
+            php replay-history.php --history=histories/duplicate-failing.json --variant="$variant" > "$RUNNER_TEMP/example-$variant.log" 2>&1
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/example-$variant.log"
+            test "$status" -ne 0
+            grep -q "Divergence reproduced" "$RUNNER_TEMP/example-$variant.log"
+          done
+
   integer-differential:
     name: PHP integer differential suite
     runs-on: ubuntu-latest

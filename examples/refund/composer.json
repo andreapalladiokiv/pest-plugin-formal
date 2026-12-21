@@ -1,0 +1,32 @@
+{
+    "name": "pest-formal/refund-example",
+    "description": "Standalone refund example: replay, snapshots, shrinking and mutation detection",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "pestphp/pest": "^5.4",
+        "sanchous98/pest-plugin-formal": "*@dev"
+    },
+    "autoload": {
+        "psr-4": {
+            "Example\\Refund\\": "src/"
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}

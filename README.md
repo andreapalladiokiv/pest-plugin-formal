@@ -11,6 +11,10 @@ obligations checked with `omega`. The refund example also has a self-contained
 Lean outcome model, deterministic replayable JSON scenario export, and a Pest
 `conform()` adapter that compares an independent PHP implementation with Lean
 scenarios while reporting conformance counts separately from proven theorems.
+Stateful property helpers describe commands, controlled outcomes and event
+application once for base/preservation Lean obligations, bounded exploration and
+scenario generation; replay/snapshot/optimized accounting equivalence and
+history shrinking are documented in [docs/stateful.md](docs/stateful.md).
 
 ## Quickstart
 
@@ -78,6 +82,10 @@ See [docs/expressions.md](docs/expressions.md),
 [docs/refund-model.md](docs/refund-model.md),
 [docs/scenarios.md](docs/scenarios.md) and
 [docs/conformance.md](docs/conformance.md).
+
+Stateful properties, replay/snapshot equivalence, history shrinking and the
+standalone `examples/refund` project are documented in
+[docs/stateful.md](docs/stateful.md).
 
 Bounded deterministic counterexample search and the opt-in Z3 adapter are
 documented in [docs/counterexamples.md](docs/counterexamples.md).
@@ -148,7 +156,7 @@ for dependencies and acceptance criteria.
 | [0.5 · PHP source contracts](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/6) | Report the evidence available for a method contract and its source location. |
 | [0.6 · Integer semantics](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/7) | Detect unsafe intermediate arithmetic and compare boundary cases with PHP. |
 | [0.7 · Domain types](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/8) | Check a Money contract with enums, immutable fields and optional PHPStan diagnostics. |
-| [0.8 · Stateful properties](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/9) | Prove replay and snapshot equivalence for the model and reproduce failing PHP histories. |
+| [0.8 · Stateful properties](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/9) | Commands, events, base/preservation obligations, replay and snapshot equivalence, failing-history shrinking and the standalone refund example. |
 | [0.9 · CI and release candidate](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/10) | Freeze the API after testing the candidate in clean consumer projects. |
 | [1.0 · Stable release](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/11) | Audit proof claims, publish the support policy and verify the distributed package. |
 

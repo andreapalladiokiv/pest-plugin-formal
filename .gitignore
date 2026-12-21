@@ -17,5 +17,10 @@ build/
 /fixtures/quickstart/red/broken-lean/lake-manifest.json
 /fixtures/refund/vendor/
 /fixtures/refund/composer.lock
+/examples/refund/vendor/
+/examples/refund/composer.lock
+/examples/refund/build/
+/examples/refund/.phpunit.cache/
+/examples/refund/.phpunit.result.cache
 /fixtures/counterexample/vendor/
 /fixtures/counterexample/composer.lock
