@@ -200,3 +200,39 @@ it('documents excluded arithmetic and the differential boundary', function (): v
         'casts, numeric-string coercion and non-strict typing',
     );
 });
+
+it('rejects probe observations whose operation, left or right metadata does not match the requested case', function (): void {
+    $directory = Tools::buildDirectory('arithmetic-integrity-probe');
+    $probeScript = $directory.'/misordered-probe.php';
+    $observationBody = <<<'PHP_BODY'
+$cases = json_decode((string) file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
+$observations = [];
+
+foreach ($cases as $case) {
+    $observations[] = [
+        'operation' => $case['operation'],
+        'left' => $case['left'],
+        'right' => $case['right'],
+        'phpVersion' => PHP_VERSION,
+        'phpIntSize' => PHP_INT_SIZE,
+        'phpIntMin' => (string) PHP_INT_MIN,
+        'phpIntMax' => (string) PHP_INT_MAX,
+        'status' => 'value',
+        'type' => 'int',
+        'value' => '0',
+    ];
+}
+PHP_BODY;
+    $prefix = "<?php\ndeclare(strict_types=1);\n";
+    $suffix = "\necho json_encode(\$observations, JSON_THROW_ON_ERROR), \"\\n\";\n";
+    file_put_contents($probeScript, $prefix.$observationBody."\n\$observations = array_reverse(\$observations);".$suffix);
+
+    $suite = new ArithmeticDifferentialSuite(new PhpArithmeticModel, new PhpArithmeticProbe($probeScript));
+    expect(fn () => $suite->run())
+        ->toThrow(RuntimeException::class, 'does not match requested case');
+
+    file_put_contents($probeScript, $prefix.$observationBody."\n\$observations[0]['operation'] = 'subtract';".$suffix);
+    $wrongSuite = new ArithmeticDifferentialSuite(new PhpArithmeticModel, new PhpArithmeticProbe($probeScript));
+    expect(fn () => $wrongSuite->run())
+        ->toThrow(RuntimeException::class, 'got subtract(');
+});

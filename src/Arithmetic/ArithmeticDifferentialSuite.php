@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Arithmetic;
 
 use Pest\Formal\Source\PhpTargetPlatform;
+use RuntimeException;
 
 /**
  * Differential suite comparing formal PHP integer outcomes with a real PHP
@@ -46,8 +47,26 @@ final class ArithmeticDifferentialSuite
         $discrepancies = [];
 
         foreach ($cases as $index => $case) {
-            $expected = $this->model->evaluate($case->operation, $case->left, $case->right);
+            if (! array_key_exists($index, $observations)) {
+                throw new RuntimeException("Arithmetic probe omitted observation at index {$index} for case {$case->describe()}.");
+            }
+
             $observed = $observations[$index];
+
+            if ($observed->operation !== $case->operation
+                || $observed->left !== $case->left
+                || $observed->right !== $case->right) {
+                throw new RuntimeException(sprintf(
+                    'Arithmetic probe observation at index %d does not match requested case %s; got %s(%d, %d).',
+                    $index,
+                    $case->describe(),
+                    $observed->operation->value,
+                    $observed->left,
+                    $observed->right,
+                ));
+            }
+
+            $expected = $this->model->evaluate($case->operation, $case->left, $case->right);
             $reason = $observed->mismatch($expected, $this->platform);
 
             if ($reason === null) {
