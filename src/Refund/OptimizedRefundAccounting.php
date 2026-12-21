@@ -13,7 +13,7 @@ namespace Pest\Formal\Refund;
 final class OptimizedRefundAccounting
 {
     /**
-     * @param  list<RefundStep>  $steps
+     * @param  array<array-key, RefundStep>  $steps
      */
     public function replay(int $captured, array $steps): OptimizedAccountingResult
     {
@@ -25,7 +25,7 @@ final class OptimizedRefundAccounting
         $seenIds = [];
         $path = [];
 
-        foreach ($steps as $index => $step) {
+        foreach (array_values($steps) as $index => $step) {
             $request = $step->request;
             $outcome = $step->outcome;
 

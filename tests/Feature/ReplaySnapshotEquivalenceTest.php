@@ -201,3 +201,44 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
         new RefundState(PHP_INT_MAX, 0, [new RefundRequest(1, PHP_INT_MAX), new RefundRequest(2, 1)]),
     ))->toBeFalse();
 });
+
+it('normalizes associative step and state collections to stable lists at replay boundaries', function (): void {
+    $machine = new RefundMachine;
+    $replayer = new RefundReplayer;
+    $initial = RefundMachine::initialState(1000);
+    $step = new RefundStep(new RefundRequest(1, 100), Outcome::Processed);
+    $second = new RefundStep(new RefundRequest(2, 50), Outcome::Processed);
+
+    $executed = $replayer->execute($initial, [5 => $step], $machine);
+    expect($executed->steps[0]->index)->toBe(0);
+
+    $live = $replayer->live($initial, [5 => $step]);
+    expect($live->steps[0]->index)->toBe(0);
+
+    $split = $replayer->atSplit(1000, [5 => $step, 'second' => $second], 1, $machine);
+    expect(array_map(static fn ($pathStep): int => $pathStep->index, $split->prefix->steps))->toBe([0]);
+    expect(array_map(static fn ($pathStep): int => $pathStep->index, $split->suffix->steps))->toBe([0]);
+    expect($split->finalState()->refunded)->toBe(150);
+
+    $optimized = (new OptimizedRefundAccounting)->replay(1000, [5 => $step]);
+    expect($optimized->steps[0]->index)->toBe(0);
+
+    $processed = new RefundRequest(1, 100);
+    $declined = new RefundRequest(2, 50);
+    $state = new RefundState(10, 5, [3 => $processed], [7 => $declined]);
+    $serialized = $state->toArray();
+
+    expect(array_is_list($serialized['processed']))->toBeTrue();
+    expect(array_is_list($serialized['declined']))->toBeTrue();
+    expect($serialized['processed'])->toBe([$processed->toArray()]);
+    expect($serialized['declined'])->toBe([$declined->toArray()]);
+    expect(json_encode($serialized, JSON_THROW_ON_ERROR))->toContain('"processed":[')->not->toContain('"processed":{"');
+
+    $snapshot = RefundSnapshot::capture($state);
+    $snapshotData = $snapshot->toArray();
+    expect(array_is_list($snapshotData['processed']))->toBeTrue();
+    expect(array_is_list($snapshotData['declined']))->toBeTrue();
+    expect(array_is_list($snapshot->restore()->processed))->toBeTrue();
+    expect(array_is_list($snapshot->restore()->declined))->toBeTrue();
+    expect(RefundSnapshot::fromArray($snapshotData)->equals($snapshot))->toBeTrue();
+});

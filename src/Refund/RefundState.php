@@ -11,16 +11,25 @@ use InvalidArgumentException;
  */
 final readonly class RefundState
 {
+    /** @var list<RefundRequest> */
+    public readonly array $processed;
+
+    /** @var list<RefundRequest> */
+    public readonly array $declined;
+
     /**
-     * @param  list<RefundRequest>  $processed
-     * @param  list<RefundRequest>  $declined
+     * @param  array<array-key, RefundRequest>  $processed
+     * @param  array<array-key, RefundRequest>  $declined
      */
     public function __construct(
-        public int $captured,
-        public int $refunded,
-        public array $processed = [],
-        public array $declined = [],
-    ) {}
+        public readonly int $captured,
+        public readonly int $refunded,
+        array $processed = [],
+        array $declined = [],
+    ) {
+        $this->processed = array_values($processed);
+        $this->declined = array_values($declined);
+    }
 
     /**
      * @param  array<string, mixed>  $data

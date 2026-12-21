@@ -122,14 +122,17 @@ final class RefundHistoryComparator
     }
 
     /**
-     * @param  list<RefundPathStep>  $expected
-     * @param  list<RefundPathStep>  $observed
+     * @param  array<array-key, RefundPathStep>  $expected
+     * @param  array<array-key, RefundPathStep>  $observed
      */
     private function stepListMatches(array $expected, array $observed): bool
     {
         if (count($expected) !== count($observed)) {
             return false;
         }
+
+        $expected = array_values($expected);
+        $observed = array_values($observed);
 
         foreach ($expected as $index => $step) {
             $other = $observed[$index] ?? null;
