@@ -79,6 +79,9 @@ See [docs/expressions.md](docs/expressions.md),
 [docs/scenarios.md](docs/scenarios.md) and
 [docs/conformance.md](docs/conformance.md).
 
+Verification outcomes and the portable versioned witness format are documented
+in [docs/witnesses.md](docs/witnesses.md).
+
 The boundary between unbounded model integers and PHP 8.4 arithmetic
 (overflow promotion, strict typing and exception paths) is documented in
 [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source

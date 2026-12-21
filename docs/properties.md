@@ -56,3 +56,9 @@ directory for that temporary project; it does not modify an existing project.
 
 The existing `TheoremVerifier` and axiom policy are used unchanged for both the
 main obligation and the contradiction probe.
+
+## Outcomes and witnesses
+
+Property results can be reported as `proven`, `refuted`, `unknown`, `timeout`,
+`unsupported` or `invalid_specification`, with versioned portable witnesses for
+refutations. See [witnesses.md](witnesses.md).
