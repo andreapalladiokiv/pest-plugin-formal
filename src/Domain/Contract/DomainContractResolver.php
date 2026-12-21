@@ -535,23 +535,13 @@ final class DomainContractResolver
         }
 
         if ($expression instanceof BooleanNot) {
-            $inner = $this->resolveExpression($expression->expr, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_operator',
+                'Logical negation ! is not supported in domain contracts; use positive Boolean conditions and ===/!== comparisons.',
+                $span,
+            );
 
-            if ($inner === null) {
-                return null;
-            }
-
-            if ($inner->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean) {
-                $diagnostics[] = new DomainDiagnostic(
-                    'incompatible_operands',
-                    "Logical negation requires a Boolean operand; got {$inner->describe()} (incompatible operand types).",
-                    $span,
-                );
-
-                return null;
-            }
-
-            return ResolvedType::boolean();
+            return null;
         }
 
         if ($expression instanceof BinaryOp) {
@@ -671,14 +661,24 @@ final class DomainContractResolver
         }
 
         if ($expression instanceof BinaryOp\Identical || $expression instanceof BinaryOp\NotIdentical) {
+            if ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject
+                || $right->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_operator',
+                    "Operator {$sigil} compares PHP object identity, which differs from structural equality for mapped value objects ({$left->describe()} and {$right->describe()}) and is not supported in domain contracts.",
+                    $span,
+                );
+
+                return null;
+            }
+
             $compatible = false;
 
             if ($left->kind === $right->kind) {
                 if ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer
                     || $left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean) {
                     $compatible = true;
-                } elseif ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum
-                    || $left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject) {
+                } elseif ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum) {
                     $compatible = strcasecmp((string) $left->className, (string) $right->className) === 0;
                 }
             }
@@ -696,7 +696,7 @@ final class DomainContractResolver
             return ResolvedType::boolean();
         }
 
-        if ($expression instanceof BinaryOp\BooleanAnd || $expression instanceof BinaryOp\BooleanOr) {
+        if ($expression instanceof BinaryOp\BooleanAnd) {
             if ($left->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean
                 || $right->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean) {
                 $diagnostics[] = new DomainDiagnostic(
@@ -709,6 +709,16 @@ final class DomainContractResolver
             }
 
             return ResolvedType::boolean();
+        }
+
+        if ($expression instanceof BinaryOp\BooleanOr) {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_operator',
+                'Operator || is not supported in domain contracts; use && for conjunction.',
+                $span,
+            );
+
+            return null;
         }
 
         $diagnostics[] = new DomainDiagnostic(

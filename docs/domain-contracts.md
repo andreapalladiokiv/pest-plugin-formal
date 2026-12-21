@@ -45,7 +45,10 @@ Validation resolves:
   enum ... (incompatible operand types)` with the expression's file, line and
   column. Loose comparisons, casts, strings/floats, implicit conversions,
   unknown variables, unsupported calls and malformed finite `match` expressions
-  fail closed as well.
+  fail closed as well. The accepted operator grammar matches
+  `SymbolicExpressionParser`: `||` and `!` are rejected, and `===`/`!==`
+  between mapped value objects is rejected because PHP object identity differs
+  from structural field-wise equality.
 
 Each diagnostic is a `DomainDiagnostic` with a code (`unknown_field`,
 `stale_enum_case`, `incompatible_operands`, and other fail-closed codes), a

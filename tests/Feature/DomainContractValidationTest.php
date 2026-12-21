@@ -18,6 +18,7 @@ require_once __DIR__.'/../../fixtures/domain/FixtureMappingProvider.php';
 require_once __DIR__.'/../../fixtures/domain/DomainContracts.php';
 require_once __DIR__.'/../../fixtures/domain/InvalidDomainContracts.php';
 require_once __DIR__.'/../../fixtures/domain/NamespaceResolutionContracts.php';
+require_once __DIR__.'/../../fixtures/domain/InvalidDomainOperators.php';
 
 function domainContractFixtureRegistry(): ValueObjectMappingRegistry
 {
@@ -114,6 +115,36 @@ it('resolves unqualified class names through imports, the current namespace and 
 
     $qualified = $validator->validate(\PestFormalFixture\Domain\NamespaceResolution\FullyQualifiedNamespaceContract::class, 'globalTautology');
     expect($qualified->isValid())->toBeTrue($qualified->describe());
+});
+
+it('rejects unsupported Boolean operators and value-object identity comparisons with locations', function (): void {
+    $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $cases = [
+        ['valueObjectIdentity', 'unsupported_operator', 'object identity'],
+        ['disjunction', 'unsupported_operator', 'Operator || is not supported'],
+        ['negation', 'unsupported_operator', 'Logical negation ! is not supported'],
+        ['valueObjectNotIdentity', 'unsupported_operator', 'structural equality'],
+    ];
+
+    foreach ($cases as [$method, $code, $needle]) {
+        $report = $validator->validate(\PestFormalFixture\Domain\InvalidDomainOperatorsContract::class, $method);
+        expect($report->isValid())->toBeFalse($method);
+        expect($report->diagnostics[0]->code)->toBe($code, $method);
+        expect($report->diagnostics[0]->message)->toContain($needle);
+        expect($report->diagnostics[0]->span->file)->toEndWith('fixtures/domain/InvalidDomainOperators.php');
+        expect($report->diagnostics[0]->span->startLine)->toBeGreaterThan(0);
+    }
+
+    $phpstan = runDomainPhpstan('phpstan-invalid-operators.neon');
+    expect($phpstan['exit'])->toBe(1, $phpstan['output']);
+    expect($phpstan['json']['totals']['file_errors'])->toBe(4);
+    $messages = $phpstan['json']['files'][Tools::root().'/fixtures/domain/InvalidDomainOperators.php']['messages'];
+
+    foreach ($cases as $index => [$method, , $needle]) {
+        $diagnostic = $validator->validate(\PestFormalFixture\Domain\InvalidDomainOperatorsContract::class, $method)->diagnostics[0];
+        expect($messages[$index]['line'])->toBe($diagnostic->span->startLine);
+        expect($messages[$index]['message'])->toContain($needle);
+    }
 });
 
 it('fails closed on missing mappings, unknown variables and non-boolean clauses', function (): void {
