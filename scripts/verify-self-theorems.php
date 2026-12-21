@@ -23,24 +23,50 @@ function usage(array $arguments): never
 {
     $program = $arguments[0] ?? 'scripts/verify-self-theorems.php';
     fwrite(STDERR, "Usage:\n");
-    fwrite(STDERR, "  {$program} [--manifest=<path>] [--project=<path>] [--module=<name>] [--no-build] [--help]\n");
+    fwrite(STDERR, "  {$program} [--manifest=<path>] [--project=<path>] [--module=<name>] [--timeout=<seconds>] [--no-build] [--help]\n");
     exit(2);
+}
+
+function findExecutable(string $name): ?string
+{
+    $path = getenv('PATH');
+
+    if (! is_string($path) || $path === '') {
+        return null;
+    }
+
+    foreach (explode(PATH_SEPARATOR, $path) as $directory) {
+        if ($directory === '' || $directory[0] !== '/') {
+            continue;
+        }
+
+        $candidate = rtrim($directory, '/').'/'.$name;
+        $real = realpath($candidate);
+
+        if ($real !== false && is_file($real) && is_executable($real)) {
+            return $real;
+        }
+    }
+
+    return null;
 }
 
 /**
  * @param  list<string>  $command
  * @param  array<string, string>  $environment
- * @return array{exitCode: int, stdout: string, stderr: string}
+ * @return array{exitCode: ?int, timedOut: bool, stdout: string, stderr: string}
  */
-function runCommand(array $command, string $workingDirectory, array $environment = []): array
+function runCommand(array $command, string $workingDirectory, array $environment = [], float $timeoutSeconds = 300.0): array
 {
     $descriptors = [
         0 => ['pipe', 'r'],
         1 => ['pipe', 'w'],
         2 => ['pipe', 'w'],
     ];
+    $setsid = PHP_OS_FAMILY === 'Windows' ? null : findExecutable('setsid');
+    $processCommand = $setsid === null ? $command : [$setsid, ...$command];
     $processEnvironment = $environment === [] ? null : array_merge(getenv(), $environment);
-    $process = proc_open($command, $descriptors, $pipes, $workingDirectory, $processEnvironment);
+    $process = proc_open($processCommand, $descriptors, $pipes, $workingDirectory, $processEnvironment);
 
     if (! is_resource($process)) {
         throw new RuntimeException('Unable to start command: '.implode(' ', $command));
@@ -51,6 +77,9 @@ function runCommand(array $command, string $workingDirectory, array $environment
     stream_set_blocking($pipes[2], false);
     $stdout = '';
     $stderr = '';
+    $deadline = microtime(true) + max(0.001, $timeoutSeconds);
+    $timedOut = false;
+    $exitCode = null;
 
     while (true) {
         $status = proc_get_status($process);
@@ -73,15 +102,64 @@ function runCommand(array $command, string $workingDirectory, array $environment
         if (! $status['running']) {
             $stdout .= (string) stream_get_contents($pipes[1]);
             $stderr .= (string) stream_get_contents($pipes[2]);
+            $exitCode = $status['exitcode'];
+            break;
+        }
+
+        if (microtime(true) >= $deadline) {
+            $timedOut = true;
+            $pid = (int) ($status['pid'] ?? 0);
+
+            if ($pid > 0 && function_exists('posix_kill')) {
+                @posix_kill(-$pid, 9);
+                @posix_kill($pid, 9);
+            }
+
+            @proc_terminate($process, 9);
+            $drainDeadline = microtime(true) + 0.5;
+
+            while (microtime(true) < $drainDeadline) {
+                $read = [$pipes[1], $pipes[2]];
+                $write = null;
+                $except = null;
+
+                if (@stream_select($read, $write, $except, 0, 20_000) > 0) {
+                    foreach ($read as $stream) {
+                        $chunk = stream_get_contents($stream);
+
+                        if ($stream === $pipes[1]) {
+                            $stdout .= (string) $chunk;
+                        } else {
+                            $stderr .= (string) $chunk;
+                        }
+                    }
+                }
+
+                $status = proc_get_status($process);
+
+                if (! $status['running']) {
+                    break;
+                }
+            }
+
             break;
         }
     }
 
     fclose($pipes[1]);
     fclose($pipes[2]);
-    $exitCode = proc_close($process);
+    $closedExitCode = proc_close($process);
 
-    return ['exitCode' => $exitCode, 'stdout' => $stdout, 'stderr' => $stderr];
+    if (! $timedOut && ($exitCode === null || $exitCode === -1)) {
+        $exitCode = $closedExitCode;
+    }
+
+    return [
+        'exitCode' => $timedOut ? null : ($exitCode ?? $closedExitCode),
+        'timedOut' => $timedOut,
+        'stdout' => $stdout,
+        'stderr' => $stderr,
+    ];
 }
 
 /**
@@ -229,6 +307,7 @@ function parseArguments(array $arguments): array
         'project' => dirname(__DIR__),
         'module' => null,
         'build' => true,
+        'timeout' => 300.0,
     ];
     $count = count($arguments);
 
@@ -256,6 +335,18 @@ function parseArguments(array $arguments): array
 
         if (str_starts_with($argument, '--module=')) {
             $options['module'] = substr($argument, strlen('--module='));
+            continue;
+        }
+
+        if (str_starts_with($argument, '--timeout=')) {
+            $value = substr($argument, strlen('--timeout='));
+
+            if (! is_numeric($value) || ! is_finite((float) $value) || (float) $value <= 0) {
+                fwrite(STDERR, "Self-verification timeout must be a positive number of seconds.\n");
+                exit(2);
+            }
+
+            $options['timeout'] = (float) $value;
             continue;
         }
 
@@ -295,7 +386,12 @@ $manifest = loadManifest($manifestPath);
 $module = $options['module'] ?? $manifest['module'];
 
 if ($options['build']) {
-    $build = runCommand(['lake', 'build', $module], $projectDirectory);
+    $build = runCommand(['lake', 'build', $module], $projectDirectory, [], $options['timeout']);
+
+    if ($build['timedOut']) {
+        fwrite(STDERR, "Lean build timed out after {$options['timeout']} seconds.\n");
+        exit(1);
+    }
 
     if ($build['exitCode'] !== 0) {
         fwrite(STDERR, "Lean build failed for module {$module} in {$projectDirectory}.\n");
@@ -306,14 +402,16 @@ if ($options['build']) {
 }
 
 $inspectorTemplate = (string) file_get_contents(__DIR__.'/self-theorem-inspector.lean');
-$checkerDirectory = $projectDirectory.'/build/self-verification';
+$checkerRoot = $projectDirectory.'/build/self-verification';
+$runId = getmypid().'-'.bin2hex(random_bytes(8));
+$runDirectory = $checkerRoot.'/run-'.$runId;
 
-if (! is_dir($checkerDirectory) && ! @mkdir($checkerDirectory, 0o777, true) && ! is_dir($checkerDirectory)) {
-    fwrite(STDERR, "Unable to create self-verification checker directory: {$checkerDirectory}\n");
+if (! @mkdir($runDirectory, 0o777, true) && ! is_dir($runDirectory)) {
+    fwrite(STDERR, "Unable to create self-verification checker directory: {$runDirectory}\n");
     exit(2);
 }
 
-$checkerPath = $checkerDirectory.'/CheckSelfTheorems.lean';
+$checkerPath = $runDirectory.'/CheckSelfTheorems.lean';
 $checkerSource = "import {$module}\n"
     ."import Lean\n\n"
     ."def expectedTheorems : List (String × String × Bool) := [\n"
@@ -323,15 +421,33 @@ $checkerSource = "import {$module}\n"
     .leanStringList($manifest['allowedAxioms'])."\n"
     ."]\n\n"
     .$inspectorTemplate;
+$check = null;
+$writeFailed = false;
 
-if (file_put_contents($checkerPath, $checkerSource) === false) {
+try {
+    if (file_put_contents($checkerPath, $checkerSource) === false) {
+        $writeFailed = true;
+    } else {
+        $check = runCommand(['lake', 'env', 'lean', $checkerPath], $projectDirectory, [], $options['timeout']);
+    }
+} finally {
+    @unlink($checkerPath);
+    @rmdir($runDirectory);
+    @rmdir($checkerRoot);
+}
+
+if ($writeFailed || $check === null) {
     fwrite(STDERR, "Unable to write independent Lean checker: {$checkerPath}\n");
     exit(2);
 }
 
-$check = runCommand(['lake', 'env', 'lean', $checkerPath], $projectDirectory);
 $output = $check['stdout'].$check['stderr'];
 echo $output;
+
+if ($check['timedOut']) {
+    fwrite(STDERR, "Independent self-verification theorem check timed out after {$options['timeout']} seconds.\n");
+    exit(1);
+}
 
 if ($check['exitCode'] !== 0) {
     fwrite(STDERR, "Independent self-verification theorem check failed.\n");

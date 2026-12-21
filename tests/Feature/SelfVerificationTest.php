@@ -251,3 +251,141 @@ it('independently rejects placeholder expected theorem types in the manifest che
     expect($output)->toContain('closed proposition');
     expect($output)->not->toContain('PASS Skipped.present');
 });
+
+function selfVerificationProcessIsAlive(int $pid): bool
+{
+    $proc = "/proc/{$pid}/stat";
+
+    if (is_file($proc)) {
+        $stat = (string) file_get_contents($proc);
+
+        if (preg_match('/\)\s+Z\s/', $stat) === 1) {
+            return false;
+        }
+    }
+
+    if (function_exists('posix_kill')) {
+        return @posix_kill($pid, 0);
+    }
+
+    return file_exists($proc);
+}
+
+it('times out the independent checker boundedly, kills its process group and cleans run files', function (): void {
+    $base = Tools::buildDirectory('self-verification-timeout');
+    $project = $base.'/project';
+    Tools::ensureDirectory($project);
+    $fakeBin = $base.'/fake-bin';
+    Tools::ensureDirectory($fakeBin);
+    $pidFile = $base.'/child.pid';
+    $manifestPath = $base.'/manifest.json';
+    file_put_contents($manifestPath, json_encode([
+        'schema' => 'pest-formal-self-verification-manifest',
+        'version' => 1,
+        'module' => 'Skipped',
+        'allowedAxioms' => ['propext', 'Classical.choice', 'Quot.sound'],
+        'requiredTheorems' => [
+            ['name' => 'Skipped.present', 'type' => '2 + 2 = 4', 'required' => true],
+        ],
+    ], JSON_THROW_ON_ERROR));
+    file_put_contents($fakeBin.'/lake', "#!/bin/sh\nsleep 60 &\nchild=\$!\nprintf '%s\\n' \"\$child\" > \"\$PEST_FORMAL_HANG_PID_FILE\"\nwait \"\$child\"\n");
+    chmod($fakeBin.'/lake', 0o755);
+    $environment = getenv();
+    $environment = is_array($environment) ? $environment : [];
+    $environment['PATH'] = $fakeBin.PATH_SEPARATOR.($environment['PATH'] ?? '');
+    $environment['PEST_FORMAL_HANG_PID_FILE'] = $pidFile;
+
+    $started = microtime(true);
+    $process = Tools::run([
+        PHP_BINARY,
+        selfVerificationRoot().'/scripts/verify-self-theorems.php',
+        '--manifest='.$manifestPath,
+        '--project='.$project,
+        '--no-build',
+        '--timeout=0.5',
+    ], selfVerificationRoot(), 30, $environment);
+    $elapsed = microtime(true) - $started;
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    expect($process->getExitCode())->toBe(1, $output);
+    expect($elapsed)->toBeLessThan(5.0);
+    expect($output)->toContain('timed out after 0.5 seconds');
+    expect(is_file($pidFile))->toBeTrue();
+    $childPid = (int) trim((string) file_get_contents($pidFile));
+    expect($childPid)->toBeGreaterThan(0);
+    $deadline = microtime(true) + 2.0;
+
+    while (selfVerificationProcessIsAlive($childPid) && microtime(true) < $deadline) {
+        usleep(20_000);
+    }
+
+    expect(selfVerificationProcessIsAlive($childPid))->toBeFalse();
+    expect(glob($project.'/build/self-verification/run-*') ?: [])->toBe([]);
+    expect(is_file($project.'/build/self-verification/CheckSelfTheorems.lean'))->toBeFalse();
+});
+
+it('uses unique per-run checker files for concurrent manifests and cleans them up', function (): void {
+    $base = Tools::buildDirectory('self-verification-concurrent');
+    $project = $base.'/project';
+    Tools::ensureDirectory($project);
+    $fakeBin = $base.'/fake-bin';
+    Tools::ensureDirectory($fakeBin);
+    $lakeSource = "#!/bin/sh\n"
+        ."path=\"\$3\"\n"
+        ."if [ ! -f \"\$path\" ]; then echo MISSING; exit 2; fi\n"
+        ."echo \"CHECKER:\$path\"\n"
+        ."if grep -q '3 + 3 = 6' \"\$path\"; then echo MANIFEST:B; else echo MANIFEST:A; fi\n"
+        ."sleep 0.4\n"
+        ."exit 0\n";
+    file_put_contents($fakeBin.'/lake', $lakeSource);
+    chmod($fakeBin.'/lake', 0o755);
+    $manifests = [];
+
+    foreach (['A' => '2 + 2 = 4', 'B' => '3 + 3 = 6'] as $name => $type) {
+        $path = $base.'/manifest-'.$name.'.json';
+        file_put_contents($path, json_encode([
+            'schema' => 'pest-formal-self-verification-manifest',
+            'version' => 1,
+            'module' => 'Skipped',
+            'allowedAxioms' => ['propext', 'Classical.choice', 'Quot.sound'],
+            'requiredTheorems' => [
+                ['name' => 'Skipped.present', 'type' => $type, 'required' => true],
+            ],
+        ], JSON_THROW_ON_ERROR));
+        $manifests[$name] = $path;
+    }
+
+    $environment = getenv();
+    $environment = is_array($environment) ? $environment : [];
+    $environment['PATH'] = $fakeBin.PATH_SEPARATOR.($environment['PATH'] ?? '');
+    $processes = [];
+
+    foreach ($manifests as $name => $path) {
+        $process = new \Symfony\Component\Process\Process([
+            PHP_BINARY,
+            selfVerificationRoot().'/scripts/verify-self-theorems.php',
+            '--manifest='.$path,
+            '--project='.$project,
+            '--no-build',
+            '--timeout=10',
+        ], selfVerificationRoot(), $environment, null, 30);
+        $process->start();
+        $processes[$name] = $process;
+    }
+
+    $paths = [];
+
+    foreach ($processes as $name => $process) {
+        $process->wait();
+        $output = $process->getOutput().$process->getErrorOutput();
+        expect($process->getExitCode())->toBe(0, $output);
+        expect($output)->toContain('MANIFEST:'.$name);
+        expect(preg_match('/^CHECKER:(.+)$/m', $output, $matches))->toBe(1, $output);
+        $paths[$name] = $matches[1];
+        expect($matches[1])->toContain('/build/self-verification/run-');
+    }
+
+    expect($paths['A'])->not->toBe($paths['B']);
+    expect(glob($project.'/build/self-verification/run-*') ?: [])->toBe([]);
+    expect(glob($project.'/build/self-verification/*.lean') ?: [])->toBe([]);
+});
