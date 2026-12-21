@@ -23,7 +23,24 @@ final class ExpressionCanonicalizer
         }
 
         if ($expression instanceof VariableReference) {
-            return 'var:'.$expression->name.':'.$expression->type->value;
+            return 'var:'.$expression->name.':'.$expression->type->value
+                .($expression->enumClass !== null ? ':'.$expression->enumClass : '');
+        }
+
+        if ($expression instanceof EnumCaseReference) {
+            return 'enum:'.$expression->enumClass.'::'.$expression->caseName;
+        }
+
+        if ($expression instanceof MatchExpression) {
+            $arms = array_map(
+                static fn (MatchArm $arm): string => '('.implode(',', array_map(
+                    static fn (EnumCaseReference $case): string => self::canonical($case),
+                    $arm->cases,
+                )).'=>'.self::canonical($arm->result).')',
+                $expression->arms,
+            );
+
+            return 'match:'.self::canonical($expression->subject).':['.implode(',', $arms).']';
         }
 
         if ($expression instanceof BinaryExpression) {

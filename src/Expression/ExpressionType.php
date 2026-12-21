@@ -8,4 +8,5 @@ enum ExpressionType: string
 {
     case Integer = 'integer';
     case Boolean = 'boolean';
+    case Enum = 'enum';
 }

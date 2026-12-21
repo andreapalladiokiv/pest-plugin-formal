@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Pest\Formal\Dsl;
 
 use Closure;
+use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
+use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\ExpressionDescriptions;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ExpressionTypeException;
 use Pest\Formal\Expression\IntegerLiteral;
+use Pest\Formal\Expression\MatchArm;
+use Pest\Formal\Expression\MatchExpression;
 use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\UnknownVariableException;
 use Pest\Formal\Expression\VariableBinding;
@@ -24,11 +29,14 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\BinaryOp;
 use PhpParser\Node\Expr\Cast;
 use PhpParser\Node\Expr\Closure as ClosureNode;
+use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Match_ as MatchExpressionNode;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Param;
 use PhpParser\Node\Scalar;
 use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\NodeVisitor\NodeConnectingVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\ParserFactory;
@@ -177,6 +185,7 @@ final class SymbolicExpressionParser
 
         $closures = [];
         $traverser = new NodeTraverser;
+        $traverser->addVisitor(new NameResolver);
         $traverser->addVisitor(new class($closures) extends NodeVisitorAbstract
         {
             /** @param list<ArrowFunction|ClosureNode> $closures */
@@ -244,7 +253,8 @@ final class SymbolicExpressionParser
             }
 
             $seen[$name] = true;
-            $bindings[] = new VariableBinding($name, $declared->typeOf($name), $paramSpan);
+            $binding = $declared->binding($name);
+            $bindings[] = new VariableBinding($name, $binding->type, $paramSpan, $binding->enumClass);
         }
 
         return [new VariableEnvironment($bindings), $bindings];
@@ -293,10 +303,18 @@ final class SymbolicExpressionParser
             }
 
             try {
-                return new \Pest\Formal\Expression\VariableReference($node->name, $environment->typeOf($node->name), $span);
+                return $environment->reference($node->name, $span);
             } catch (UnknownVariableException) {
                 throw new ParseException($span, "Unknown variable \${$node->name}: reference only parameters declared on the closure and in forAll().");
             }
+        }
+
+        if ($node instanceof ClassConstFetch) {
+            return $this->parseEnumCase($node, $span);
+        }
+
+        if ($node instanceof MatchExpressionNode) {
+            return $this->parseMatch($node, $environment, $spanResolver, $span);
         }
 
         if ($node instanceof Expr\UnaryMinus) {
@@ -340,6 +358,137 @@ final class SymbolicExpressionParser
         }
 
         throw new ParseException($span, 'Unsupported PHP expression '.get_class($node).' in symbolic property.');
+    }
+
+    private function parseEnumCase(ClassConstFetch $node, SourceSpan $span): Expression
+    {
+        if (! $node->class instanceof Node\Name) {
+            throw new ParseException($span, 'Enum case references require a named finite enum class.');
+        }
+
+        if (! $node->name instanceof Node\Identifier) {
+            throw new ParseException($span, 'Dynamic enum case references are not supported.');
+        }
+
+        $class = ltrim($node->class->toString(), '\\');
+        $case = $node->name->toString();
+
+        if ($case === 'class') {
+            throw new ParseException($span, "ClassName::class is not a finite enum case expression ({$class}::class).");
+        }
+
+        if (! enum_exists($class)) {
+            throw new ParseException($span, "Unsupported enum case {$class}::{$case}: {$class} is not a declared finite PHP enum.");
+        }
+
+        $enum = FiniteEnum::fromClass($class);
+
+        if (! $enum->hasCase($case)) {
+            throw new ParseException(
+                $span,
+                "Unknown enum case {$enum->class}::{$case}; declared cases: ".implode(', ', $enum->caseNames()).'.',
+            );
+        }
+
+        return new EnumCaseReference($enum->class, $case, $span);
+    }
+
+    /**
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    private function parseMatch(
+        MatchExpressionNode $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+    ): Expression {
+        $subject = $this->parseExpressionNode($node->cond, $environment, $spanResolver);
+
+        if ($subject->type() !== ExpressionType::Enum) {
+            throw new ParseException(
+                $spanResolver($node->cond),
+                'Match expressions are supported only over finite enum subjects; got '.ExpressionDescriptions::describe($subject).'.',
+            );
+        }
+
+        $enumClass = ExpressionDescriptions::enumClass($subject);
+
+        if ($enumClass === null) {
+            throw new ParseException($span, 'Match subject does not resolve to a finite enum class.');
+        }
+
+        $enum = FiniteEnum::fromClass($enumClass);
+        $seen = [];
+        $arms = [];
+
+        foreach ($node->arms as $armNode) {
+            $armSpan = $spanResolver($armNode);
+
+            if ($armNode->conds === null) {
+                throw new ParseException(
+                    $armSpan,
+                    "Default match branch is unsupported for finite enum {$enum->class}; enumerate every case explicitly.",
+                );
+            }
+
+            $cases = [];
+
+            foreach ($armNode->conds as $condition) {
+                $conditionSpan = $spanResolver($condition);
+                $caseExpression = $this->parseExpressionNode($condition, $environment, $spanResolver);
+
+                if (! $caseExpression instanceof EnumCaseReference) {
+                    throw new ParseException(
+                        $conditionSpan,
+                        "Unsupported match branch for finite enum {$enum->class}: expected a case reference of {$enum->class}, got "
+                        .ExpressionDescriptions::describe($caseExpression).'.',
+                    );
+                }
+
+                if ($caseExpression->enumClass !== $enum->class) {
+                    throw new ParseException(
+                        $conditionSpan,
+                        "Unsupported match branch {$caseExpression->label()} for finite enum {$enum->class}; cases must belong to {$enum->class}.",
+                    );
+                }
+
+                if (isset($seen[$caseExpression->caseName])) {
+                    throw new ParseException(
+                        $conditionSpan,
+                        "Duplicate match branch for {$caseExpression->label()}; first branch at {$seen[$caseExpression->caseName]}.",
+                    );
+                }
+
+                $seen[$caseExpression->caseName] = $conditionSpan->format();
+                $cases[] = $caseExpression;
+            }
+
+            $result = $this->parseExpressionNode($armNode->body, $environment, $spanResolver);
+            $arms[] = new MatchArm($cases, $result, $armSpan);
+        }
+
+        $missing = array_values(array_filter(
+            $enum->cases,
+            static fn ($case): bool => ! isset($seen[$case->name]),
+        ));
+
+        if ($missing !== []) {
+            $detail = implode(', ', array_map(
+                static fn ($case): string => $case->describe(),
+                $missing,
+            ));
+
+            throw new ParseException(
+                $span,
+                "Match expression on {$enum->class} is not exhaustive; missing ".count($missing)." case(s): {$detail}.",
+            );
+        }
+
+        try {
+            return new MatchExpression($subject, $arms, $span);
+        } catch (\InvalidArgumentException $exception) {
+            throw new ParseException($span, $exception->getMessage());
+        }
     }
 
     private function parseBinary(BinaryOp $node, VariableEnvironment $environment, callable $spanResolver, SourceSpan $span): Expression

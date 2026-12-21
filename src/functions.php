@@ -69,6 +69,16 @@ if (! function_exists(__NAMESPACE__.'\integer')) {
     }
 }
 
+if (! function_exists(__NAMESPACE__.'\finiteEnum')) {
+    /**
+     * Declares a variable ranging over every case of a finite PHP enum.
+     */
+    function finiteEnum(string $enumClass): VariableDeclaration
+    {
+        return VariableDeclaration::finiteEnum($enumClass);
+    }
+}
+
 if (! function_exists(__NAMESPACE__.'\boolean')) {
     /**
      * Declares a Boolean variable for forAll().

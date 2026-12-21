@@ -19,9 +19,24 @@ final readonly class BinaryExpression implements Expression
             throw new ExpressionTypeException(sprintf(
                 'Operator %s cannot combine %s and %s.',
                 $operator->value,
-                $leftType->value,
-                $rightType->value,
+                ExpressionDescriptions::describe($left),
+                ExpressionDescriptions::describe($right),
             ));
+        }
+
+        if ($leftType === ExpressionType::Enum
+            && in_array($operator, [BinaryOperator::Equal, BinaryOperator::NotEqual], true)) {
+            $leftEnum = ExpressionDescriptions::enumClass($left);
+            $rightEnum = ExpressionDescriptions::enumClass($right);
+
+            if ($leftEnum !== $rightEnum) {
+                throw new ExpressionTypeException(sprintf(
+                    'Operator %s cannot compare strict enum identities %s and %s.',
+                    $operator->value,
+                    (string) $leftEnum,
+                    (string) $rightEnum,
+                ));
+            }
         }
     }
 

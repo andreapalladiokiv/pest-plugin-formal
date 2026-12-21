@@ -33,6 +33,12 @@ final readonly class SmtLibEncoder
         $declarations = [];
 
         foreach ($property->bindings as $index => $binding) {
+            if ($binding->type === ExpressionType::Enum) {
+                throw new InvalidArgumentException(
+                    "SMT encoding does not support finite enum binding {$binding->name} ({$binding->enumClass}); use Lean obligations for finite enums.",
+                );
+            }
+
             $sanitized = preg_replace('/[^A-Za-z0-9_]/', '_', $binding->name) ?? 'x';
             $sanitized = trim($sanitized, '_');
 

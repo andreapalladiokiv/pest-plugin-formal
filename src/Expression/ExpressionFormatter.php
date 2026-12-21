@@ -25,6 +25,22 @@ final class ExpressionFormatter
             return '$'.$expression->name;
         }
 
+        if ($expression instanceof EnumCaseReference) {
+            return '\\'.$expression->enumClass.'::'.$expression->caseName;
+        }
+
+        if ($expression instanceof MatchExpression) {
+            $arms = array_map(
+                static fn (MatchArm $arm): string => implode(', ', array_map(
+                    static fn (EnumCaseReference $case): string => self::format($case),
+                    $arm->cases,
+                )).' => '.self::format($arm->result),
+                $expression->arms,
+            );
+
+            return 'match ('.self::format($expression->subject).') { '.implode(', ', $arms).' }';
+        }
+
         if ($expression instanceof BinaryExpression) {
             return sprintf(
                 '(%s %s %s)',

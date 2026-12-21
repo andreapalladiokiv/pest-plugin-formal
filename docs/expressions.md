@@ -56,3 +56,45 @@ See [php-semantics.md](php-semantics.md) and
 [ADR 0001](adr/0001-php-source-translation.md) for the observed PHP 8.4
 bounds, overflow promotion, strict typing, exception paths and the no-go
 decision for automatic source translation.
+
+## Finite enums and exhaustive match
+
+A PHP enum can be declared as a finite variable domain with
+`finiteEnum(EnumClass::class)`:
+
+```php
+use function Pest\Formal\finiteEnum;
+
+prove('a valid transition never leaves a terminal refund')
+    ->forAll(
+        state: finiteEnum(PaymentState::class),
+        next: finiteEnum(PaymentState::class),
+    )
+    ->assuming(fn ($state, $next) => match ($state) {
+        PaymentState::Pending => $next === PaymentState::Authorized,
+        PaymentState::Authorized => $next === PaymentState::Captured,
+        PaymentState::Captured => $next === PaymentState::Refunded,
+        PaymentState::Refunded => false,
+    })
+    ->that(fn ($state, $next) => $state !== PaymentState::Refunded);
+```
+
+Every enum case becomes a distinct Lean constructor (`PaymentState.pending`,
+`PaymentState.refunded`, and so on), derived with decidable equality. Strict
+case identity is preserved: `===` and `!==` compare enum cases only within the
+same PHP enum class, and comparing cases from two different enums is rejected
+rather than approximated through backing scalar values.
+
+`match ($state) { ... }` is supported only for finite enum subjects and must
+enumerate every declared case explicitly at the match's own nesting level. The
+parser reports missing cases (including the source location of each missing
+case declaration, which catches a newly added enum case in a stale match),
+duplicate branches, branches from another enum, non-enum branch conditions,
+and `default` branches with the offending `file:line:column`. Branch results
+must have one consistent type; a finite enum-returning match preserves its
+enum class identity. Each exhaustive match is compiled into a Lean `match`
+over the generated inductive so real Lean proof checking covers every branch.
+
+Model replay uses the same strict identity through `DeclaredSemantics`, and
+the finite payment state machine example is also stated in
+`lean/Formal/Payment.lean`.
