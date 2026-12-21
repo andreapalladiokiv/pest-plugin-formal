@@ -59,7 +59,7 @@ it('compares actual PHP translation and reporting against the Lean model through
     $fixture = selfVerificationFixture();
 
     expect($fixture->version)->toBe(1);
-    expect($fixture->translationSamples)->toHaveCount(3);
+    expect($fixture->translationSamples)->toHaveCount(4);
     expect($fixture->reportingSamples)->toHaveCount(11);
 
     $refund = $fixture->translationSamples[0];
@@ -69,21 +69,25 @@ it('compares actual PHP translation and reporting against the Lean model through
     );
     expect($refund->assignments)->toHaveCount(3);
 
+    $hygienic = $fixture->translationSamples[3];
+    expect($hygienic->name)->toBe('hygienic-underscores');
+    expect($hygienic->expectedProposition)->toContain('(v0_x : Int) (v1_x : Int) (v2_x : Int) (v3_v0_x : Int)');
+
     $report = (new SelfVerificationConformanceRunner)->run(
         $fixture,
         selfVerificationImplementation(),
     );
 
     expect($report->isSuccessful())->toBeTrue($report->describe());
-    expect($report->translationSamples)->toBe(3);
-    expect($report->matchedTranslations)->toBe(3);
-    expect($report->assignmentSamples)->toBe(7);
-    expect($report->matchedAssignments)->toBe(7);
+    expect($report->translationSamples)->toBe(4);
+    expect($report->matchedTranslations)->toBe(4);
+    expect($report->assignmentSamples)->toBe(9);
+    expect($report->matchedAssignments)->toBe(9);
     expect($report->reportingSamples)->toBe(11);
     expect($report->matchedReports)->toBe(11);
     expect($report->failures)->toBe([]);
     expect($report->summary())->toBe(
-        'Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
+        'Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched (sampled PHP conformance; separate from universally quantified Lean model proofs)',
     );
     $report->assertPassed();
 });
@@ -213,7 +217,7 @@ it('passes the green self-verification fixture and exposes a red-test failure ob
     $greenOutput = $green->getOutput().$green->getErrorOutput();
 
     expect($green->getExitCode())->toBe(0, $greenOutput);
-    expect($greenOutput)->toContain('Self-verification conformance: 3/3 translation samples, 7/7 assignment samples, 11/11 reporting samples matched');
+    expect($greenOutput)->toContain('Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 11/11 reporting samples matched');
 
     $fixture = selfVerificationFixture();
     $base = selfVerificationImplementation();

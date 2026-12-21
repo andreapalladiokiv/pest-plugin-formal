@@ -96,10 +96,26 @@ def boolExprToJson : BoolExpr → Lean.Json
         ("right", boolExprToJson right)
       ]
 
+def isHygienicIdentifierChar (c : Char) : Bool :=
+  let n := c.toNat
+  n == 95 || (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+
+/-- Same canonical sanitization as `LeanObligationGenerator::hygienicNames`:
+replace characters outside `[A-Za-z0-9_]` with `_`, trim surrounding `_`,
+and fall back to `x` when empty. Index prefixes keep distinct bindings unique. -/
+def sanitizeHygienicName (name : String) : String :=
+  let mapped := name.toList.map (fun c => if isHygienicIdentifierChar c then c else '_')
+  let trimmed := (mapped.dropWhile (fun c => c == '_')).reverse.dropWhile (fun c => c == '_')
+  let text := String.ofList trimmed.reverse
+  if text.isEmpty then "x" else text
+
+def hygienicBinderName (index : Nat) (name : String) : String :=
+  s!"v{index}_{sanitizeHygienicName name}"
+
 def hygienicPairsAux : Nat → List BindingSpec → List (String × String)
   | _, [] => []
   | index, binding :: rest =>
-      (binding.name, s!"v{index}_{binding.name}") :: hygienicPairsAux (index + 1) rest
+      (binding.name, hygienicBinderName index binding.name) :: hygienicPairsAux (index + 1) rest
 
 def hygienicPairs (bindings : List BindingSpec) : List (String × String) :=
   hygienicPairsAux 0 bindings
@@ -107,7 +123,7 @@ def hygienicPairs (bindings : List BindingSpec) : List (String × String) :=
 def renderedBindingsAux : Nat → List BindingSpec → List (String × String × String)
   | _, [] => []
   | index, binding :: rest =>
-      (binding.name, s!"v{index}_{binding.name}", binding.leanType) ::
+      (binding.name, hygienicBinderName index binding.name, binding.leanType) ::
         renderedBindingsAux (index + 1) rest
 
 def assignmentOf (sample : SampleAssignment) : Assignment :=
@@ -254,6 +270,32 @@ def literalAssignments : List SampleAssignment := [
     bools := [("flag", true)] }
 ]
 
+def hygienicBindings : List BindingSpec := [
+  { name := "_x", jsonType := "integer", leanType := "Int" },
+  { name := "x", jsonType := "integer", leanType := "Int" },
+  { name := "__x__", jsonType := "integer", leanType := "Int" },
+  { name := "v0_x", jsonType := "integer", leanType := "Int" }
+]
+
+def hygienicAssumption : BoolExpr :=
+  .and
+    (.compare .le (.var "_x") (.var "x"))
+    (.and
+      (.compare .le (.var "x") (.var "__x__"))
+      (.compare .le (.var "__x__") (.var "v0_x")))
+
+def hygienicConclusion : BoolExpr :=
+  .compare .le (.var "x") (.var "v0_x")
+
+def hygienicAssignments : List SampleAssignment := [
+  { name := "ordered",
+    ints := [("_x", 1), ("x", 2), ("__x__", 3), ("v0_x", 4)],
+    bools := [] },
+  { name := "violating",
+    ints := [("_x", 1), ("x", 4), ("__x__", 3), ("v0_x", 5)],
+    bools := [] }
+]
+
 def reportingTargetDeclaration : String :=
   "PestFormalGenerated.obligation_27afab32a7f882d2"
 
@@ -327,7 +369,9 @@ def fixtureJson : Lean.Json :=
       translationSampleJson "mixed-boolean" mixedBindings mixedAssumption
         mixedConclusion mixedAssignments,
       translationSampleJson "boolean-literals" literalBindings literalAssumption
-        literalConclusion literalAssignments
+        literalConclusion literalAssignments,
+      translationSampleJson "hygienic-underscores" hygienicBindings hygienicAssumption
+        hygienicConclusion hygienicAssignments
     ]),
     ("reportingSamples", Lean.Json.arr (reportingSamples.map reportingSampleJson).toArray)
   ]
