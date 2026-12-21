@@ -46,8 +46,11 @@ transfer id instead of declining it; it exits `1` with
   `LedgerMappingProvider`; nested value objects are checked by
   `ValueObjectSemantics` and verified by `ValueObjectLeanVerifier` in Lean.
 - **Contracts:** `TransferPolicy::buildTransaction` declares `Requires` and
-  `Ensures` attributes over mapped nested value objects and is validated both
-  through `domainContract()` and the optional PHPStan rule;
+  `Ensures` attributes over mapped nested value objects, including positive
+  transfer id, distinct debit/credit accounts, matching positive amounts and
+  currency, and is validated both through `domainContract()` and the optional
+  PHPStan rule; tests also check that inputs satisfying the preconditions
+  build a `Transaction` while invalid id/same-account inputs throw.
   `TransferLimits::remainingAfter` is declared with the Pest `contract()`
   helper.
 - **Proofs:** local Lean theorems in `lean/lean/Ledger.lean` prove posting

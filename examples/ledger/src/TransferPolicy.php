@@ -14,6 +14,8 @@ use Pest\Formal\Contract\Requires;
  */
 final class TransferPolicy
 {
+    #[Requires('$id > 0')]
+    #[Requires('$debit->account !== $credit->account')]
     #[Requires('$debit->amount->currency === $credit->amount->currency')]
     #[Requires('$debit->amount->minorUnits > 0')]
     #[Requires('$debit->amount->minorUnits === $credit->amount->minorUnits')]

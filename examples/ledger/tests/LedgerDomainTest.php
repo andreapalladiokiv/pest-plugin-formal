@@ -169,9 +169,21 @@ it('discovers Pest-declared and attribute contracts with equivalent source-spann
     $validator = new DomainContractValidator($registry);
     $report = $validator->validate(TransferPolicy::class, 'buildTransaction');
     expect($report->isValid())->toBeTrue($report->describe());
-    expect($report->clauseCount)->toBe(6);
+    expect($report->clauseCount)->toBe(8);
     expect($report->parameters['debit']->describe())->toContain(Entry::class);
     expect($report->result?->describe())->toContain(Transaction::class);
+
+    $debit = new Entry(Account::Cash, new Money(2500, Currency::USD));
+    $credit = new Entry(Account::Revenue, new Money(2500, Currency::USD));
+    $transaction = (new TransferPolicy)->buildTransaction(7, $debit, $credit);
+    expect($transaction->id)->toBe(7);
+    expect($transaction->debit)->toBe($debit);
+    expect($transaction->credit)->toBe($credit);
+
+    expect(fn () => (new TransferPolicy)->buildTransaction(0, $debit, $credit))
+        ->toThrow(InvalidArgumentException::class, 'Transaction id must be positive.');
+    expect(fn () => (new TransferPolicy)->buildTransaction(7, $debit, new Entry(Account::Cash, new Money(2500, Currency::USD))))
+        ->toThrow(InvalidArgumentException::class, 'accounts must differ');
 });
 
 it('rejects misspelled fields, stale enum cases and incompatible operands with locations', function (): void {
