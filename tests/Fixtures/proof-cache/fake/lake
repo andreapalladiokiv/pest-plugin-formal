@@ -12,7 +12,11 @@ fi
 if [ "$1" = "env" ]; then
     printf 'inspect %s\n' "$marker" >> "$log"
     sleep "${PEST_FORMAL_TEST_SLEEP:-0}"
-    expected="${PEST_FORMAL_EXPECTED:-2 + 2 = 4}"
+    if [ -n "${PEST_FORMAL_EXPECTED_FILE:-}" ]; then
+        expected="$(cat "$PEST_FORMAL_EXPECTED_FILE")"
+    else
+        expected="${PEST_FORMAL_EXPECTED:-2 + 2 = 4}"
+    fi
     printf 'PEST_FORMAL_JSON:{"status":"ok","kind":"theorem","type":"%s","axioms":["propext"],"expected":{"status":"matches"}}\n' "$expected"
     exit 0
 fi

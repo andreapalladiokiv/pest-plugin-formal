@@ -131,7 +131,18 @@ final class LeanRunner
 
             $environment = $project->environment;
             $environment['PEST_FORMAL_DECLARATION'] = $declaration;
-            $environment['PEST_FORMAL_EXPECTED'] = $expectedProposition ?? false;
+            $environment['PEST_FORMAL_EXPECTED'] = false;
+            $environment['PEST_FORMAL_EXPECTED_FILE'] = false;
+
+            if ($expectedProposition !== null) {
+                $expectedPath = $temporary->path().DIRECTORY_SEPARATOR.'Expected.txt';
+
+                if (file_put_contents($expectedPath, $expectedProposition) === false) {
+                    return $this->failure($project, $declaration, LeanRunStatus::ProcessFailure, "Unable to write expected proposition: {$expectedPath}");
+                }
+
+                $environment['PEST_FORMAL_EXPECTED_FILE'] = $expectedPath;
+            }
 
             $inspect = $this->processes->run(
                 [$lake, 'env', $lean, $driver],

@@ -32,6 +32,43 @@ it('accepts a complete theorem with the expected proposition', function (): void
     expect($result->disallowedAxioms)->toBe([]);
 });
 
+function truthProject(string $name): LeanProject
+{
+    $directory = Tools::buildDirectory($name);
+    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/truth', $directory);
+
+    return new LeanProject($directory, 'Truth');
+}
+
+it('rejects expected propositions containing NUL bytes instead of truncating them', function (string $expected): void {
+    $result = (new TheoremVerifier)->verify(
+        truthProject('verifier-nul-'.md5($expected)),
+        'Truth.alwaysTrue',
+        $expected,
+        cacheEnabled: false,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement, $result->describe());
+    expect($result->isVerified())->toBeFalse();
+    expect($result->inspection?->statementMatches)->toBeNull();
+    expect($result->message)->toContain('could not be elaborated');
+})->with([
+    'True NUL junk' => ["True\0junk"],
+    'False NUL junk' => ["False\0junk"],
+]);
+
+it('still verifies and mismatches valid expected propositions unchanged', function (): void {
+    $verifier = new TheoremVerifier;
+
+    $verified = $verifier->verify(truthProject('verifier-truth-true'), 'Truth.alwaysTrue', 'True', cacheEnabled: false);
+    expect($verified->status)->toBe(VerificationStatus::Verified, $verified->describe());
+    expect($verified->isVerified())->toBeTrue();
+
+    $mismatch = $verifier->verify(truthProject('verifier-truth-false'), 'Truth.alwaysTrue', 'False', cacheEnabled: false);
+    expect($mismatch->status)->toBe(VerificationStatus::StatementMismatch, $mismatch->describe());
+    expect($mismatch->isVerified())->toBeFalse();
+});
+
 it('rejects a missing declaration name', function (): void {
     $result = (new TheoremVerifier)->verify(
         verifierProject('verifier-missing'),

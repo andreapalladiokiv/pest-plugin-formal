@@ -4,7 +4,7 @@ open Lean Elab Command Meta
 
 run_cmd do
   let declName := (← IO.getEnv "PEST_FORMAL_DECLARATION").getD ""
-  let expectedOpt := (← IO.getEnv "PEST_FORMAL_EXPECTED")
+  let expectedFileOpt ← IO.getEnv "PEST_FORMAL_EXPECTED_FILE"
   let name := declName.splitOn "." |>.foldl (fun n part => Name.mkStr n part) Name.anonymous
   let env ← getEnv
   match env.find? name with
@@ -25,9 +25,10 @@ run_cmd do
     let typeStr ← liftTermElabM do
       let e ← instantiateMVars info.type
       pure (toString (← PrettyPrinter.ppExpr e))
-    let expectedJson ← match expectedOpt with
+    let expectedJson ← match expectedFileOpt with
       | none => pure Json.null
-      | some expected =>
+      | some expectedPath =>
+        let expected ← IO.FS.readFile expectedPath
         liftTermElabM do
           let env ← getEnv
           match Parser.runParserCategory env `term expected with

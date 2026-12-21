@@ -29,6 +29,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Lean expected propositions are written to a temporary file and read byte-for-byte
+  by the driver instead of passing through the process environment, so embedded
+  NUL bytes can no longer truncate `True\0junk` into `True`.
 - Duplicate identical Pest/attribute method-contract clauses are collapsed
   before equivalence checks, so a repeated constraint no longer falsely raises
   `ConflictingContractDeclaration`; conflicting clauses still fail closed.
