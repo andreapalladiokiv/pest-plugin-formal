@@ -92,6 +92,7 @@ final class PropertyVerifier
             cacheDirectory: $cacheDirectory,
             cacheEnabled: $cacheEnabled,
             policy: $policy,
+            satisfyingAssignment: $property->satisfyingAssignment,
         );
 
         return match ($satisfiability->status) {

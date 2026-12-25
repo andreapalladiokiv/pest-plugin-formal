@@ -36,6 +36,9 @@ final class ProofDefinition
 
     private ?Closure $conclusionClosure = null;
 
+    /** @var array<string, mixed>|null */
+    private ?array $satisfyingAssignment = null;
+
     public function __construct(
         private readonly string $declaration,
         private ?string $expectedProposition = null,
@@ -129,11 +132,27 @@ final class ProofDefinition
         return $this;
     }
 
+    /**
+     * Supplies a concrete candidate assignment for the property assumptions.
+     * It is rechecked by DeclaredSemantics during verification and is never
+     * accepted unless it satisfies the assumptions under the declared
+     * unbounded-integer semantics.
+     *
+     * @param  array<string, mixed>  $assignments
+     */
+    public function satisfiedBy(array $assignments): self
+    {
+        $this->satisfyingAssignment = $assignments;
+
+        return $this;
+    }
+
     public function isProperty(): bool
     {
         return $this->variableBindings !== null
             || $this->assumptionClosure !== null
-            || $this->conclusionClosure !== null;
+            || $this->conclusionClosure !== null
+            || $this->satisfyingAssignment !== null;
     }
 
     public function property(): \Pest\Formal\Dsl\PropertySpecification
@@ -154,12 +173,16 @@ final class ProofDefinition
             throw new InvalidArgumentException('Property proofs use assuming() and that(); do not combine them with expect().');
         }
 
-        return (new PropertyParser)->parse(
+        $property = (new PropertyParser)->parse(
             $this->declaration,
             $this->variableBindings,
             $this->assumptionClosure,
             $this->conclusionClosure,
         );
+
+        return $this->satisfyingAssignment === null
+            ? $property
+            : $property->satisfiedBy($this->satisfyingAssignment);
     }
 
     public function verify(): VerificationResult
