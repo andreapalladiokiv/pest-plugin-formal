@@ -51,6 +51,46 @@ Generated property proofs use a temporary Lean project pinned to the package's
 `lean-toolchain`. Passing `->in($directory)` on a property proof selects the base
 directory for that temporary project; it does not modify an existing project.
 
+## Satisfying-assignment search and supplied assignments
+
+When the contradiction probe neither proves the assumptions contradictory nor
+decides their satisfiability, the verifier runs a deterministic, bounded
+concrete search for one assignment satisfying the assumptions. Every result
+from search is rechecked by `DeclaredSemantics`; exhausting the deterministic
+candidate set or assignment budget returns no witness, never unsatisfiability.
+
+The search improves on plain depth-first enumeration in three ways:
+
+- **Equality derivation:** integer variables defined by linear equalities are
+  derived from the remaining variables instead of being enumerated
+  independently. For example, `gross === $net + 30 + 7` derives `gross` from
+  `$net`, so candidates such as `$net = 1000` produce the derived value
+  `gross = 1037` even when `1037` is not a literal candidate. Both equality
+  orientations and general affine equalities with a unit coefficient are
+  supported; cyclic or non-unit definitions are left to search.
+- **Balanced candidate ordering:** instead of holding early variables at their
+  first candidate until the budget runs out, the search visits synchronized
+  candidate ranks, single-variable sweeps and diagonal tuples ordered by total
+  candidate rank. For five positive variables it reaches `(1, 1, 1, 1, 1)`
+  immediately rather than burning the budget on assignments with `a = 0`.
+- **Supplied assignment candidate:** `PropertySpecification::satisfiedBy()`,
+  `ProofDefinition::satisfiedBy()` and `PendingProof::satisfiedBy()` accept an
+  optional assignment map, for example
+  `->satisfiedBy(['net' => 1000, 'gross' => 1037])`. It is checked by
+  `DeclaredSemantics` first and is only returned when it satisfies the
+  assumptions; missing, unknown, mistyped or non-satisfying values are rejected
+  and never establish satisfiability. A supplied assignment is a search hint,
+  not part of the property identity/fingerprint, so existing witnesses remain
+  fresh.
+
+```php
+prove('net gross inequality')
+    ->forAll(net: integer(), gross: integer())
+    ->assuming(fn ($net, $gross) => 1000 <= $net && $gross === $net + 30 + 7)
+    ->that(fn ($net, $gross) => $net < $gross)
+    ->satisfiedBy(['net' => 1000, 'gross' => 1037]);
+```
+
 ## Outcomes
 
 - `verified`: Lean checked the implication and the axiom policy passed.
@@ -67,11 +107,17 @@ directory for that temporary project; it does not modify an existing project.
   satisfying assignment rechecked by `DeclaredSemantics`. This includes Lean
   tactic failure on an undecidable/unsupported contradiction form and bounded
   concrete search that did not find a witness. The result fails closed (never
-  `verified`) and is not cached. When bounded search (or another concrete model)
-  finds a satisfying assignment, `DeclaredSemantics` rechecks it and the main
-  verified result is accepted; a probe process/toolchain failure is reported as
-  `process_failure`/`timeout`/`missing_toolchain`, never as verified or cached
-  as a proof.
+  `verified`) and is not cached. The message lists next steps: supply a concrete
+  satisfying assignment (typed properties support `->satisfiedBy([...])`),
+  simplify the assumptions so the contradiction probe can decide them, or use
+  the opt-in Z3 adapter in `Pest\Formal\Smt` to propose a model; every supplied
+  or solver-proposed assignment is still rechecked by `DeclaredSemantics`. When
+  bounded search (or another concrete model) finds a satisfying assignment, the
+  main verified result is accepted; a probe process/toolchain failure is
+  reported as `process_failure`/`timeout`/`missing_toolchain`, never as verified
+  or cached as a proof. Contradictory or impossible assumptions (including the
+  bounded Diophantine regression from #38 and arithmetic contradictions from
+  #39) still never become `verified`.
 
 The existing `TheoremVerifier` and axiom policy are used unchanged for both the
 main obligation and the contradiction probe. The shared satisfiability helper

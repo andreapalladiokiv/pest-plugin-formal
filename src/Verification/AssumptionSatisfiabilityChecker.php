@@ -37,6 +37,7 @@ final readonly class AssumptionSatisfiabilityChecker
 
     /**
      * @param  list<VariableBinding>  $bindings
+     * @param  array<string, mixed>|null  $satisfyingAssignment
      */
     public function check(
         string $name,
@@ -48,8 +49,15 @@ final readonly class AssumptionSatisfiabilityChecker
         ?string $cacheDirectory = null,
         bool $cacheEnabled = true,
         ?AxiomPolicy $policy = null,
+        ?array $satisfyingAssignment = null,
     ): AssumptionSatisfiabilityResult {
-        $property = new PropertySpecification($name, $bindings, $assumption, new BooleanLiteral(true));
+        $property = new PropertySpecification(
+            $name,
+            $bindings,
+            $assumption,
+            new BooleanLiteral(true),
+            $satisfyingAssignment,
+        );
 
         try {
             $probe = $this->generator->contradictionProbe($property);
@@ -122,7 +130,7 @@ final readonly class AssumptionSatisfiabilityChecker
         return new AssumptionSatisfiabilityResult(
             status: AssumptionSatisfiabilityStatus::Unknown,
             probe: $probeResult,
-            message: "The Lean contradiction probe could not decide whether the assumptions for \"{$name}\" are satisfiable, and bounded concrete search did not establish a satisfying assignment; satisfiability is not established, so the property is not reported as verified.",
+            message: "The Lean contradiction probe could not decide whether the assumptions for \"{$name}\" are satisfiable, and bounded concrete search did not establish a satisfying assignment; satisfiability is not established, so the property is not reported as verified. Next steps: supply a concrete satisfying assignment (typed properties support ->satisfiedBy([...])), simplify the assumptions so the contradiction probe can decide them, or use the opt-in Z3 adapter in Pest\\Formal\\Smt to propose a model; any supplied or solver-proposed assignment is still rechecked by DeclaredSemantics.",
         );
     }
 

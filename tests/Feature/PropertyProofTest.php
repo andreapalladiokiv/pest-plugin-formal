@@ -274,6 +274,86 @@ it('reports undecided bounded Diophantine assumptions as satisfiability_unknown 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::SatisfiabilityUnknown);
     expect($result->message)->toContain('satisfiability is not established');
+    expect($result->message)->toContain('->satisfiedBy');
+    expect($result->message)->toContain('Z3');
+    expect($result->message)->toContain('simplify');
+})->group('lean');
+
+it('verifies a sum of five positive variables as a property (#45)', function (): void {
+    $base = Tools::buildDirectory('property-five-positive');
+    $definition = new ProofDefinition('a sum of five positive variables is positive');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+            d: integer(),
+            e: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e
+        )
+        ->that(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a + $b + $c + $d + $e
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies a property whose equality defines gross from net (#45)', function (): void {
+    $base = Tools::buildDirectory('property-defined-gross');
+    $definition = new ProofDefinition('gross defined as net plus 37 is larger than net');
+    $definition
+        ->in($base)
+        ->forAll(
+            net: integer(),
+            gross: integer(),
+        )
+        ->assuming(
+            fn ($net, $gross) =>
+                1000 <= $net && $gross === $net + 30 + 7
+        )
+        ->that(
+            fn ($net, $gross) =>
+                $net < $gross
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it (#45)', function (): void {
+    $base = Tools::buildDirectory('property-supplied-assignment');
+    $definition = new ProofDefinition('a supplied Diophantine assignment establishes satisfiability');
+    $definition
+        ->in($base)
+        ->forAll(
+            x: integer(),
+            y: integer(),
+        )
+        ->assuming(
+            fn ($x, $y) =>
+                $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
+                + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y === 1000000007
+        )
+        ->that(
+            fn ($x, $y) =>
+                true
+        )
+        ->satisfiedBy(['x' => 90909088, 'y' => 3]);
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
