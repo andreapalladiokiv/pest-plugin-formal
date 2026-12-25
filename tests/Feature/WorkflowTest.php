@@ -9,7 +9,12 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
     $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
+    expect($workflow)->toContain("on:\n  push:\n  pull_request:\n")
+        ->not->toContain('  release-1.0:')
+        ->not->toMatch('/^    if:/m');
+
     foreach ([
+        'workflow-lint:',
         'php-and-lean:',
         'self-verification-independent:',
         'clean-consumer:',
@@ -20,7 +25,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'domain-contracts:',
         'examples:',
         'compatibility-matrix:',
-        'release-1.0:',
+        'release-1-0:',
         'release-candidate:',
     ] as $job) {
         expect($workflow)->toContain('  '.$job);
@@ -39,6 +44,9 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'php fixtures/release-1.0/validate.php',
         'php scripts/verify-examples.php',
         'php scripts/check-toolchain.php --project=examples/ledger',
+        'rhysd/actionlint/releases/download/v1.7.7',
+        '023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757',
+        '$RUNNER_TEMP/actionlint-bin/actionlint .github/workflows/ci.yml',
         "php: ['8.4', '8.5']",
         'Pest 5.4',
         'Lean v4.37.1',

@@ -64,7 +64,10 @@ Stable fields:
   `replay` (command plus hint). Evidence kinds are `lean_proof`, `model_proof`,
   `translated_obligation`, `sampled_php_check`, `counterexample`, `conformance`
   and `domain_contract`; report details are encoded by `ReportCheck` and never
-  upgrade sampled or experimental evidence to a proof.
+  upgrade sampled or experimental evidence to a proof. Model-evidence statuses
+  include `specification_consistent`, which is accepted only with
+  `passed = false`; contract model evidence never claims a PHP method body or
+  result was verified and cannot be serialized as a passing `proven` verdict.
 - `selection` records the manifest path and optional filter; `error` is set for
   usage/manifest errors or an empty selection.
 - Report output is deterministic (no timestamps) so identical runs diff cleanly.

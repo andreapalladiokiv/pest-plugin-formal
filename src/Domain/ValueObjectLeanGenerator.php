@@ -233,16 +233,19 @@ final class ValueObjectLeanGenerator
 
         foreach ($mapping->fields as $field) {
             $base = preg_replace('/[^A-Za-z0-9_]/', '_', $field->name) ?? 'field';
-            $base = lcfirst(trim($base, '_'));
+            $base = trim($base, '_');
 
-            if ($base === '' || preg_match('/^[0-9]/', $base) === 1) {
+            if ($base === '') {
+                $base = 'field';
+            } else {
+                $base = lcfirst($base);
+            }
+
+            if (preg_match('/^[0-9]/', $base) === 1) {
                 $base = 'field_'.$base;
             }
 
-            if (in_array($base, self::LEAN_RESERVED, true)) {
-                $base .= '_';
-            }
-
+            $base = 'field_'.$base;
             $candidate = $base;
 
             while (isset($used[$candidate])) {
@@ -291,11 +294,4 @@ final class ValueObjectLeanGenerator
             ."  cases b\n"
             ."  simp_all\n";
     }
-
-    private const array LEAN_RESERVED = [
-        'match', 'with', 'fun', 'let', 'in', 'if', 'then', 'else', 'where',
-        'do', 'by', 'sorry', 'true', 'false', 'Type', 'Prop', 'Sort', 'end',
-        'have', 'show', 'from', 'at', 'as', 'open', 'import', 'namespace',
-        'structure', 'inductive', 'theorem', 'def', 'example',
-    ];
 }

@@ -21,4 +21,5 @@ enum VerificationStatus: string
     case ContradictoryAssumptions = 'contradictory_assumptions';
     case DisallowedAxiom = 'disallowed_axiom';
     case ProcessFailure = 'process_failure';
+    case SatisfiabilityUnknown = 'satisfiability_unknown';
 }

@@ -1,11 +1,12 @@
 # Verification outcomes and portable witnesses
 
-Pest Formal separates proof, search and concrete execution with six outcome
+Pest Formal separates proof, search and concrete execution with seven outcome
 statuses in `Pest\Formal\Verification\VerificationOutcomeStatus`:
 
 | Status | Meaning |
 | --- | --- |
 | `proven` | Universal proof evidence was checked (Lean + axiom policy). |
+| `specification_consistent` | Only contract specification consistency was established (`Requires` imply `Ensures` over the typed model); never `proven`, never a PHP method proof, and not a successful method-contract verdict (`isSuccessful()`/report `passed` remain false). |
 | `refuted` | A concrete witness replayed as a violation of the declared semantics. |
 | `unknown` | Neither proof nor refutation was established (for example a failed tactic or exhausted bounded search). |
 | `timeout` | A verification or search step hit its explicit timeout. |

@@ -165,7 +165,7 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
                 span: $source->span,
             );
 
-            $evidenceResult = $this->reporter->modelProof(
+            $evidenceResult = $this->reporter->propertyProof(
                 $this->contract,
                 $this->property,
                 $this->verifiedResult($declaration, $proposition, $evidence['axioms']),
@@ -230,7 +230,7 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
         string $proposition,
         array $axioms,
     ): string {
-        $evidence = $this->reporter->modelProof($this->contract, $this->property, $result);
+        $evidence = $this->reporter->propertyProof($this->contract, $this->property, $result);
 
         return $evidence->status->value;
     }

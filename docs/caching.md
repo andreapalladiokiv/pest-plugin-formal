@@ -28,8 +28,14 @@ If any input cannot be established unambiguously — missing project directory,
 missing `lean-toolchain`, missing lakefile, unresolved source or import,
 unreadable source file, or unresolvable Lean/Lake executable — the fingerprint
 is marked incomplete and the cache is bypassed completely: no lookup and no
-write occurs. Timeouts, missing toolchains and process failures are never
-stored, so transient environment failures cannot become stale proof evidence.
+write occurs. Timeouts, missing toolchains, process failures and
+`satisfiability_unknown` are never stored, so transient environment failures
+cannot become stale proof evidence. Elaboration failures are cached only when
+they carry Lean error diagnostics for source files in the checked project;
+killed processes, I/O or environment errors (for example `no space left on
+device`) and unrecognized build failures are reported as `process_failure`,
+not `elaboration_failed`/`proof_failed`, and are recomputed on the next run.
+Cached `proof_failed` results retain their `cacheKey` and `cacheHit` metadata.
 
 ## Atomic writes, checksums and locking
 

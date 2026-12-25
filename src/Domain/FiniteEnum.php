@@ -23,6 +23,10 @@ use ReflectionEnum;
   */
 final class FiniteEnum
 {
+    public const string LEAN_TYPE_PREFIX = 'PestFormalEnum_';
+
+    public const string LEAN_CONSTRUCTOR_PREFIX = 'case_';
+
     /** @var array<string, self> */
     private static array $cache = [];
 
@@ -209,7 +213,7 @@ final class FiniteEnum
                 $sanitized = 'Enum_'.$sanitized;
             }
 
-            $this->leanTypeName = ucfirst($sanitized);
+            $this->leanTypeName = self::LEAN_TYPE_PREFIX.ucfirst($sanitized);
         }
 
         return $this->leanTypeName;
@@ -225,16 +229,18 @@ final class FiniteEnum
             foreach ($this->cases as $case) {
                 $base = preg_replace('/[^A-Za-z0-9_]/', '_', $case->name) ?? 'case';
                 $base = trim($base, '_');
-                $base = strtoupper($base) === $base ? strtolower($base) : lcfirst($base);
 
-                if ($base === '' || preg_match('/^[0-9]/', $base) === 1) {
+                if ($base === '') {
+                    $base = 'case';
+                } else {
+                    $base = strtoupper($base) === $base ? strtolower($base) : lcfirst($base);
+                }
+
+                if (preg_match('/^[0-9]/', $base) === 1) {
                     $base = 'case_'.$base;
                 }
 
-                if (in_array($base, self::LEAN_RESERVED, true)) {
-                    $base .= '_';
-                }
-
+                $base = self::LEAN_CONSTRUCTOR_PREFIX.$base;
                 $candidate = $base;
 
                 while (isset($used[$candidate])) {
@@ -273,10 +279,4 @@ final class FiniteEnum
 
         return implode("\n", $lines);
     }
-
-    private const array LEAN_RESERVED = [
-        'match', 'with', 'fun', 'let', 'in', 'if', 'then', 'else', 'where',
-        'do', 'by', 'sorry', 'true', 'false', 'Type', 'Prop', 'Sort', 'end',
-        'have', 'show', 'from', 'at', 'as', 'open', 'import', 'namespace',
-    ];
 }

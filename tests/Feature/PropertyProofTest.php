@@ -201,3 +201,208 @@ it('proves and probes Boolean obligation shapes with simp_all and omega', functi
     expect($invalidResult->isVerified())->toBeFalse();
     expect($invalidResult->status)->not->toBe(VerificationStatus::ContradictoryAssumptions);
 })->group('lean');
+
+it('never turns a killed contradiction probe into a cached proof and accepts only rechecked satisfiability', function (): void {
+    $base = Tools::buildDirectory('property-probe-killed');
+    $realLake = (new \Pest\Formal\Lean\ProcessRunner)->resolveExecutable('lake', Tools::root());
+    expect($realLake)->not->toBeNull();
+
+    $fakeBin = $base.'/fake-bin';
+    Tools::ensureDirectory($fakeBin);
+    $stateFile = $base.'/killed-once';
+    file_put_contents(
+        $fakeBin.'/lake',
+        "#!/bin/sh\n"
+        ."if [ \"\$1\" = \"build\" ] && grep -q 'Generated contradiction probe' \"\$PWD/lean/GeneratedObligation.lean\" 2>/dev/null && [ ! -f ".escapeshellarg($stateFile)." ]; then\n"
+        ."  touch ".escapeshellarg($stateFile)."\n"
+        ."  kill -9 \$\$\n"
+        ."fi\n"
+        .'exec '.escapeshellarg((string) $realLake).' "$@"'."\n",
+    );
+    chmod($fakeBin.'/lake', 0o755);
+
+    $bindings = [new VariableBinding('x', ExpressionType::Integer)];
+    $assumption = fn ($x) => 0 < $x && $x < 0;
+    $conclusion = fn ($x) => $x === 5;
+    $property = (new PropertyParser)->parse('killed contradiction probe', $bindings, $assumption, $conclusion);
+    $cache = $base.'/cache';
+    $previousPath = getenv('PATH');
+    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+
+    try {
+        $killed = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/first',
+            cacheDirectory: $cache,
+        );
+        expect($killed->isVerified())->toBeFalse();
+        expect($killed->status)->toBe(VerificationStatus::ProcessFailure);
+        expect($killed->message)->toContain('process failed');
+
+        $recovered = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/second',
+            cacheDirectory: $cache,
+        );
+        expect($recovered->isVerified())->toBeFalse();
+        expect($recovered->status)->toBe(VerificationStatus::ContradictoryAssumptions);
+    } finally {
+        if (is_string($previousPath)) {
+            putenv('PATH='.$previousPath);
+        } else {
+            putenv('PATH');
+        }
+    }
+})->group('lean');
+
+it('reports undecided bounded Diophantine assumptions as satisfiability_unknown instead of verified', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $assumption = fn ($x, $y) =>
+        27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
+        && $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y <= 45
+        && -10 <= $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y
+        && $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4;
+    $conclusion = fn ($x, $y) => $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4;
+    $property = (new PropertyParser)->parse('undecided bounded Diophantine assumptions', $bindings, $assumption, $conclusion);
+    $base = Tools::buildDirectory('property-diophantine-satisfiability');
+
+    $result = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base, cacheEnabled: false);
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::SatisfiabilityUnknown);
+    expect($result->message)->toContain('satisfiability is not established');
+})->group('lean');
+
+it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
+    $base = Tools::buildDirectory('property-temporary-build-failure');
+    $realLake = (new \Pest\Formal\Lean\ProcessRunner)->resolveExecutable('lake', Tools::root());
+    expect($realLake)->not->toBeNull();
+
+    $fakeBin = $base.'/fake-bin';
+    Tools::ensureDirectory($fakeBin);
+    $stateFile = $base.'/failed-once';
+    file_put_contents(
+        $fakeBin.'/lake',
+        "#!/bin/sh\n"
+        ."if [ \"\$1\" = \"build\" ] && [ ! -f ".escapeshellarg($stateFile)." ]; then\n"
+        ."  touch ".escapeshellarg($stateFile)."\n"
+        ."  echo 'error: no space left on device' >&2\n"
+        ."  exit 1\n"
+        ."fi\n"
+        .'exec '.escapeshellarg((string) $realLake).' "$@"'."\n",
+    );
+    chmod($fakeBin.'/lake', 0o755);
+
+    $bindings = [new VariableBinding('x', ExpressionType::Integer)];
+    $assumption = fn ($x) => 0 < $x;
+    $conclusion = fn ($x) => 0 <= $x;
+    $property = (new PropertyParser)->parse('temporary toolchain failure', $bindings, $assumption, $conclusion);
+    $cache = $base.'/cache';
+    $previousPath = getenv('PATH');
+    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+
+    try {
+        $failed = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/first',
+            cacheDirectory: $cache,
+        );
+        expect($failed->isVerified())->toBeFalse();
+        expect($failed->status)->toBe(VerificationStatus::ProcessFailure);
+        expect($failed->message)->toContain('process failed')
+            ->toContain('no space left on device');
+        expect($failed->isCacheHit())->toBeFalse();
+        expect($failed->cacheKey)->toBeNull();
+
+        $recovered = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/second',
+            cacheDirectory: $cache,
+        );
+        expect($recovered->isVerified())->toBeTrue($recovered->describe());
+        expect($recovered->status)->toBe(VerificationStatus::Verified);
+        expect($recovered->isCacheHit())->toBeFalse();
+
+        $cached = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/third',
+            cacheDirectory: $cache,
+        );
+        expect($cached->isVerified())->toBeTrue($cached->describe());
+        expect($cached->isCacheHit())->toBeTrue();
+        expect($cached->cacheKey)->toBe($recovered->cacheKey);
+    } finally {
+        if (is_string($previousPath)) {
+            putenv('PATH='.$previousPath);
+        } else {
+            putenv('PATH');
+        }
+    }
+})->group('lean');
+
+it('preserves cache metadata when a tactic-failed property result is cached', function (): void {
+    $base = Tools::buildDirectory('property-proof-failed-cache');
+    $bindings = [new VariableBinding('x', ExpressionType::Integer)];
+    $assumption = fn ($x) => 0 <= $x;
+    $conclusion = fn ($x) => $x < 0;
+    $property = (new PropertyParser)->parse('unprovable cached property', $bindings, $assumption, $conclusion);
+    $cache = $base.'/cache';
+
+    $cold = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base.'/cold', cacheDirectory: $cache);
+    expect($cold->status)->toBe(VerificationStatus::ProofFailed);
+    expect($cold->isCacheHit())->toBeFalse();
+    expect($cold->cacheKey)->not->toBeNull();
+
+    $warm = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base.'/warm', cacheDirectory: $cache);
+    expect($warm->status)->toBe(VerificationStatus::ProofFailed);
+    expect($warm->isCacheHit())->toBeTrue();
+    expect($warm->cacheKey)->toBe($cold->cacheKey);
+})->group('lean');
+
+
+it('reports generated Lean source that does not compile as elaboration_failed instead of proof_failed', function (): void {
+    $base = Tools::buildDirectory('property-generated-elaboration-failure');
+    $fakeBin = $base.'/fake-bin';
+    Tools::ensureDirectory($fakeBin);
+    $script = <<<'SH'
+#!/bin/sh
+if [ "$1" = "build" ]; then
+  echo 'error: lean/GeneratedObligation.lean:5:2: Unknown identifier `brokenGenerated`' >&2
+  exit 1
+fi
+exit 0
+SH;
+    file_put_contents($fakeBin.'/lake', $script."\n");
+    chmod($fakeBin.'/lake', 0o755);
+
+    $bindings = [new VariableBinding('x', ExpressionType::Integer)];
+    $assumption = fn ($x) => 0 <= $x;
+    $conclusion = fn ($x) => $x >= 0;
+    $property = (new PropertyParser)->parse('invalid generated source', $bindings, $assumption, $conclusion);
+    $previousPath = getenv('PATH');
+    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+
+    try {
+        $result = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/project',
+            cacheEnabled: false,
+        );
+    } finally {
+        if (is_string($previousPath)) {
+            putenv('PATH='.$previousPath);
+        } else {
+            putenv('PATH');
+        }
+    }
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::ElaborationFailed);
+    expect($result->status)->not->toBe(VerificationStatus::ProofFailed);
+    expect($result->message)->not->toContain('could not prove');
+    expect($result->diagnostics)->not->toBeEmpty();
+    expect($result->diagnostics[0]->message)->toContain('Unknown identifier');
+})->group('lean');

@@ -12,6 +12,8 @@ use Pest\Formal\Expression\SourceSpan;
  */
 final readonly class ValueObjectMapping
 {
+    public const string LEAN_TYPE_PREFIX = 'PestFormalValueObject_';
+
     /**
      * @param  list<ValueObjectField>  $fields
      */
@@ -79,7 +81,12 @@ final readonly class ValueObjectMapping
 
     public function leanTypeName(): string
     {
-        $sanitized = preg_replace('/[^A-Za-z0-9_]/', '_', $this->shortName) ?? 'ValueObject';
+        return self::leanTypeNameForShortName($this->shortName);
+    }
+
+    public static function leanTypeNameForShortName(string $shortName): string
+    {
+        $sanitized = preg_replace('/[^A-Za-z0-9_]/', '_', $shortName) ?? 'ValueObject';
         $sanitized = trim($sanitized, '_');
 
         if ($sanitized === '') {
@@ -90,7 +97,7 @@ final readonly class ValueObjectMapping
             $sanitized = 'ValueObject_'.$sanitized;
         }
 
-        return ucfirst($sanitized);
+        return self::LEAN_TYPE_PREFIX.ucfirst($sanitized);
     }
 
     public function describe(): string

@@ -11,6 +11,12 @@ composer install --no-interaction --prefer-dist
 vendor/bin/pest
 ```
 
+For repository-level tests that run from the root `vendor/` without installing
+this example's dependencies, `replay-history.php` accepts an explicit
+`--autoload=<path>` option (for example
+`--autoload=../../vendor/autoload.php`). Standalone runs without that option
+still require `composer install` in this directory.
+
 Replay a history from disk:
 
 ```bash

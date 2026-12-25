@@ -172,7 +172,7 @@ reviewed/tagged commit before any tag or publication.
   review head, while the latest local review-fix commits are unpushed; no tag
   or registry publication was performed.
 - **Not run locally:** PHP 8.5 compatibility matrix and remote GitHub Actions
-  jobs (`self-verification-independent`, compatibility matrix, release-1.0,
+  jobs (`self-verification-independent`, compatibility matrix, release-1-0,
   Z3-enabled main job, etc.). They are defined in `.github/workflows/ci.yml`
   and must be observed green on the reviewed commit before tagging/publishing.
 

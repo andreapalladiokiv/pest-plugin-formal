@@ -83,14 +83,17 @@ prove('a valid transition never leaves a terminal refund')
     ->that(fn ($state, $next) => $state !== PaymentState::Refunded);
 ```
 
-Every enum case becomes a distinct Lean constructor (`PaymentState.pending`,
-`PaymentState.refunded`, and so on), derived with decidable equality. Strict
-case identity is preserved: `===` and `!==` compare enum cases only within the
-same PHP enum class, and comparing cases from two different enums is rejected
-rather than approximated through backing scalar values. An empty finite enum
-domain (an enum with no declared cases) is rejected as an invalid
-specification instead of vacuously proving a universal property over an
-uninhabited domain.
+Every enum case becomes a distinct Lean constructor in a fixed-prefix
+generated type, for example `PestFormalEnum_PaymentState.case_pending` and
+`PestFormalEnum_PaymentState.case_refunded`, derived with decidable equality.
+The `PestFormalEnum_`/`case_` prefixes prevent collisions with Lean keywords,
+core declarations (`Option`, `Type`, and so on) or auto-generated recursor
+declarations such as `Kind.rec`. Strict case identity is preserved: `===` and
+`!==` compare enum cases only within the same PHP enum class, and comparing
+cases from two different enums is rejected rather than approximated through
+backing scalar values. An empty finite enum domain (an enum with no declared
+cases) is rejected as an invalid specification instead of vacuously proving a
+universal property over an uninhabited domain.
 
 `match ($state) { ... }` is supported only for finite enum subjects and must
 enumerate every declared case explicitly at the match's own nesting level. The

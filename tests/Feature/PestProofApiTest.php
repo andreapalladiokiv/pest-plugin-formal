@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Pest\Formal\Proof\ProofDefinition;
 use Pest\Formal\Tests\Support\Tools;
+use Pest\Formal\Verification\VerificationStatus;
 use Symfony\Component\Process\Process;
 
 uses()->group('lean');
@@ -44,6 +45,37 @@ function runQuickstartPest(string $fixture, array $arguments = []): Process
         ...$arguments,
     ], $fixture, 180);
 }
+
+it('runs the README quickstart proof example from its documented project directory', function (): void {
+    $root = Tools::root();
+    $readme = (string) file_get_contents($root.'/README.md');
+
+    expect(preg_match('/```php\s+(?<snippet>.*?prove\(\'Formal\.smoke\'\).*?)```/s', $readme, $matches))->toBe(1);
+    $snippet = $matches['snippet'];
+
+    expect(preg_match("/->in\(__DIR__\.'([^']+)'\)/", $snippet, $pathMatch))->toBe(1);
+    $projectDirectory = realpath($root.'/tests/'.$pathMatch[1]);
+
+    expect($projectDirectory)->toBe(realpath($root));
+    expect(is_file($projectDirectory.'/lean-toolchain'))->toBeTrue();
+    expect(is_file($projectDirectory.'/lakefile.toml'))->toBeTrue();
+    expect(is_file($projectDirectory.'/lean/Formal/Basic.lean'))->toBeTrue();
+
+    expect(preg_match("/prove\('([^']+)'\)/", $snippet, $declarationMatch))->toBe(1);
+    expect(preg_match("/->module\('([^']+)'\)/", $snippet, $moduleMatch))->toBe(1);
+    expect(preg_match("/->expect\('([^']+)'\)/", $snippet, $expectMatch))->toBe(1);
+
+    $definition = new ProofDefinition($declarationMatch[1]);
+    $definition
+        ->in($projectDirectory)
+        ->module($moduleMatch[1])
+        ->expect($expectMatch[1]);
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+    expect($result->expectedProposition)->toBe($expectMatch[1]);
+});
 
 it('verifies named proofs and leaves ordinary tests passing in the green fixture', function (): void {
     $process = runQuickstartPest(quickstartFixture('green'));

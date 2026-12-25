@@ -24,6 +24,145 @@ function examplesCanonicalizeLockMetadata(mixed $value): mixed
     return $value;
 }
 
+function examplesComposerContentHash(string $composerJson): string
+{
+    $content = json_decode($composerJson, true, 512, JSON_THROW_ON_ERROR);
+
+    if (! is_array($content)) {
+        return 'invalid-composer-json';
+    }
+
+    $relevant = [];
+
+    foreach ([
+        'name',
+        'version',
+        'require',
+        'require-dev',
+        'conflict',
+        'replace',
+        'provide',
+        'minimum-stability',
+        'prefer-stable',
+        'repositories',
+        'extra',
+    ] as $key) {
+        if (array_key_exists($key, $content)) {
+            $relevant[$key] = $content[$key];
+        }
+    }
+
+    if (is_array($content['config'] ?? null)) {
+        foreach (['platform', 'policy'] as $key) {
+            if (array_key_exists($key, $content['config'])) {
+                $relevant['config'][$key] = $content['config'][$key];
+            }
+        }
+    }
+
+    ksort($relevant);
+
+    return hash('md5', json_encode($relevant, JSON_THROW_ON_ERROR));
+}
+
+/**
+ * @return list<string>
+ */
+function examplesLockValidationErrors(string $root, string $name): array
+{
+    $example = $root.'/examples/'.$name;
+    $composerFile = $example.'/composer.json';
+    $lockFile = $example.'/composer.lock';
+
+    if (! is_file($composerFile) || ! is_file($lockFile)) {
+        return ["{$name} is missing composer.json or composer.lock"];
+    }
+
+    $errors = [];
+    $composerContents = (string) file_get_contents($composerFile);
+    $lock = json_decode((string) file_get_contents($lockFile), true, 512, JSON_THROW_ON_ERROR);
+
+    if (($lock['content-hash'] ?? null) !== examplesComposerContentHash($composerContents)) {
+        $errors[] = "{$name} lock content-hash is stale";
+    }
+
+    $lockedPlugin = null;
+
+    foreach ([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])] as $package) {
+        if (is_array($package) && ($package['name'] ?? null) === 'sanchous98/pest-plugin-formal') {
+            $lockedPlugin = $package;
+        }
+    }
+
+    if (! is_array($lockedPlugin)) {
+        return [...$errors, "{$name} lock is missing sanchous98/pest-plugin-formal"];
+    }
+
+    if (($lockedPlugin['version'] ?? null) !== '1.0.0') {
+        $errors[] = "{$name} lock plugin version is not 1.0.0";
+    }
+
+    if (($lockedPlugin['dist']['type'] ?? null) !== 'path') {
+        $errors[] = "{$name} lock plugin dist type is not path";
+    }
+
+    if (($lockedPlugin['dist']['url'] ?? null) !== '../..') {
+        $errors[] = "{$name} lock plugin dist url is not ../..";
+    }
+
+    if (($lockedPlugin['transport-options']['symlink'] ?? null) !== true) {
+        $errors[] = "{$name} lock plugin transport-options symlink is not true";
+    }
+
+    $reference = (string) ($lockedPlugin['dist']['reference'] ?? '');
+
+    if (preg_match('/^[0-9a-f]{40}$/', $reference) !== 1) {
+        $errors[] = "{$name} lock plugin dist reference is not a 40-hex hash: {$reference}";
+    }
+
+    $rootComposer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $rootComposer['license'] = (array) $rootComposer['license'];
+
+    foreach ($rootComposer['scripts'] ?? [] as $scriptName => $script) {
+        if (is_string($script)) {
+            $rootComposer['scripts'][$scriptName] = [$script];
+        }
+    }
+
+    foreach ([
+        'name',
+        'description',
+        'type',
+        'license',
+        'homepage',
+        'support',
+        'archive',
+        'scripts',
+        'require',
+        'require-dev',
+        'autoload',
+        'autoload-dev',
+        'extra',
+        'bin',
+    ] as $field) {
+        if (examplesCanonicalizeLockMetadata($lockedPlugin[$field] ?? null)
+            !== examplesCanonicalizeLockMetadata($rootComposer[$field] ?? null)) {
+            $errors[] = "{$name} lock {$field} metadata is stale";
+        }
+    }
+
+    $lockedKeywords = (array) ($lockedPlugin['keywords'] ?? []);
+    $rootKeywords = (array) ($rootComposer['keywords'] ?? []);
+    sort($lockedKeywords);
+    sort($rootKeywords);
+
+    if ($lockedKeywords !== $rootKeywords) {
+        $errors[] = "{$name} lock keywords metadata is stale";
+    }
+
+    return $errors;
+}
+
 it('validates example metadata, locks, documentation index and CI wiring', function (): void {
     $root = Tools::root();
     $process = Tools::run([
@@ -61,57 +200,7 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
         expect($composer['require']['sanchous98/pest-plugin-formal'])->toBe('1.0.0', $name);
         expect($composer['require']['pestphp/pest'])->toBe('~5.4.0', $name);
 
-        $lock = json_decode((string) file_get_contents($example.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
-        $lockedPlugin = null;
-        foreach ([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])] as $package) {
-            if (($package['name'] ?? null) === 'sanchous98/pest-plugin-formal') {
-                $lockedPlugin = $package;
-            }
-        }
-        expect($lockedPlugin['version'] ?? null)->toBe('1.0.0', $name);
-        expect($lockedPlugin['dist']['type'] ?? null)->toBe('path', $name);
-        expect($lockedPlugin['dist']['url'] ?? null)->toBe('../..', $name);
-        expect($lockedPlugin['transport-options']['symlink'] ?? null)->toBeTrue($name);
-
-        $reference = (string) ($lockedPlugin['dist']['reference'] ?? '');
-        expect($reference)->toMatch('/^[0-9a-f]{40}$/', $name);
-        $commit = Tools::run(['git', 'cat-file', '-e', $reference.'^{commit}'], $root, 30);
-        expect($commit->getExitCode())->toBe(0, "{$name} lock reference is not a commit: {$reference}");
-        $ancestor = Tools::run(['git', 'merge-base', '--is-ancestor', $reference, 'HEAD'], $root, 30);
-        expect($ancestor->getExitCode())->toBe(0, "{$name} lock reference is not an ancestor of HEAD: {$reference}");
-
-        $rootComposer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-        $rootComposer['license'] = (array) $rootComposer['license'];
-        foreach ($rootComposer['scripts'] ?? [] as $scriptName => $script) {
-            if (is_string($script)) {
-                $rootComposer['scripts'][$scriptName] = [$script];
-            }
-        }
-        foreach ([
-            'name',
-            'description',
-            'type',
-            'license',
-            'homepage',
-            'support',
-            'archive',
-            'scripts',
-            'require',
-            'require-dev',
-            'autoload',
-            'autoload-dev',
-            'extra',
-            'bin',
-        ] as $field) {
-            expect(examplesCanonicalizeLockMetadata($lockedPlugin[$field] ?? null))
-                ->toBe(examplesCanonicalizeLockMetadata($rootComposer[$field] ?? null), "{$name} lock {$field} metadata is stale");
-        }
-
-        $lockedKeywords = (array) ($lockedPlugin['keywords'] ?? []);
-        $rootKeywords = (array) ($rootComposer['keywords'] ?? []);
-        sort($lockedKeywords);
-        sort($rootKeywords);
-        expect($lockedKeywords)->toBe($rootKeywords, "{$name} lock keywords metadata is stale");
+        expect(examplesLockValidationErrors($root, $name))->toBe([], $name);
     }
 
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -148,7 +237,49 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
         ->toContain('function sanitizedEnvironment')
         ->toContain("case 'orders':")
         ->toContain('reached --run without an explicit handler')
-        ->toContain('repository-only validation skipped for installed distribution');
+        ->toContain('repository-only validation skipped for installed distribution')
+        ->toContain('exampleComposerContentHash');
+});
+
+it('validates lock metadata without the referenced commit in a squashed history', function (): void {
+    $root = Tools::root();
+    $fixture = Tools::buildDirectory('examples-squash-lock');
+    Tools::ensureDirectory($fixture.'/examples/refund');
+    copy($root.'/composer.json', $fixture.'/composer.json');
+    copy($root.'/examples/refund/composer.json', $fixture.'/examples/refund/composer.json');
+
+    $lock = json_decode((string) file_get_contents($root.'/examples/refund/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+    $reference = null;
+
+    foreach ([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])] as $package) {
+        if (is_array($package) && ($package['name'] ?? null) === 'sanchous98/pest-plugin-formal') {
+            $reference = $package['dist']['reference'] ?? null;
+        }
+    }
+
+    expect($reference)->toBeString();
+    expect($reference)->toMatch('/^[0-9a-f]{40}$/');
+
+    file_put_contents($fixture.'/examples/refund/composer.lock', json_encode($lock, JSON_THROW_ON_ERROR));
+
+    foreach ([
+        ['git', 'init', '-q'],
+        ['git', 'add', '.'],
+        ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'squash merge without referenced commit'],
+    ] as $command) {
+        $git = Tools::run($command, $fixture, 30);
+        expect($git->getExitCode())->toBe(0, $git->getOutput().$git->getErrorOutput());
+    }
+
+    $missing = Tools::run(['git', 'cat-file', '-e', (string) $reference.'^{commit}'], $fixture, 30);
+    expect($missing->getExitCode())->not->toBe(0);
+
+    expect(examplesLockValidationErrors($fixture, 'refund'))->toBe([]);
+
+    $stale = $lock;
+    $stale['content-hash'] = str_repeat('0', 32);
+    file_put_contents($fixture.'/examples/refund/composer.lock', json_encode($stale, JSON_THROW_ON_ERROR));
+    expect(examplesLockValidationErrors($fixture, 'refund'))->not->toBe([]);
 });
 
 it('keeps standalone example replay scripts from falling back to the repository autoloader', function (): void {
@@ -265,8 +396,10 @@ it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for e
     Tools::ensureDirectory($example.'/vendor/bin');
     Tools::ensureDirectory($fixture.'/fake-bin');
     Tools::ensureDirectory($fixture.'/tmp');
+    Tools::ensureDirectory($fixture.'/scripts');
 
     symlink($root.'/vendor', $fixture.'/vendor');
+    copy($root.'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
 
     $composerJson = [
         'name' => 'pest-formal/refund-example',
@@ -284,11 +417,19 @@ it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for e
             ],
         ]],
     ];
-    file_put_contents($example.'/composer.json', json_encode($composerJson, JSON_THROW_ON_ERROR));
+    $composerJsonContents = json_encode($composerJson, JSON_THROW_ON_ERROR);
+    file_put_contents($example.'/composer.json', $composerJsonContents);
     file_put_contents($example.'/composer.lock', json_encode([
+        'content-hash' => examplesComposerContentHash($composerJsonContents),
         'packages' => [[
             'name' => 'sanchous98/pest-plugin-formal',
             'version' => '1.0.0',
+            'dist' => [
+                'type' => 'path',
+                'url' => '../..',
+                'reference' => str_repeat('a', 40),
+            ],
+            'transport-options' => ['symlink' => true],
         ]],
         'packages-dev' => [],
     ], JSON_THROW_ON_ERROR));
@@ -335,10 +476,10 @@ PHP);
 
     $process = Tools::run([
         PHP_BINARY,
-        $root.'/scripts/verify-examples.php',
+        $fixture.'/scripts/verify-examples.php',
         '--run',
         '--only=refund',
-    ], $root, 60, [
+    ], $fixture, 60, [
         'COMPOSER_BINARY' => $fakeComposer,
         'FORMAL_COMPOSER' => false,
         'PEST_FORMAL_CACHE_DIR' => '/stale/example-cache',
@@ -375,9 +516,11 @@ it('fails clearly when no Composer executable can be resolved', function (): voi
     Tools::ensureDirectory($example.'/tests');
     Tools::ensureDirectory($example.'/histories');
     Tools::ensureDirectory($fixture.'/fake-bin');
+    Tools::ensureDirectory($fixture.'/scripts');
     symlink($root.'/vendor', $fixture.'/vendor');
+    copy($root.'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
 
-    file_put_contents($example.'/composer.json', json_encode([
+    $composerJsonContents = json_encode([
         'name' => 'pest-formal/refund-example',
         'require' => [
             'php' => '^8.4',
@@ -392,9 +535,20 @@ it('fails clearly when no Composer executable can be resolved', function (): voi
                 'versions' => ['sanchous98/pest-plugin-formal' => '1.0.0'],
             ],
         ]],
-    ], JSON_THROW_ON_ERROR));
+    ], JSON_THROW_ON_ERROR);
+    file_put_contents($example.'/composer.json', $composerJsonContents);
     file_put_contents($example.'/composer.lock', json_encode([
-        'packages' => [['name' => 'sanchous98/pest-plugin-formal', 'version' => '1.0.0']],
+        'content-hash' => examplesComposerContentHash($composerJsonContents),
+        'packages' => [[
+            'name' => 'sanchous98/pest-plugin-formal',
+            'version' => '1.0.0',
+            'dist' => [
+                'type' => 'path',
+                'url' => '../..',
+                'reference' => str_repeat('b', 40),
+            ],
+            'transport-options' => ['symlink' => true],
+        ]],
         'packages-dev' => [],
     ], JSON_THROW_ON_ERROR));
     file_put_contents($example.'/README.md', "composer install\nvendor/bin/pest\n");
@@ -406,10 +560,10 @@ it('fails clearly when no Composer executable can be resolved', function (): voi
 
     $process = Tools::run([
         PHP_BINARY,
-        $root.'/scripts/verify-examples.php',
+        $fixture.'/scripts/verify-examples.php',
         '--run',
         '--only=refund',
-    ], $root, 60, [
+    ], $fixture, 60, [
         'PATH' => $fixture.'/fake-bin',
         'FORMAL_COMPOSER' => false,
         'COMPOSER_BINARY' => false,

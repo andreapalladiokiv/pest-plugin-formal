@@ -24,6 +24,7 @@ use Pest\Formal\Source\StraightLineMethodExtractor;
 use Pest\Formal\Tests\Support\ArithmeticProbeClient;
 use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\VerificationOutcomeStatus;
+use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Contracts\NoAttributes;
 use PestFormalFixture\Extraction\SideEffectMethod;
 use PestFormalFixture\PhpSemantics\AverageCalculation;
@@ -449,4 +450,53 @@ it('proves bounded non-negative multiplication range obligations and fails close
     );
     expect($negative->isVerified())->toBeFalse();
     expect($negative->rangeResults()[0]->isVerified())->toBeFalse();
+})->group('lean');
+
+it('reports contradictory arithmetic preconditions as contradictory_assumptions instead of verifying vacuously', function (): void {
+    $bindings = [
+        new VariableBinding('a', ExpressionType::Integer),
+        new VariableBinding('b', ExpressionType::Integer),
+    ];
+    $precondition = fn ($a, $b) => 0 < $a && $a < 0;
+    $parsed = (new PropertyParser)->parse(
+        'contradictory arithmetic precondition',
+        $bindings,
+        $precondition,
+        fn ($a, $b) => true,
+    );
+    $specification = new ArithmeticSafetySpecification(
+        'impossible arithmetic safety precondition',
+        $bindings,
+        new ArithmeticBinary(
+            ArithmeticOperation::Multiply,
+            new ArithmeticVariable('a'),
+            new ArithmeticVariable('b'),
+        ),
+        $parsed->assumption,
+    );
+
+    $report = (new ArithmeticSafetyVerifier)->verify(
+        $specification,
+        temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-contradictory'),
+    );
+
+    expect($report->isVerified())->toBeFalse();
+    expect($report->status())->toBe(VerificationStatus::ContradictoryAssumptions);
+    expect($report->rangeResults())->toHaveCount(1);
+    expect($report->rangeResults()[0]->isVerified())->toBeFalse();
+    expect($report->describe())->toContain('contradictory_assumptions');
+    expect($report->results[0]->verification->message)->toContain('vacuously');
+
+    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
+    $evidence = (new ContractEvidenceReporter)->arithmeticSafety($contract, $specification, $report);
+
+    expect($evidence->isSuccessful())->toBeFalse();
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
+    expect($evidence->status)->not->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->details['verificationStatus'])->toBe('contradictory_assumptions');
+    expect($evidence->details['rangeObligations'])->toBe(1);
+
+    $satisfiable = safeAverageReport();
+    expect($satisfiable->isVerified())->toBeTrue($satisfiable->describe());
+    expect($satisfiable->status())->toBe(VerificationStatus::Verified);
 })->group('lean');

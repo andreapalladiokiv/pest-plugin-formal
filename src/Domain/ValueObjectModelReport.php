@@ -44,7 +44,13 @@ final readonly class ValueObjectModelReport
 
         foreach ($this->results as $declaration => $result) {
             if (preg_match('/\.([A-Za-z_][A-Za-z0-9_\']*)\.ext_eq$/', $declaration, $matches) === 1) {
-                $byType[$matches[1]] = $result;
+                $type = $matches[1];
+
+                if (str_starts_with($type, ValueObjectMapping::LEAN_TYPE_PREFIX)) {
+                    $type = substr($type, strlen(ValueObjectMapping::LEAN_TYPE_PREFIX));
+                }
+
+                $byType[$type] = $result;
             }
         }
 

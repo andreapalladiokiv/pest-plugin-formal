@@ -100,3 +100,13 @@ final class ProvableSubtractionContract
         return $a - $b;
     }
 }
+
+final class ThrowingSubtractionContract
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('0 <= $b')]
+    public function sub(int $a, int $b): int
+    {
+        throw new \LogicException('nope');
+    }
+}

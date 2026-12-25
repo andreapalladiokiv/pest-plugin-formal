@@ -30,6 +30,7 @@ use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Contracts\ProvableSubtractionContract;
 use PestFormalFixture\Contracts\SubtractionAttributes;
+use PestFormalFixture\Contracts\ThrowingSubtractionContract;
 use PestFormalFixture\Extraction\SideEffectMethod;
 use PestFormalFixture\PhpSemantics\SubtractionMethod;
 use Review\SourceOther\OtherSub;
@@ -43,7 +44,7 @@ beforeEach(function (): void {
     ContractRegistry::resetDefault();
 });
 
-it('reports a model proof with method, contract, source location and assumptions', function (): void {
+it('reports contract specification consistency without claiming a method proof', function (): void {
     $contract = (new MethodContractDiscovery)->discover(ProvableSubtractionContract::class, 'sub');
     $property = (new PropertyParser)->parse(
         'bounded subtraction keeps the declared bound',
@@ -67,30 +68,40 @@ it('reports a model proof with method, contract, source location and assumptions
     );
 
     expect($evidence->kind)->toBe(ContractEvidenceKind::ModelProof);
-    expect($evidence->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::SpecificationConsistent);
     expect($evidence->experimental)->toBeFalse();
-    expect($evidence->isSuccessful())->toBeTrue();
+    expect($evidence->isSuccessful())->toBeFalse();
     expect($evidence->contract->fingerprint())->toBe($contract->fingerprint());
     expect($evidence->assumptions)->toBe([
         '(0 <= $b)',
         'unbounded mathematical integers (pest-formal.unbounded-integers v1)',
     ]);
-    expect($evidence->failureLocation)->toBeNull();
+    expect($evidence->failureLocation?->file)->toBe($contract->source->file);
     expect($evidence->details['correspondenceProblem'])->toBeNull();
+    expect($evidence->details['claim'])->toBe('specification_consistency');
+    expect($evidence->details['methodVerified'])->toBeFalse();
+    expect($evidence->details['resultModel'])->toBe('unsupported');
+    expect($evidence->details['resultConstrained'])->toBeFalse();
     expect($evidence->describe())->toContain('Evidence: model_proof');
+    expect($evidence->describe())->toContain('Status: specification_consistent');
     expect($evidence->describe())->toContain('Method: '.ProvableSubtractionContract::class.'::sub');
     expect($evidence->describe())->toContain('Source: '.$contract->source->file.':');
     expect($evidence->describe())->toContain('Contract: '.$contract->fingerprint());
     expect($evidence->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
+    expect($evidence->describe())->toContain('Contract specification consistency only');
+    expect($evidence->describe())->toContain('NOT evidence about the PHP method body');
     expect($evidence->toArray()['kind'])->toBe('model_proof');
+    expect($evidence->toArray()['status'])->toBe('specification_consistent');
     expect($evidence->toArray()['method'])->toBe(ProvableSubtractionContract::class.'::sub');
     expect($evidence->toArray()['assumptions'])->toContain('(0 <= $b)');
 
     $report = (new ContractReport($contract))->add($evidence);
-    expect($report->isSuccessful())->toBeTrue();
+    expect($report->isSuccessful())->toBeFalse();
     expect($report->evidenceOf(ContractEvidenceKind::ModelProof))->toBe([$evidence]);
-    expect($report->describe())->toContain('Contract report')->toContain('Evidence: model_proof');
-    $report->assertPassed();
+    expect($report->describe())->toContain('Contract report')
+        ->toContain('Evidence: model_proof')
+        ->toContain('Status: specification_consistent');
+    expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
 })->group('lean');
 
 function verifiedResultForProperty(PropertySpecification $property): VerificationResult
@@ -222,10 +233,96 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
         fn ($a, $b, $result) => $result === $a - $b,
     );
     $correspondingEvidence = $reporter->modelProof($contract, $corresponding, verifiedResultForProperty($corresponding));
-    expect($correspondingEvidence->status)->toBe(VerificationOutcomeStatus::Proven);
-    expect($correspondingEvidence->isSuccessful())->toBeTrue();
+    expect($correspondingEvidence->status)->toBe(VerificationOutcomeStatus::Unsupported);
+    expect($correspondingEvidence->isSuccessful())->toBeFalse();
     expect($correspondingEvidence->details['correspondenceProblem'])->toBeNull();
+    expect($correspondingEvidence->details['resultConstrained'])->toBeTrue();
+    expect($correspondingEvidence->details['resultModel'])->toBe('unsupported');
+    expect($correspondingEvidence->summary)->toContain('explicit result models');
+    expect($correspondingEvidence->summary)->toContain('unsupported in 1.0');
 });
+
+it('regresses result-dependent postconditions as non-method evidence', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
+    $property = (new PropertyParser)->parse(
+        'result-dependent subtraction postcondition',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn ($a, $b, $result) => 0 <= $b,
+        fn ($a, $b, $result) => $result === $a - $b,
+    );
+    $verification = (new PropertyVerifier)->verify(
+        $property,
+        temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-result-postcondition'),
+    );
+    expect($verification->isVerified())->toBeFalse($verification->describe());
+
+    $reporter = new ContractEvidenceReporter;
+    $evidence = $reporter->modelProof($contract, $property, $verification);
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Unknown);
+    expect($evidence->status)->not->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->isSuccessful())->toBeFalse();
+    expect($evidence->details['claim'])->toBe('specification_consistency');
+    expect($evidence->details['methodVerified'])->toBeFalse();
+    expect($evidence->details['resultConstrained'])->toBeTrue();
+    expect($evidence->details['resultModel'])->toBe('unsupported');
+    expect($evidence->summary)->toContain('explicit result models are unsupported');
+    expect($evidence->summary)->toContain('no claim about the PHP method body');
+
+    $injectedVerified = $reporter->modelProof($contract, $property, verifiedResultForProperty($property));
+    expect($injectedVerified->status)->toBe(VerificationOutcomeStatus::Unsupported);
+    expect($injectedVerified->isSuccessful())->toBeFalse();
+    expect($injectedVerified->summary)->toContain('postcondition that constrains $result');
+    expect($injectedVerified->summary)->toContain('not evidence about the PHP method body');
+})->group('lean');
+
+it('reports a throwing method with a result-independent postcondition as specification consistency only', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(ThrowingSubtractionContract::class, 'sub');
+    $property = (new PropertyParser)->parse(
+        'result-independent postcondition',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+        ],
+        fn ($a, $b) => 0 <= $b,
+        fn ($a, $b) => 0 <= $b,
+    );
+    $verification = (new PropertyVerifier)->verify(
+        $property,
+        temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-spec-consistency'),
+    );
+    expect($verification->isVerified())->toBeTrue($verification->describe());
+
+    $reporter = new ContractEvidenceReporter;
+    $evidence = $reporter->modelProof($contract, $property, $verification);
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::SpecificationConsistent);
+    expect($evidence->status)->not->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->isSuccessful())->toBeFalse();
+    expect($evidence->details['claim'])->toBe('specification_consistency');
+    expect($evidence->details['methodVerified'])->toBeFalse();
+    expect($evidence->details['resultConstrained'])->toBeFalse();
+    expect($evidence->details['resultModel'])->toBe('unsupported');
+    expect($evidence->summary)->toContain('Contract specification consistency only');
+    expect($evidence->summary)->toContain('does not constrain $result');
+    expect($evidence->summary)->toContain('NOT evidence about the PHP method body');
+    expect($evidence->describe())->toContain('Status: specification_consistent');
+    expect($evidence->describe())->toContain(ThrowingSubtractionContract::class.'::sub');
+
+    $report = (new ContractReport($contract))->add($evidence);
+    expect($report->isSuccessful())->toBeFalse();
+    expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
+
+    $typedProperty = $reporter->propertyProof($contract, $property, $verification);
+    expect($typedProperty->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($typedProperty->isSuccessful())->toBeTrue();
+    expect($typedProperty->details['claim'])->toBe('typed_property');
+    expect($typedProperty->details['methodVerified'])->toBeFalse();
+    expect($typedProperty->summary)->toContain('property proof only');
+    expect($typedProperty->summary)->toContain('no claim about the PHP method body');
+})->group('lean');
 
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {
     $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');

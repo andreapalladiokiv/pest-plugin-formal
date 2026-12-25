@@ -24,9 +24,17 @@ final readonly class GeneratedValueObjectModel
 
     public function declarationFor(string $type): string
     {
-        foreach ($this->declarations as $declaration) {
-            if (str_ends_with($declaration, ".{$type}.ext_eq")) {
-                return $declaration;
+        $candidates = [$type];
+
+        if (! str_starts_with($type, ValueObjectMapping::LEAN_TYPE_PREFIX)) {
+            $candidates[] = ValueObjectMapping::leanTypeNameForShortName($type);
+        }
+
+        foreach ($candidates as $candidate) {
+            foreach ($this->declarations as $declaration) {
+                if (str_ends_with($declaration, ".{$candidate}.ext_eq")) {
+                    return $declaration;
+                }
             }
         }
 

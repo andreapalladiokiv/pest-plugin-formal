@@ -39,6 +39,7 @@ function runExampleReplay(string $variant, string $historyPath): \Symfony\Compon
         Tools::root().'/examples/refund/replay-history.php',
         '--history='.$historyPath,
         '--variant='.$variant,
+        '--autoload='.Tools::root().'/vendor/autoload.php',
     ], Tools::root(), 60);
 }
 

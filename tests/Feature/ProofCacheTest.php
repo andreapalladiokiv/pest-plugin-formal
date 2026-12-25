@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Pest\Formal\Cache\ArtifactCache;
 use Pest\Formal\Cache\ProofInputFingerprint;
+use Pest\Formal\Cache\ProofVerificationCache;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\AxiomPolicy;
@@ -543,4 +544,39 @@ it('invalidates the cache when Dep changes to sorry through a multi-modifier imp
     expect($second->isCacheHit())->toBeFalse();
     expect($second->disallowedAxioms)->toContain('sorryAx');
     expect($second->cacheKey)->not->toBe($first->cacheKey);
+});
+
+it('caches elaboration failures only when Lean diagnostics are present and never caches process or satisfiability failures', function (): void {
+    $elaborationWithoutDiagnostics = new \Pest\Formal\Verification\VerificationResult(
+        status: VerificationStatus::ElaborationFailed,
+        module: 'Broken',
+        declaration: 'Broken.failed',
+        message: 'Lean build failed without diagnostics.',
+    );
+    $elaborationWithDiagnostics = new \Pest\Formal\Verification\VerificationResult(
+        status: VerificationStatus::ElaborationFailed,
+        module: 'Broken',
+        declaration: 'Broken.failed',
+        diagnostics: [
+            new \Pest\Formal\Lean\Diagnostic(
+                \Pest\Formal\Lean\DiagnosticSeverity::Error,
+                new \Pest\Formal\Lean\SourceLocation('/project/Broken.lean', 4, 2),
+                'unsolved goals',
+                'Broken.lean:4:2: error: unsolved goals',
+            ),
+        ],
+    );
+
+    expect(ProofVerificationCache::isCacheable($elaborationWithoutDiagnostics))->toBeFalse();
+    expect(ProofVerificationCache::isCacheable($elaborationWithDiagnostics))->toBeTrue();
+    expect(ProofVerificationCache::isCacheable(new \Pest\Formal\Verification\VerificationResult(
+        status: VerificationStatus::ProcessFailure,
+        module: 'Broken',
+        declaration: 'Broken.failed',
+    )))->toBeFalse();
+    expect(ProofVerificationCache::isCacheable(new \Pest\Formal\Verification\VerificationResult(
+        status: VerificationStatus::SatisfiabilityUnknown,
+        module: 'GeneratedObligation',
+        declaration: 'GeneratedObligation.obligation_x',
+    )))->toBeFalse();
 });

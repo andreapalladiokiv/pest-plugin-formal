@@ -67,7 +67,15 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   contract evidence; `VerificationResult::isVerified()` enforces matching
   theorem evidence; stale/copied cache artifacts are rejected and recomputed;
   unsupported property syntax is classified `invalid_specification`; empty or
-  partial conformance counts no longer report success.
+  partial conformance counts no longer report success. Method-contract model
+  evidence now reports at most `specification_consistent` (never method
+  `proven` or a passing verdict), result-dependent postconditions fail closed
+  because explicit `$result === <expression>` models are unsupported in 1.0,
+  and typed property proof evidence uses `propertyProof()` (#41).
+- Fixed the README quickstart `prove('Formal.smoke')` example to pass the
+  repository root containing `lean-toolchain` and `lakefile.toml`
+  (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test
+  guarding the documented path/module/statement (#43).
 - Published the 1.0 manual, support policy, troubleshooting guide and
   contribution policy; shipped a self-contained `examples/manual` consumer
   project used by the manual fixture and dist smoke tests.
@@ -184,9 +192,12 @@ Detailed snapshot results and blockers are recorded in
   prototypes are experimental and never proof evidence. Use the typed DSL or
   explicit model adapters.
 - **Lean proofs are universal only over the declared typed model** and trusted
-  pinned Lean toolchain; they do not prove PHP method bodies. Contradiction
-  probing is limited to its supported tactic fragment; vacuous/unsupported
-  forms fail closed rather than silently approximating.
+  pinned Lean toolchain; they do not prove PHP method bodies. Method-contract
+  model evidence is at most `specification_consistent` and never method
+  `proven`; explicit result models (`$result === <expression>`) are unsupported
+  in 1.0 and fail closed. Contradiction probing is limited to its supported
+  tactic fragment; vacuous/unsupported forms fail closed rather than silently
+  approximating.
 - **Sampled PHP checks and scenario conformance are finite evidence**, not
   universal proofs, and are reported separately from Lean proof verdicts.
 - **Model/PHP gaps** in self-verification remain documented in

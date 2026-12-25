@@ -33,6 +33,7 @@ use PestFormalFixture\Domain\WrongCurrencyMoney;
 
 require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
 require_once __DIR__.'/../../fixtures/domain/InvalidValueObjects.php';
+require_once __DIR__.'/../../fixtures/domain/CodegenValueObjects.php';
 
 function moneyMapping(): ValueObjectMapping
 {
@@ -270,15 +271,15 @@ it('orders nested value-object declarations before their dependents and verifies
     $registry->validate();
 
     $generated = (new ValueObjectLeanGenerator)->generate($outer, $registry);
-    $innerPosition = strpos($generated->source, 'structure NestedInner where');
-    $outerPosition = strpos($generated->source, 'structure NestedOuter where');
+    $innerPosition = strpos($generated->source, 'structure PestFormalValueObject_NestedInner where');
+    $outerPosition = strpos($generated->source, 'structure PestFormalValueObject_NestedOuter where');
 
     expect($innerPosition)->not->toBeFalse();
     expect($outerPosition)->not->toBeFalse();
     expect($innerPosition)->toBeLessThan($outerPosition);
     expect($generated->declarations)->toBe([
-        'PestFormalGeneratedDomain.NestedInner.ext_eq',
-        'PestFormalGeneratedDomain.NestedOuter.ext_eq',
+        'PestFormalGeneratedDomain.PestFormalValueObject_NestedInner.ext_eq',
+        'PestFormalGeneratedDomain.PestFormalValueObject_NestedOuter.ext_eq',
     ]);
 
     $report = (new ValueObjectLeanVerifier)->verify(
@@ -306,9 +307,9 @@ it('accepts the optional source locator constructor argument for backward compat
     $named = (new ValueObjectLeanGenerator(locator: new ClassSourceLocator))->generate($mapping);
     $positional = (new ValueObjectLeanGenerator(new ClassSourceLocator))->generate($mapping);
 
-    expect($named->rootType)->toBe('Money');
-    expect($named->source)->toContain('structure Money where');
-    expect($named->declarations)->toBe(['PestFormalGeneratedDomain.Money.ext_eq']);
+    expect($named->rootType)->toBe('PestFormalValueObject_Money');
+    expect($named->source)->toContain('structure PestFormalValueObject_Money where');
+    expect($named->declarations)->toBe(['PestFormalGeneratedDomain.PestFormalValueObject_Money.ext_eq']);
     expect($positional->source)->toBe($named->source);
 });
 
@@ -317,19 +318,19 @@ it('generates and Lean-verifies field-wise structural equality from the Money ma
     $generated = (new ValueObjectLeanGenerator)->generate($mapping);
 
     expect($generated->source)
-        ->toContain('inductive Currency where')
-        ->toContain('| usd')
-        ->toContain('| eur')
-        ->toContain('structure Money where')
-        ->toContain('minorUnits : Int')
-        ->toContain('currency : Currency')
+        ->toContain('inductive PestFormalEnum_Currency where')
+        ->toContain('| case_usd')
+        ->toContain('| case_eur')
+        ->toContain('structure PestFormalValueObject_Money where')
+        ->toContain('field_minorUnits : Int')
+        ->toContain('field_currency : PestFormalEnum_Currency')
         ->toContain('deriving DecidableEq, BEq, Repr')
-        ->toContain('theorem Money.ext_eq')
+        ->toContain('theorem PestFormalValueObject_Money.ext_eq')
         ->toContain('cases a')
         ->toContain('simp_all');
-    expect($generated->rootType)->toBe('Money');
-    expect($generated->leanFieldNames)->toBe(['minorUnits' => 'minorUnits', 'currency' => 'currency']);
-    expect($generated->declarations)->toBe(['PestFormalGeneratedDomain.Money.ext_eq']);
+    expect($generated->rootType)->toBe('PestFormalValueObject_Money');
+    expect($generated->leanFieldNames)->toBe(['minorUnits' => 'field_minorUnits', 'currency' => 'field_currency']);
+    expect($generated->declarations)->toBe(['PestFormalGeneratedDomain.PestFormalValueObject_Money.ext_eq']);
 
     $report = (new ValueObjectLeanVerifier)->verify(
         $mapping,
@@ -378,3 +379,32 @@ it('documents immutable value objects, explicit mappings and structural equality
         ->toContain('currencyMismatch');
     expect($readme)->toContain('docs/domain-types.md');
 });
+
+
+it('prefixes value-object types and fields to avoid Lean keywords and generated declarations', function (): void {
+    $mapping = ValueObjectMapping::define(\PestFormalFixture\Domain\Collisions\Type::class)
+        ->integer('rec')
+        ->integer('mk')
+        ->build();
+    $generated = (new ValueObjectLeanGenerator)->generate($mapping);
+
+    expect($generated->source)
+        ->toContain('structure PestFormalValueObject_Type where')
+        ->toContain('field_rec : Int')
+        ->toContain('field_mk : Int')
+        ->toContain('theorem PestFormalValueObject_Type.ext_eq')
+        ->not->toContain('structure Type where');
+    expect($generated->rootType)->toBe('PestFormalValueObject_Type');
+    expect($generated->leanFieldNames)->toBe(['rec' => 'field_rec', 'mk' => 'field_mk']);
+    expect($generated->declarations)->toBe(['PestFormalGeneratedDomain.PestFormalValueObject_Type.ext_eq']);
+    expect($generated->declarationFor('Type'))->toBe('PestFormalGeneratedDomain.PestFormalValueObject_Type.ext_eq');
+    expect($generated->declarationFor('PestFormalValueObject_Type'))->toBe('PestFormalGeneratedDomain.PestFormalValueObject_Type.ext_eq');
+
+    $report = (new ValueObjectLeanVerifier)->verify(
+        $mapping,
+        temporaryBaseDirectory: Tools::buildDirectory('value-object-lean-collisions'),
+    );
+
+    expect($report->isVerified())->toBeTrue($report->describe());
+    expect($report->resultsByType()['Type']->status)->toBe(VerificationStatus::Verified);
+})->group('lean');

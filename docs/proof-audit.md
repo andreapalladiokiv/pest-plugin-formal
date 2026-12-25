@@ -23,9 +23,10 @@ counterexample search never produce proofs.
 | Path | Success signal | Evidence | Assumptions | Axiom dependencies | Translation limits |
 | --- | --- | --- | --- | --- | --- |
 | `TheoremVerifier::verify()` / `prove()` named theorem | `VerificationStatus::Verified`; `VerificationResult::isVerified()` | `lake build <module>`, then `driver.lean` inspects the exact declaration: exists, kind `theorem`, expected proposition (when supplied) elaborates and is definitionally equal (`isDefEq`), and `Lean.collectAxioms` returns only allowed axioms | Lean project sources/imports are trusted inputs; pinned `lean-toolchain` (`v4.37.1`); Lean kernel/elaborator/tactics; project `.lake` build is serialized by a project lock; without `expect()`/`expectedProposition` the theorem's own type is accepted | Default allowlist `propext`, `Classical.choice`, `Quot.sound`; `sorryAx` is always rejected even if explicitly allowlisted; any other axiom requires an explicit `AxiomPolicy` allowlist | No PHP translation. `expect()` compares definitional equality, not source text; an omitted expected proposition asserts only that the named declaration is a theorem. Cached verdicts are validated against request, theorem invariants and policy; `ArtifactCache` checksums detect corruption, not a malicious writer with local write access |
-| `PropertyVerifier::verify()` typed property | `Verified` after main obligation and contradiction probe | Deterministic hygienic `LeanObligationGenerator` theorem for `assumption → conclusion` verified with its exact generated expected proposition; then a contradiction probe checks `assumption → False` | DSL closures are parsed symbolically from source, never executed; unbounded mathematical `Int`, `Bool`, finite enums with exhaustive `match`; parser rejects unsupported syntax fail-closed; proof tactic (`(try simp_all) <;> omega`; enum case split + `(try simp_all)`/`decide`/`contradiction`) must close the generated obligation; empty finite enum domains are rejected as `invalid_statement`/`invalid_specification` | Same `AxiomPolicy` as named verification (standard allowlist by default, `sorryAx` reserved) | Supported DSL fragment only; no PHP source translation; unbounded integers are not PHP 64-bit overflow/exception semantics; contradiction probe is a Lean tactic proof, not a complete satisfiability decision procedure — detected contradictions return `ContradictoryAssumptions`, while undecidable/unsupported contradiction forms fail closed at parsing or tactic proof rather than being silently approximated |
-| `ContractEvidenceReporter::modelProof()` | `ContractEvidence` `status = proven`, `experimental = false`, `isSuccessful() = true` | Requires property bindings/types corresponding to the contract parameters/result (including `$result` when `Ensures` references it), property assumptions covering only contract `Requires` clauses, property conclusion canonically corresponding to contract `Ensures`, an accepted `VerificationResult` (`isVerified()`), declaration and expected proposition equal to the property's generated obligation, and no stale source change when `currentSource` is supplied | Contract `Requires` assumptions, the property's own assumption and explicit extra assumptions are reported; the caller supplies the current method source to detect a changed body | Axioms were checked when the `VerificationResult` was produced; the reporter does not re-run Lean or re-evaluate a policy | Model proof of the typed property, not of the PHP method body; without `currentSource` freshness is the caller's assertion; model-only evidence does not claim PHP source translation |
-| `ContractEvidenceReporter::arithmeticSafety()` | `modelProof` with `status = proven`, `details.modelOnly = true` | `ArithmeticSafetyReport::isVerified()` — non-empty range/valid-divisor obligations, every result accepted by `TheoremVerifier`, report specification equal to the supplied name/bindings/expression/precondition, and every result matching the generated obligation | Explicit arithmetic expression and precondition; unbounded integer model; source extraction status is recorded but never upgrades the claim | Same verifier axiom policy | Model-only unbounded arithmetic safety; not PHP 64-bit runtime or source-translation evidence (ADR 0001 no-go) |
+| `PropertyVerifier::verify()` typed property | `Verified` after main obligation and contradiction probe/satisfiability check | Deterministic hygienic `LeanObligationGenerator` theorem for `assumption → conclusion` verified with its exact generated expected proposition; then a contradiction probe checks `assumption → False`. A failed/killed/undecided probe never verifies; a tactic failure must be accompanied by a concrete satisfying assignment rechecked by `DeclaredSemantics`, otherwise the result is `satisfiability_unknown` | DSL closures are parsed symbolically from source, never executed; unbounded mathematical `Int`, `Bool`, finite enums with exhaustive `match`; parser rejects unsupported syntax fail-closed; proof tactic (`(try simp_all) <;> omega`; enum case split + `(try simp_all)`/`decide`/`contradiction`) must close the generated obligation; empty finite enum domains are rejected as `invalid_statement`/`invalid_specification` | Same `AxiomPolicy` as named verification (standard allowlist by default, `sorryAx` reserved) | Supported DSL fragment only; no PHP source translation; unbounded integers are not PHP 64-bit overflow/exception semantics; contradiction probe is a Lean tactic proof, not a complete satisfiability decision procedure — detected contradictions return `ContradictoryAssumptions`, concrete bounded-search witnesses are rechecked by `DeclaredSemantics` to accept satisfiability, and undecidable/unsupported contradiction forms without a concrete witness return `satisfiability_unknown` (never `verified`, not cached); probe toolchain/process failures are propagated, never treated as “no contradiction” |
+| `ContractEvidenceReporter::modelProof()` | Never a successful method-contract verdict: `status = specification_consistent`, `experimental = false`, `isSuccessful() = false` for a verified result-independent property; `unsupported`/underlying failure status for result-dependent postconditions | Requires property bindings/types corresponding to the contract parameters/result (including a `$result` binding whenever `Ensures` references it), property assumptions covering only contract `Requires` clauses, property conclusion canonically corresponding to contract `Ensures`, an accepted `VerificationResult` (`isVerified()`), declaration and expected proposition equal to the property's generated obligation, and no stale source change when `currentSource` is supplied. A postcondition referencing `$result` requires an explicit `$result === <expression>` result model, which is unsupported in 1.0 and fails closed (`unsupported` if the property verifies; underlying failure status otherwise) | Contract `Requires` assumptions, the property's own assumption and explicit extra assumptions are reported; the caller supplies the current method source to detect a changed body; `details` records `claim = specification_consistency`, `methodVerified = false`, `resultConstrained` and `resultModel = unsupported` | Axioms were checked when the `VerificationResult` was produced; the reporter does not re-run Lean or re-evaluate a policy | Contract specification consistency only (`Requires -> Ensures` over the typed model for a postcondition that does not constrain `$result`); never a proof of the PHP method body or returned value. A result-independent postcondition is not presented as method evidence, and no explicit result model is verified against PHP. Without `currentSource` freshness is the caller's assertion; model-only evidence does not claim PHP source translation |
+| `ContractEvidenceReporter::propertyProof()` | `ContractEvidence` `status = proven`, `experimental = false`, `isSuccessful() = true` only for a verified typed property obligation | Same property/result correspondence, `isVerified()`, declaration/proposition and stale-source checks as `modelProof()` | Same assumptions and freshness contract | Same verifier axiom policy | Typed property proof only (used by self-verification reporting-policy conformance); `details.claim = typed_property` and `methodVerified = false`, never a PHP method body or result proof |
+| `ContractEvidenceReporter::arithmeticSafety()` | `ContractEvidence` kind `model_proof` with `status = proven`, `details.modelOnly = true` | `ArithmeticSafetyReport::isVerified()` — precondition satisfiability established by the shared contradiction probe/concrete-witness check (a contradictory precondition yields `contradictory_assumptions` with no verified obligations, an undecided one yields `satisfiability_unknown`, and probe toolchain/process failures propagate), non-empty range/valid-divisor obligations, every result accepted by `TheoremVerifier`, report specification equal to the supplied name/bindings/expression/precondition, and every result matching the generated obligation | Explicit arithmetic expression and precondition; unbounded integer model; source extraction status is recorded but never upgrades the claim | Same verifier axiom policy | Model-only unbounded arithmetic safety; not PHP 64-bit runtime or source-translation evidence (ADR 0001 no-go); vacuous preconditions are rejected instead of proving obligations vacuously |
 | `ContractEvidenceReporter::translatedObligation()` | Never successful under ADR 0001 | Current assessment is `no_go` with empty supported syntax; returns `unsupported`, `experimental = true` even for a hypothetical verified result. An approved translation also requires extraction source target/file/fingerprint and bindings/types to match the contract, and current source when supplied | Prototype extraction only | None while no-go | No PHP source translation; a future approved translation requires a new ADR and differential validation |
 | `ContractEvidenceReporter::sampledPhpCheck()` | `isSuccessful() = true` when checked samples > 0 and failed = 0; status remains `unknown` | Real PHP callable executed on concrete normalized samples; preconditions/postconditions evaluated with `DeclaredSemantics`; failures report PHP source location | Concrete sample inputs satisfying `Requires`; PHP runtime behavior on those inputs | None | Sampled evidence, never a universal proof; zero checked samples is `unsupported`; `isSuccessful()` here means the sampled check passed, not that a contract was proved |
 | `StatefulObligationVerifier` / `StatefulProofReport` | `isVerified() = true` | Non-empty base/preservation obligations generated from the explicit stateful specification and verified by `TheoremVerifier` in a real Lean project | User-supplied stateful specification/model; generated Lean source | Verifier axiom policy | Inductive obligations prove the model transition system, not PHP code; bounded exploration is separate, labelled not a proof, and does not establish `isVerified()` |
@@ -80,14 +81,30 @@ findings were found and fixed in code:
    `contradictory_assumptions` rather than `proof_failed`. Empty finite enum
    domains (for example `enum Nothing {}`) are rejected before Lean as
    `invalid_statement`/`invalid_specification` instead of vacuously proving
-   `assumption → False`. The contradiction probe remains a tactic proof limited
-   to the supported fragment, not a general satisfiability oracle.
-5. **Unsupported property syntax is rejected before Lean and classified
+   `assumption → False`. A crashed, killed, timed-out or toolchain-failed probe
+   is never treated as “no contradiction found” and its failure is never cached
+   as a proof. Lean tactic failure on a contradiction probe is distinguished
+   from process/toolchain failure and from generated-source elaboration errors:
+   a concrete satisfying assignment found by bounded search (or a supplied
+   model) must be rechecked by `DeclaredSemantics` before satisfiability is
+   accepted; if no witness is established (for example the bounded Diophantine
+   region with no integer solutions that `omega` cannot decide), the result is
+   `satisfiability_unknown` and never `verified`. The contradiction probe
+   remains a tactic proof limited to the supported fragment, not a general
+   satisfiability oracle.
+5. **Unsupported property syntax and generated-source failures are classified
    correctly.** Multiplication, Boolean negation, function calls and loose
    comparisons throw `ParseException` with a `file:line:column` span. The
    verification report runner now classifies `ParseException` as
    `invalid_specification` (previously generic `process_failure`), still
-   required-failing with exit code `1` and `passed = false`.
+   required-failing with exit code `1` and `passed = false`. Generated Lean
+   types/constructors/fields use fixed `PestFormalEnum_`, `case_`,
+   `PestFormalValueObject_` and `field_` prefixes so PHP names such as `Type`,
+   `Option` or a `Rec` case cannot collide with Lean keywords, core
+   declarations or auto-generated recursors. If generated source still fails to
+   elaborate (syntax, unknown identifier or duplicate declaration diagnostics),
+   property verification reports `elaboration_failed`, not a tactic
+   `proof_failed`; only recognized tactic diagnostics become `proof_failed`.
 6. **Empty/partial conformance counts could look successful.**
    `ConformanceReport::isSuccessful()` now requires non-empty scenarios/steps
    with every scenario and step completed and passed; the self-verification
@@ -109,6 +126,27 @@ findings were found and fixed in code:
    same underscore-trimming sanitization as the PHP generator, exercised by
    underscore/collision-prone samples. The green conformance counts are `4/4`
    translation, `9/9` assignment and `17/17` reporting samples.
+
+8. **Method-contract model proofs could report `proven` without saying
+   anything about the method (issue #41).** `ContractEvidenceReporter::modelProof()`
+   took a verified `Requires -> Ensures` model obligation and called it
+   `proven` method evidence; a postcondition that did not constrain `$result`
+   (for example `0 <= $b` already assumed by `Requires`) was reported as
+   successful even for a method that always throws, while a real postcondition
+   such as `$result === $a - $b` could not be proved with free `$result`.
+   `modelProof()` now reports at most `specification_consistent`
+   (`details.claim = specification_consistency`, `details.methodVerified =
+   false`, `isSuccessful() = false`, report `passed = false`), explicitly
+   stating that it is not evidence about the PHP method body or returned value.
+   Result-dependent postconditions require explicit result models
+   (`$result === <expression>`), which are unsupported in 1.0: explicit
+   result-model assumptions are rejected and verified result-dependent
+   properties map to `unsupported`. Typed property proof evidence is exposed
+   separately as `propertyProof()` (`details.claim = typed_property`) and is
+   used by self-verification reporting-policy samples; it still makes no method
+   claim. Both issue rows are regression tests, and the new
+   `specification_consistent` status is accepted by report parsing only with
+   `passed = false`.
 
 After these fixes the adversarial script passes:
 
@@ -170,8 +208,11 @@ The trusted components for proof claims are:
   (`omega`, `simp`, `decide`, `contradiction`) and `Lean.collectAxioms` /
   `isDefEq` implementation.
 - The `driver.lean` protocol and `LeanRunner` process invocation, including
-  bounded timeouts and process cleanup; `.lake` build outputs and project locks
-  on the local filesystem.
+  bounded timeouts, process cleanup and fail-closed classification: only
+  source-located Lean error diagnostics for the checked project produce cached
+  elaboration/tactic failures; killed processes, I/O/environment errors and
+  unrecognized build output are `process_failure` and recomputed; `.lake` build
+  outputs and project locks on the local filesystem.
 - The repository's Lean model definitions and the reviewed theorem manifest
   (`lean/self-verification-manifest.json`) for self-verification.
 - PHP 8.4/8.5 runtime, `nikic/php-parser`, Composer and the package code; PHP
@@ -218,7 +259,9 @@ runners:
 Within the documented supported fragment and trusted computing base, every
 path that can emit `verified`/`proven` has been traced above and the
 false-positive findings were fixed in code and locked by executable adversarial
-tests. Remaining gaps are explicit limitations, not unchecked proof claims:
+tests. Method-contract `modelProof()` cannot emit method `proven`; it reports at
+most specification consistency and fails closed on explicit result models.
+Remaining gaps are explicit limitations, not unchecked proof claims:
 automatic PHP source translation is no-go, sampled checks/conformance are not
 proofs, contradiction probing is incomplete outside its tactic fragment,
 method-source freshness depends on supplying `currentSource`, and the cache is

@@ -74,6 +74,16 @@ not mask the others. Generated declarations are deterministic, hygienic and
 checked with `omega`; an unproved obligation is reported as failed/unknown,
 never as a counterexample.
 
+Before any range or divisor obligation is accepted, the verifier runs the same
+precondition satisfiability check used by typed property proofs: a verified
+contradiction probe reports `contradictory_assumptions` (so an impossible
+precondition such as `0 < $a && $a < 0` cannot make `a * b` obligations pass
+vacuously), a healthy probe tactic failure requires a concrete satisfying
+assignment rechecked by `DeclaredSemantics`, an undecided precondition reports
+`satisfiability_unknown`, and probe toolchain/process failures propagate as
+failures. `ContractEvidenceReporter::arithmeticSafety()` therefore does not
+report such a report as `proven`.
+
 ### The naive average example
 
 The expression `intdiv(($a + $b), 2)` has a mathematical average that fits in
@@ -132,7 +142,11 @@ source. `ContractEvidenceReporter::arithmeticSafety()` records
 `modelOnly: true`, the obligation counts and the source-extraction status. When
 source extraction is unavailable (or rejected/experimental under the ADR 0001
 no-go decision), the evidence still reports the verified model-only
-obligations and never claims a proof about extracted PHP source.
+obligations and never claims a proof about extracted PHP source. This is
+explicit arithmetic-expression safety evidence, not a method-contract
+postcondition proof; method-contract `modelProof()` evidence is only
+`specification_consistent` and never method `proven` (see
+[evidence.md](evidence.md)).
 
 ## Differential suite (#21)
 
