@@ -135,9 +135,9 @@ The plugin exposes a conformance API under `Pest\Formal\SelfVerification`:
 - `PhpSelfVerificationImplementation` builds the actual typed expression from
   each exported AST and calls the real `LeanObligationGenerator`, the real
   `DeclaredSemantics` replay, `AxiomPolicy`, `ContractEvidenceReporter`
-  (specifically `propertyProof()` for the typed-property reporting-policy
-  samples, never `modelProof()`'s weaker contract-specification claim) and
-  `BoundedCounterexampleSearch`.
+  (specifically internal `propertyProof()` for the typed-property
+  reporting-policy samples, never `modelProof()`'s weaker
+  contract-specification claim) and `BoundedCounterexampleSearch`.
 - `SelfVerificationConformanceRunner` compares those sampled PHP results with
   the Lean samples and returns a `SelfVerificationConformanceReport`.
 

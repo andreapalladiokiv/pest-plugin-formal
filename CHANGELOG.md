@@ -12,9 +12,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 ### Added
 
 - Added `VerificationOutcomeStatus::SpecificationConsistent`
-  (`specification_consistent`, a non-proof status) and
-  `ContractEvidenceReporter::propertyProof()` for typed-property proof
-  reporting. Method-contract `modelProof()` now reports at most specification
+  (`specification_consistent`, a non-proof status) and internal
+  `ContractEvidenceReporter::propertyProof()` for self-verification
+  typed-property proof reporting. Method-contract `modelProof()` now reports at most specification
   consistency and never claims a PHP method body, returned value or method
   `proven`; result-dependent postconditions (`$result`) require explicit result
   models (`$result === <expression>`), which are unsupported in 1.0 and fail
@@ -40,6 +40,13 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Typed property proof evidence no longer makes `ContractReport` successful for
+  a method that always throws: `ContractEvidenceReporter::propertyProof()` is
+  now `@internal` (used only by self-verification reporting-policy
+  conformance), and `ContractReport::isSuccessful()`/`assertPassed()` require
+  at least one successful method-contract evidence item so typed-property
+  (`details.claim = typed_property`) and other model-only evidence cannot make
+  a contract report successful on their own (#47).
 - README quickstart now points `prove('Formal.smoke')->in(...)` at the repository root containing `lean-toolchain` and `lakefile.toml` instead of `lean/`, and a real Lean regression test runs the documented README example so its path, module and expected statement cannot drift (#43).
 - Generated Lean enum types/constructors and value-object types/fields now use
   fixed `PestFormalEnum_`/`case_` and `PestFormalValueObject_`/`field_`
