@@ -1,0 +1,113 @@
+# Immutable value objects and explicit field mappings
+
+Domain types are opt-in. A PHP class becomes a modelled value object only when
+an explicit `Pest\Formal\Domain\ValueObjectMapping` maps every immutable
+property to a supported field type (`int`, `bool`, a finite PHP enum, or
+another explicitly mapped value object). The mapping is validated against the
+PHP source before any Lean is generated.
+
+## Money example
+
+`fixtures/domain/PaymentState.php` defines an immutable `Money` with integer
+minor units and a `Currency` enum:
+
+```php
+final readonly class Money
+{
+    public function __construct(
+        public int $minorUnits,
+        public Currency $currency,
+    ) {}
+
+    public function subtract(self $other): SubtractionOutcome
+    {
+        if ($this->currency !== $other->currency) {
+            return SubtractionOutcome::currencyMismatch($this->currency, $other->currency);
+        }
+
+        return SubtractionOutcome::ok(new self(
+            $this->minorUnits - $other->minorUnits,
+            $this->currency,
+        ));
+    }
+}
+```
+
+Declare the explicit mapping with source spans from the PHP class:
+
+```php
+use Pest\Formal\Domain\MappedType;
+use Pest\Formal\Domain\ValueObjectMapping;
+
+$mapping = ValueObjectMapping::define(Money::class)
+    ->field('minorUnits', MappedType::integer())
+    ->field('currency', MappedType::enum(Currency::class))
+    ->build();
+```
+
+Equivalent sugar is `->integer('minorUnits')->enum('currency', Currency::class)`.
+Field names default to the PHP property name; a third `property` argument maps
+an explicit domain field name to a differently named PHP property.
+
+## Structural equality and strict field values
+
+`ValueObjectValue::of($mapping, [...])` checks every field strictly and rejects
+missing/unknown fields and implicit conversions outside the mapping (a numeric
+string for `int`, a backing string for an enum, a different enum class, or a
+bool where an `int` is mapped) with the PHP property's source location.
+
+`ValueObjectSemantics` compares mapped objects recursively by fields, never by
+PHP object identity (`===` on the objects themselves):
+
+```php
+$registry = new ValueObjectMappingRegistry;
+$registry->register($mapping);
+$semantics = new ValueObjectSemantics($registry);
+
+$semantics->equals(new Money(1000, Currency::USD), new Money(1000, Currency::USD)); // true
+$semantics->equals(new Money(1000, Currency::USD), new Money(1000, Currency::EUR)); // false
+```
+
+## Rejected mappings
+
+Validation fails closed with a `DomainDefinitionException` carrying a
+`file:line:column` span and reason:
+
+- non-final classes and any mutable/non-readonly, untyped, static, unmapped or
+  multiply mapped property; classes using traits are rejected fail-closed
+  because trait state or methods are not covered by the explicit field mapping;
+- constructor parameters not covered by the mapping, or properties/constructor
+  types that differ from the mapped type (for example a `string $minorUnits`
+  property mapped as `int`; implicit conversions outside the mapping are
+  rejected);
+- nested `MappedType::valueObject(...)` references that have no registered
+  explicit mapping when `ValueObjectMappingRegistry::validate()` runs;
+- cyclic value-object field mappings, reported with the closing field span and
+  the cycle path (`NodeA -> NodeB -> NodeA`).
+
+## Lean generation
+
+`ValueObjectLeanGenerator` emits one Lean `inductive` per referenced finite enum
+and one `structure` per mapped value object with `deriving DecidableEq, BEq,
+Repr`, plus an extensionality theorem per structure. Equality is field-wise
+structural equality over mapped fields, not PHP object identity. Its optional
+`ClassSourceLocator` constructor parameter is retained for backward
+compatibility.
+
+`ValueObjectLeanVerifier` writes the generated module into an isolated Lean
+project and verifies every extensionality theorem with real Lean. The model-only
+Money theory also lives in `lean/Formal/Money.lean`: same-currency subtraction
+yields an `.ok` Money with the minor-unit difference, mismatched currencies
+yield the explicit `.currencyMismatch` outcome, and structural equality is
+provable by `decide` for distinct equal-valued terms. Automatic PHP source
+translation remains no-go per ADR 0001; these are explicit model mappings.
+
+A fuller runnable example with `Currency`, `Money`, `Entry` and nested
+`Transaction` mappings, contracts, PHPStan checks and Lean structural/property
+proofs is in [`examples/ledger/`](../examples/ledger/).
+
+## Validation boundary
+
+The PHPStan rule and the Pest validation adapter share the same name, enum
+case, field and operand-type resolution. See
+[domain-contracts.md](domain-contracts.md); PHPStan integration is optional.

@@ -1,0 +1,43 @@
+{
+    "name": "pest-formal/ledger-example",
+    "description": "Standalone double-entry ledger example: value objects, contracts, PHPStan, proofs and stateful replay",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "pestphp/pest": "~5.4.0",
+        "sanchous98/pest-plugin-formal": "1.0.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Example\\Ledger\\": "src/"
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "sanchous98/pest-plugin-formal": "1.0.0"
+                }
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "pest --colors=always",
+        "analyse": "phpstan analyse -c phpstan.neon --no-progress",
+        "analyse:invalid": "phpstan analyse -c phpstan-invalid.neon --no-progress"
+    }
+}

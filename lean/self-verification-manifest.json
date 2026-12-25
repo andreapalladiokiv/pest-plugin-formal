@@ -1,0 +1,87 @@
+{
+  "schema": "pest-formal-self-verification-manifest",
+  "version": 1,
+  "module": "Formal",
+  "allowedAxioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "requiredTheorems": [
+    {
+      "name": "Formal.SelfVerification.leanTranslateInt_eq_evalInt",
+      "type": "∀ (expression : Formal.SelfVerification.IntExpr) (environment : Formal.SelfVerification.Assignment), Formal.SelfVerification.leanTranslateInt environment expression = Formal.SelfVerification.evalInt environment expression",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.leanTranslateBool_iff_evalBool",
+      "type": "∀ (expression : Formal.SelfVerification.BoolExpr) (environment : Formal.SelfVerification.Assignment), Formal.SelfVerification.leanTranslateBool environment expression ↔ Formal.SelfVerification.evalBool environment expression = true",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.leanTranslateObligation_iff_evalObligation",
+      "type": "∀ (assumption conclusion : Formal.SelfVerification.BoolExpr) (environment : Formal.SelfVerification.Assignment), Formal.SelfVerification.leanTranslateObligation assumption conclusion environment ↔ Formal.SelfVerification.evalObligation assumption conclusion environment",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.translated_obligation_sound",
+      "type": "∀ (assumption conclusion : Formal.SelfVerification.BoolExpr) (environment : Formal.SelfVerification.Assignment), Formal.SelfVerification.evalBool environment assumption = true → Formal.SelfVerification.leanTranslateObligation assumption conclusion environment → Formal.SelfVerification.evalBool environment conclusion = true",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.reportPolicy_proven_iff",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), Formal.SelfVerification.reportPolicy request evidence = Formal.SelfVerification.ReportStatus.proven ↔ evidence.status = Formal.SelfVerification.EvidenceStatus.complete ∧ evidence.declaration = request.declaration ∧ evidence.proposition = request.proposition ∧ evidence.fresh = true ∧ Formal.SelfVerification.axiomsAccepted request evidence = true ∧ evidence.propertyDeclaration = request.declaration ∧ evidence.propertyProposition = request.proposition",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.reportPolicy_proven_implies_complete_requested_evidence",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), Formal.SelfVerification.reportPolicy request evidence = Formal.SelfVerification.ReportStatus.proven → evidence.status = Formal.SelfVerification.EvidenceStatus.complete ∧ evidence.declaration = request.declaration ∧ evidence.proposition = request.proposition ∧ evidence.fresh = true ∧ Formal.SelfVerification.axiomsAccepted request evidence = true",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.mismatched_declaration_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.declaration ≠ request.declaration → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.mismatched_proposition_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.proposition ≠ request.proposition → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.stale_evidence_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.fresh = false → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.timeout_evidence_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.status = Formal.SelfVerification.EvidenceStatus.timeout → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.search_only_evidence_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.status = Formal.SelfVerification.EvidenceStatus.searchOnly → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.incomplete_evidence_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), evidence.status = Formal.SelfVerification.EvidenceStatus.incomplete → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.rejected_axiom_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence) (axiomName : String), axiomName ∈ evidence.axioms → Formal.SelfVerification.axiomAllowed request axiomName = false → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.sorry_dependency_not_proven",
+      "type": "∀ (request : Formal.SelfVerification.Request) (evidence : Formal.SelfVerification.Evidence), \"sorryAx\" ∈ evidence.axioms → Formal.SelfVerification.reportPolicy request evidence ≠ Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    },
+    {
+      "name": "Formal.SelfVerification.complete_requested_evidence_is_proven",
+      "type": "Formal.SelfVerification.reportPolicy Formal.SelfVerification.sampleRequest Formal.SelfVerification.completeEvidence = Formal.SelfVerification.ReportStatus.proven",
+      "required": true
+    }
+  ]
+}

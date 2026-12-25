@@ -1,0 +1,941 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Domain\Contract;
+
+use Pest\Formal\Contract\Ensures;
+use Pest\Formal\Contract\Requires;
+use Pest\Formal\Domain\ClassSourceLocator;
+use Pest\Formal\Domain\FiniteEnum;
+use Pest\Formal\Domain\LocatedClass;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use Pest\Formal\Expression\SourceSpan;
+use PhpParser\Error as PhpParserError;
+use PhpParser\Node;
+use PhpParser\Node\Attribute;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp;
+use PhpParser\Node\Expr\BooleanNot;
+use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Match_ as MatchExpr;
+use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Expr\UnaryMinus;
+use PhpParser\Node\Expr\UnaryPlus;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Return_;
+use PhpParser\ParserFactory;
+
+/**
+ * Shared domain-contract name and type resolver. The Pest validation adapter
+ * and the optional PHPStan rule both call this class so misspelled fields,
+ * stale enum cases and incompatible operand types produce the same
+ * source-located diagnostics.
+  * @api
+  */
+final class DomainContractResolver
+{
+    private const string EXPRESSION_PREFIX = '<?php return ';
+
+    private readonly ValueObjectMappingRegistry $registry;
+
+    public function __construct(
+        ?ValueObjectMappingRegistry $registry = null,
+        private readonly ClassSourceLocator $locator = new ClassSourceLocator,
+    ) {
+        $this->registry = $registry ?? new ValueObjectMappingRegistry;
+    }
+
+    public function validateMethod(string $class, string $method): DomainContractReport
+    {
+        $located = $this->locator->locate($class);
+        $methodNode = $this->findMethodNode($located, $method);
+
+        if (! $methodNode instanceof ClassMethod) {
+            $methodLocated = $this->locator->locateMethodDeclaration($class, $method);
+
+            if ($methodLocated !== null) {
+                $located = $methodLocated;
+                $methodNode = $this->findMethodNode($located, $method);
+            }
+        }
+
+        if (! $methodNode instanceof ClassMethod) {
+            return new DomainContractReport(
+                class: $class,
+                method: $method,
+                diagnostics: [new DomainDiagnostic(
+                    'unknown_method',
+                    "Method {$class}::{$method} was not found in {$located->file}.",
+                    $located->span,
+                )],
+            );
+        }
+
+        $diagnostics = [];
+        $parameters = [];
+        $variables = [];
+
+        foreach ($methodNode->getParams() as $param) {
+            $paramSpan = $this->locator->nodeSpan($located, $param);
+
+            if (! $param->var instanceof Variable || ! is_string($param->var->name)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_signature',
+                    'Only simple named parameters are supported by domain contracts.',
+                    $paramSpan,
+                );
+
+                continue;
+            }
+
+            $name = $param->var->name;
+
+            if ($name === 'result') {
+                $diagnostics[] = new DomainDiagnostic(
+                    'reserved_parameter',
+                    'The parameter name "result" is reserved for the contract result reference.',
+                    $paramSpan,
+                );
+
+                continue;
+            }
+
+            if ($param->byRef || $param->variadic) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_signature',
+                    "Parameter \${$name} must not be a reference or variadic.",
+                    $paramSpan,
+                );
+            }
+
+            if ($param->type === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_type',
+                    "Parameter \${$name} must have an explicit int, bool, finite enum or mapped value-object type.",
+                    $paramSpan,
+                );
+
+                continue;
+            }
+
+            $type = $this->resolveTypeNode($located, $param->type, $paramSpan, "parameter \${$name}", $diagnostics);
+
+            if ($type !== null) {
+                $parameters[$name] = $type;
+                $variables[$name] = $type;
+            }
+        }
+
+        $methodSpan = $this->locator->nodeSpan($located, $methodNode);
+        $resultType = null;
+
+        if ($methodNode->returnType === null) {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_type',
+                "Method {$class}::{$method} must declare an explicit return type for domain contract validation.",
+                $methodSpan,
+            );
+        } else {
+            $returnSpan = $this->locator->nodeSpan($located, $methodNode->returnType);
+            $resultType = $this->resolveTypeNode($located, $methodNode->returnType, $returnSpan, 'result', $diagnostics);
+        }
+
+        $requiresVariables = $variables;
+        $ensuresVariables = $variables;
+
+        if ($resultType !== null) {
+            $ensuresVariables['result'] = $resultType;
+        }
+
+        $clauseCount = 0;
+
+        foreach ($methodNode->attrGroups as $group) {
+            foreach ($group->attrs as $attribute) {
+                $name = ltrim($attribute->name->toString(), '\\');
+                $kind = match (true) {
+                    strcasecmp($name, Requires::class) === 0 => 'requires',
+                    strcasecmp($name, Ensures::class) === 0 => 'ensures',
+                    default => null,
+                };
+
+                if ($kind === null) {
+                    continue;
+                }
+
+                $clauseCount++;
+                $extracted = $this->attributeString($attribute, $located, $diagnostics);
+
+                if ($extracted === null) {
+                    continue;
+                }
+
+                [$expression, $contentStartOffset, $valueSpan] = $extracted;
+                $parser = (new ParserFactory)->createForNewestSupportedVersion();
+
+                try {
+                    $statements = $parser->parse(self::EXPRESSION_PREFIX.$expression.';');
+                } catch (PhpParserError $error) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'invalid_expression',
+                        'Unable to parse contract expression: '.$error->getRawMessage(),
+                        $valueSpan,
+                    );
+
+                    continue;
+                }
+
+                if ($statements === null || count($statements) !== 1 || ! $statements[0] instanceof Return_ || $statements[0]->expr === null) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'invalid_expression',
+                        'Contract expression must be a single PHP expression.',
+                        $valueSpan,
+                    );
+
+                    continue;
+                }
+
+                $expressionNode = $statements[0]->expr;
+                $environment = $kind === 'requires' ? $requiresVariables : $ensuresVariables;
+                $before = count($diagnostics);
+                $type = $this->resolveExpression(
+                    $expressionNode,
+                    $environment,
+                    $located,
+                    $contentStartOffset,
+                    strlen(self::EXPRESSION_PREFIX),
+                    $diagnostics,
+                );
+
+                if (count($diagnostics) === $before) {
+                    if ($type === null) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'invalid_clause_type',
+                            "Contract {$kind} clause did not resolve to a Boolean expression.",
+                            $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                        );
+                    } elseif (! $type->equals(ResolvedType::boolean())) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'non_boolean_clause',
+                            "Contract {$kind} clause must evaluate to a Boolean expression; got {$type->describe()}.",
+                            $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                        );
+                    }
+                }
+            }
+        }
+
+        return new DomainContractReport(
+            class: $located->class,
+            method: $methodNode->name->toString(),
+            diagnostics: $diagnostics,
+            parameters: $parameters,
+            result: $resultType,
+            clauseCount: $clauseCount,
+        );
+    }
+
+    private function findMethodNode(LocatedClass $located, string $method): ?ClassMethod
+    {
+        foreach ($located->classNode->getMethods() as $candidate) {
+            if (strcasecmp($candidate->name->toString(), $method) === 0) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<DomainDiagnostic>  $diagnostics
+     */
+    private function resolveTypeNode(
+        LocatedClass $located,
+        Node $typeNode,
+        SourceSpan $fallbackSpan,
+        string $subject,
+        array &$diagnostics,
+    ): ?ResolvedType {
+        $span = $this->locator->nodeSpan($located, $typeNode);
+
+        if ($typeNode instanceof Identifier) {
+            $label = strtolower($typeNode->toString());
+
+            if ($label === 'int') {
+                return ResolvedType::integer();
+            }
+
+            if ($label === 'bool') {
+                return ResolvedType::boolean();
+            }
+
+            if ($label === 'self' || $label === 'static') {
+                $resolved = $located->class;
+            } else {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_type',
+                    "Contract {$subject} type {$typeNode->toString()} is unsupported; only int, bool, finite enums and explicitly mapped value objects are allowed.",
+                    $span,
+                );
+
+                return null;
+            }
+        } elseif ($typeNode instanceof Name) {
+            $resolved = $typeNode instanceof \PhpParser\Node\Name\FullyQualified
+                ? ltrim($typeNode->toString(), '\\')
+                : $this->resolveClassName($typeNode->toString(), $located);
+        } else {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_type',
+                "Contract {$subject} type must be a simple non-nullable int, bool, finite enum or explicitly mapped value-object type.",
+                $fallbackSpan,
+            );
+
+            return null;
+        }
+
+        if (enum_exists($resolved)) {
+            $enum = FiniteEnum::fromClass($resolved);
+
+            return ResolvedType::enum($enum->class);
+        }
+
+        if (class_exists($resolved)) {
+            $mapping = $this->registry->mapping($resolved);
+
+            if ($mapping === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unmapped_value_object',
+                    "Type {$resolved} for {$subject} is not explicitly mapped; register a value-object mapping before validating domain contracts.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::valueObject($mapping->class);
+        }
+
+        $diagnostics[] = new DomainDiagnostic(
+            'unknown_type',
+            "Unknown contract {$subject} type {$resolved}.",
+            $span,
+        );
+
+        return null;
+    }
+
+    /**
+     * @return array{string, int, SourceSpan}|null
+     * @param  list<DomainDiagnostic>  $diagnostics
+     */
+    private function attributeString(Attribute $attribute, LocatedClass $located, array &$diagnostics): ?array
+    {
+        $attributeSpan = $this->locator->nodeSpan($located, $attribute);
+
+        if (count($attribute->args) !== 1) {
+            $diagnostics[] = new DomainDiagnostic(
+                'invalid_attribute',
+                'Contract attributes require exactly one condition string argument.',
+                $attributeSpan,
+            );
+
+            return null;
+        }
+
+        $argument = $attribute->args[0];
+
+        if ($argument->name !== null && $argument->name->toString() !== 'condition') {
+            $diagnostics[] = new DomainDiagnostic(
+                'invalid_attribute',
+                'Contract attribute argument must be named "condition" or positional.',
+                $attributeSpan,
+            );
+
+            return null;
+        }
+
+        if ($argument->byRef || $argument->unpack || ! $argument->value instanceof Scalar\String_) {
+            $diagnostics[] = new DomainDiagnostic(
+                'invalid_attribute',
+                'Contract attribute condition must be a plain string literal.',
+                $attributeSpan,
+            );
+
+            return null;
+        }
+
+        $stringNode = $argument->value;
+        $start = $stringNode->getStartFilePos();
+        $end = $stringNode->getEndFilePos();
+        $raw = substr($located->source, $start, $end - $start + 1);
+        $quote = $raw[0] ?? '';
+        $rawContent = strlen($raw) >= 2 ? substr($raw, 1, -1) : '';
+
+        if (($quote !== "'" && $quote !== '"') || ($raw[strlen($raw) - 1] ?? '') !== $quote || $rawContent !== $stringNode->value) {
+            $diagnostics[] = new DomainDiagnostic(
+                'invalid_attribute',
+                'Contract attribute expression must be a plain string literal without escapes or interpolation.',
+                $this->locator->nodeSpan($located, $stringNode),
+            );
+
+            return null;
+        }
+
+        return [$rawContent, $start + 1, $this->locator->nodeSpan($located, $stringNode)];
+    }
+
+    /**
+     * @param  array<string, ResolvedType>  $variables
+     * @param  list<DomainDiagnostic>  $diagnostics
+     */
+    private function resolveExpression(
+        Expr $expression,
+        array $variables,
+        LocatedClass $located,
+        int $baseOffset,
+        int $prefixLength,
+        array &$diagnostics,
+    ): ?ResolvedType {
+        $span = $this->expressionSpan($expression, $located, $baseOffset, $prefixLength);
+
+        if ($expression instanceof Variable) {
+            if (! is_string($expression->name)) {
+                $diagnostics[] = new DomainDiagnostic('unsupported_expression', 'Variable variables are not supported in domain contracts.', $span);
+
+                return null;
+            }
+
+            if (! array_key_exists($expression->name, $variables)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unknown_variable',
+                    "Unknown contract variable \${$expression->name}; available variables: ".($variables === [] ? '(none)' : implode(', ', array_keys($variables))).'.',
+                    $span,
+                );
+
+                return null;
+            }
+
+            return $variables[$expression->name];
+        }
+
+        if ($expression instanceof ClassConstFetch) {
+            if (! $expression->class instanceof Name || ! $expression->name instanceof Identifier) {
+                $diagnostics[] = new DomainDiagnostic('unsupported_expression', 'Enum case references require a named finite enum class and case.', $span);
+
+                return null;
+            }
+
+            $class = $this->resolveClassName($expression->class->toString(), $located);
+            $case = $expression->name->toString();
+
+            if (! enum_exists($class)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unknown_enum',
+                    "Unsupported enum case {$class}::{$case}: {$class} is not a declared finite PHP enum.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            $enum = FiniteEnum::fromClass($class);
+
+            if (! $enum->hasCase($case)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'stale_enum_case',
+                    "Unknown enum case {$enum->class}::{$case}; declared cases: ".implode(', ', $enum->caseNames()).'.',
+                    $span,
+                );
+            }
+
+            return ResolvedType::enum($enum->class);
+        }
+
+        if ($expression instanceof PropertyFetch) {
+            if (! $expression->name instanceof Identifier) {
+                $diagnostics[] = new DomainDiagnostic('unsupported_expression', 'Dynamic field access is not supported in domain contracts.', $span);
+
+                return null;
+            }
+
+            $fieldName = $expression->name->toString();
+            $objectType = $this->resolveExpression($expression->var, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+            if ($objectType === null) {
+                return null;
+            }
+
+            if ($objectType->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject || $objectType->className === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'invalid_field_access',
+                    "Field access ->{$fieldName} requires an explicitly mapped value object; got {$objectType->describe()}.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            $mapping = $this->registry->mapping($objectType->className);
+
+            if ($mapping === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unmapped_value_object',
+                    "No explicit value-object mapping is registered for {$objectType->className}.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            if (! $mapping->hasField($fieldName)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unknown_field',
+                    "Unknown field {$fieldName} on value object {$mapping->class}; mapped fields: ".implode(', ', $mapping->fieldNames()).'.',
+                    $this->expressionSpan($expression->name, $located, $baseOffset, $prefixLength),
+                );
+
+                return null;
+            }
+
+            return ResolvedType::fromMappedType($mapping->field($fieldName)->type);
+        }
+
+        if ($expression instanceof Scalar\Int_) {
+            return ResolvedType::integer();
+        }
+
+        if ($expression instanceof ConstFetch) {
+            $name = $expression->name->toString();
+
+            if ($name === 'true' || $name === 'false') {
+                return ResolvedType::boolean();
+            }
+
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_constant',
+                "Unsupported constant {$name}; only true and false booleans are supported in domain contracts.",
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($expression instanceof Scalar\String_ || $expression instanceof Scalar\Float_ || $expression instanceof Scalar\InterpolatedString) {
+            $diagnostics[] = new DomainDiagnostic(
+                'implicit_conversion',
+                'String and floating-point literals are not supported in domain contracts; implicit conversions outside explicit field mappings are rejected.',
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($expression instanceof UnaryMinus || $expression instanceof UnaryPlus) {
+            $inner = $this->resolveExpression($expression->expr, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+            if ($inner === null) {
+                return null;
+            }
+
+            if ($inner->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Unary operator requires an integer operand; got {$inner->describe()} (incompatible operand types).",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::integer();
+        }
+
+        if ($expression instanceof BooleanNot) {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_operator',
+                'Logical negation ! is not supported in domain contracts; use positive Boolean conditions and ===/!== comparisons.',
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($expression instanceof BinaryOp) {
+            return $this->resolveBinary($expression, $variables, $located, $baseOffset, $prefixLength, $span, $diagnostics);
+        }
+
+        if ($expression instanceof MatchExpr) {
+            return $this->resolveMatch($expression, $variables, $located, $baseOffset, $prefixLength, $span, $diagnostics);
+        }
+
+        if ($expression instanceof Expr\Cast) {
+            $diagnostics[] = new DomainDiagnostic(
+                'implicit_conversion',
+                'Casts perform implicit or explicit coercion and are not supported in domain contracts.',
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($expression instanceof Expr\Assign || $expression instanceof Expr\AssignOp || $expression instanceof Expr\AssignRef
+            || $expression instanceof Expr\PreInc || $expression instanceof Expr\PostInc
+            || $expression instanceof Expr\PreDec || $expression instanceof Expr\PostDec) {
+            $diagnostics[] = new DomainDiagnostic('unsupported_mutation', 'Assignments and mutations are not supported in domain contracts.', $span);
+
+            return null;
+        }
+
+        if ($expression instanceof Expr\CallLike || $expression instanceof Expr\Clone_) {
+            $diagnostics[] = new DomainDiagnostic('unsupported_call', 'Function, method and constructor calls are not supported in domain contracts.', $span);
+
+            return null;
+        }
+
+        $diagnostics[] = new DomainDiagnostic(
+            'unsupported_expression',
+            'Unsupported PHP expression '.get_class($expression).' in domain contract.',
+            $span,
+        );
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, ResolvedType>  $variables
+     * @param  list<DomainDiagnostic>  $diagnostics
+     */
+    private function resolveBinary(
+        BinaryOp $expression,
+        array $variables,
+        LocatedClass $located,
+        int $baseOffset,
+        int $prefixLength,
+        SourceSpan $span,
+        array &$diagnostics,
+    ): ?ResolvedType {
+        $sigil = $expression->getOperatorSigil();
+
+        if ($expression instanceof BinaryOp\Equal || $expression instanceof BinaryOp\NotEqual) {
+            $diagnostics[] = new DomainDiagnostic(
+                'implicit_conversion',
+                "Loose comparison {$sigil} performs implicit coercion; use === or !== instead.",
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($expression instanceof BinaryOp\Concat) {
+            $diagnostics[] = new DomainDiagnostic(
+                'implicit_conversion',
+                'String concatenation performs implicit coercion and is not supported in domain contracts.',
+                $span,
+            );
+
+            return null;
+        }
+
+        $left = $this->resolveExpression($expression->left, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+        $right = $this->resolveExpression($expression->right, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+        if ($left === null || $right === null) {
+            return null;
+        }
+
+        if ($expression instanceof BinaryOp\Plus || $expression instanceof BinaryOp\Minus) {
+            if ($left->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer
+                || $right->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Operator {$sigil} cannot combine {$left->describe()} and {$right->describe()} (incompatible operand types); no implicit conversion outside explicit mappings.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::integer();
+        }
+
+        if ($expression instanceof BinaryOp\Smaller
+            || $expression instanceof BinaryOp\SmallerOrEqual
+            || $expression instanceof BinaryOp\Greater
+            || $expression instanceof BinaryOp\GreaterOrEqual) {
+            if ($left->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer
+                || $right->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Operator {$sigil} requires integer operands; cannot combine {$left->describe()} and {$right->describe()} (incompatible operand types).",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::boolean();
+        }
+
+        if ($expression instanceof BinaryOp\Identical || $expression instanceof BinaryOp\NotIdentical) {
+            if ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject
+                || $right->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::ValueObject) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_operator',
+                    "Operator {$sigil} compares PHP object identity, which differs from structural equality for mapped value objects ({$left->describe()} and {$right->describe()}) and is not supported in domain contracts.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            $compatible = false;
+
+            if ($left->kind === $right->kind) {
+                if ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer
+                    || $left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean) {
+                    $compatible = true;
+                } elseif ($left->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum) {
+                    $compatible = strcasecmp((string) $left->className, (string) $right->className) === 0;
+                }
+            }
+
+            if (! $compatible) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Operator {$sigil} cannot combine {$left->describe()} and {$right->describe()} (incompatible operand types).",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::boolean();
+        }
+
+        if ($expression instanceof BinaryOp\BooleanAnd) {
+            if ($left->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean
+                || $right->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Boolean) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Operator {$sigil} requires Boolean operands; cannot combine {$left->describe()} and {$right->describe()} (incompatible operand types).",
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::boolean();
+        }
+
+        if ($expression instanceof BinaryOp\BooleanOr) {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_operator',
+                'Operator || is not supported in domain contracts; use && for conjunction.',
+                $span,
+            );
+
+            return null;
+        }
+
+        $diagnostics[] = new DomainDiagnostic(
+            'unsupported_operator',
+            "Operator {$sigil} is not supported in domain contracts.",
+            $span,
+        );
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, ResolvedType>  $variables
+     * @param  list<DomainDiagnostic>  $diagnostics
+     */
+    private function resolveMatch(
+        MatchExpr $expression,
+        array $variables,
+        LocatedClass $located,
+        int $baseOffset,
+        int $prefixLength,
+        SourceSpan $span,
+        array &$diagnostics,
+    ): ?ResolvedType {
+        $subject = $this->resolveExpression($expression->cond, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+        if ($subject === null) {
+            return null;
+        }
+
+        if ($subject->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum || $subject->className === null) {
+            $diagnostics[] = new DomainDiagnostic(
+                'incompatible_operands',
+                "Match requires a finite enum subject; got {$subject->describe()} (incompatible operand types).",
+                $this->expressionSpan($expression->cond, $located, $baseOffset, $prefixLength),
+            );
+
+            return null;
+        }
+
+        $enum = FiniteEnum::fromClass($subject->className);
+
+        if ($expression->arms === []) {
+            $diagnostics[] = new DomainDiagnostic(
+                'empty_match',
+                "Match expression on finite enum {$enum->class} must enumerate at least one case arm.",
+                $span,
+            );
+
+            return null;
+        }
+
+        $seen = [];
+        $resultType = null;
+
+        foreach ($expression->arms as $arm) {
+            $armSpan = $this->expressionSpan($arm, $located, $baseOffset, $prefixLength);
+
+            if ($arm->conds === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_match_branch',
+                    "Default match branch is unsupported for finite enum {$enum->class}; enumerate every case explicitly.",
+                    $armSpan,
+                );
+
+                return null;
+            }
+
+            foreach ($arm->conds as $condition) {
+                $conditionSpan = $this->expressionSpan($condition, $located, $baseOffset, $prefixLength);
+                $conditionType = $this->resolveExpression($condition, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+                if ($conditionType === null) {
+                    return null;
+                }
+
+                if ($condition instanceof ClassConstFetch && $condition->name instanceof Identifier) {
+                    $caseName = $condition->name->toString();
+
+                    if ($conditionType->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum
+                        || strcasecmp((string) $conditionType->className, $enum->class) !== 0) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'unsupported_match_branch',
+                            "Unsupported match branch for finite enum {$enum->class}; expected a case of {$enum->class}.",
+                            $conditionSpan,
+                        );
+
+                        continue;
+                    }
+
+                    if (isset($seen[$caseName])) {
+                        $diagnostics[] = new DomainDiagnostic(
+                            'duplicate_match_branch',
+                            "Duplicate match branch for {$enum->class}::{$caseName}.",
+                            $conditionSpan,
+                        );
+
+                        continue;
+                    }
+
+                    $seen[$caseName] = true;
+                } else {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'unsupported_match_branch',
+                        "Unsupported match branch for finite enum {$enum->class}; expected a case reference of {$enum->class}.",
+                        $conditionSpan,
+                    );
+                }
+            }
+
+            $bodyType = $this->resolveExpression($arm->body, $variables, $located, $baseOffset, $prefixLength, $diagnostics);
+
+            if ($bodyType === null) {
+                return null;
+            }
+
+            if ($resultType === null) {
+                $resultType = $bodyType;
+            } elseif (! $resultType->equals($bodyType)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_match_result',
+                    "All match branches must have the same type; found {$resultType->describe()} and {$bodyType->describe()}.",
+                    $this->expressionSpan($arm->body, $located, $baseOffset, $prefixLength),
+                );
+
+                return null;
+            }
+        }
+
+        foreach ($enum->cases as $case) {
+            if (! isset($seen[$case->name])) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'missing_match_case',
+                    "Match expression on {$enum->class} is not exhaustive; missing case {$case->describe()}.",
+                    $span,
+                );
+            }
+        }
+
+        return $resultType;
+    }
+
+    private function resolveClassName(string $raw, LocatedClass $located): string
+    {
+        $raw = trim($raw);
+
+        if (str_starts_with($raw, '\\')) {
+            return ltrim($raw, '\\');
+        }
+
+        if ($raw === 'self' || $raw === 'static') {
+            return $located->class;
+        }
+
+        $parts = explode('\\', $raw, 2);
+        $first = strtolower($parts[0]);
+        $rest = $parts[1] ?? null;
+
+        if (isset($located->imports[$first])) {
+            return $located->imports[$first].($rest !== null ? '\\'.$rest : '');
+        }
+
+        $namespace = $this->declarationNamespace($located);
+
+        if ($namespace !== '') {
+            $candidate = $namespace.'\\'.$raw;
+
+            if (enum_exists($candidate) || class_exists($candidate)) {
+                return $candidate;
+            }
+
+            return $candidate;
+        }
+
+        return $raw;
+    }
+
+    private function declarationNamespace(LocatedClass $located): string
+    {
+        $namespacedName = $located->classNode->namespacedName?->toString() ?? '';
+
+        if ($namespacedName === '') {
+            $namespacedName = $located->class;
+        }
+
+        $position = strrpos($namespacedName, '\\');
+
+        return $position === false ? '' : substr($namespacedName, 0, $position);
+    }
+
+    private function expressionSpan(Node $node, LocatedClass $located, int $baseOffset, int $prefixLength): SourceSpan
+    {
+        $start = $baseOffset + max(0, $node->getStartFilePos() - $prefixLength);
+        $end = $baseOffset + max(0, $node->getEndFilePos() - $prefixLength);
+
+        return SourceSpan::fromOffsets($located->file, $located->source, $start, max($start, $end));
+    }
+}

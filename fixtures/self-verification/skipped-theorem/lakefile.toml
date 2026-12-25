@@ -1,0 +1,7 @@
+name = "selfverificationskipped"
+version = "0.1.0"
+defaultTargets = ["Skipped"]
+
+[[lean_lib]]
+name = "Skipped"
+srcDir = "lean"

@@ -1,0 +1,34 @@
+{
+    "schema": "pest-formal-checks",
+    "version": 1,
+    "checks": [
+        {
+            "id": "ledger-post-sale",
+            "name": "Ledger.postSale_total",
+            "required": true,
+            "kind": "theorem",
+            "project": "lean",
+            "module": "Ledger",
+            "declaration": "Ledger.postSale_total",
+            "timeout": 120
+        },
+        {
+            "id": "ledger-replay-split",
+            "name": "Ledger.replaySplit_eq_full",
+            "required": true,
+            "kind": "theorem",
+            "project": "lean",
+            "module": "Ledger",
+            "declaration": "Ledger.replaySplit_eq_full",
+            "timeout": 120
+        },
+        {
+            "id": "ledger-transfer-balance",
+            "name": "transfer balance property",
+            "required": true,
+            "kind": "property",
+            "spec": "properties/transfer-balance.php",
+            "timeout": 120
+        }
+    ]
+}

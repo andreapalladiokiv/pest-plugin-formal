@@ -1,0 +1,46 @@
+{
+    "format": "pest-formal-refund-history",
+    "version": 1,
+    "name": "duplicate-failing",
+    "captured": "1000",
+    "commands": [
+        {
+            "key": "c1",
+            "command": {
+                "name": "refund.submit",
+                "arguments": {
+                    "id": 1,
+                    "amount": 250
+                }
+            },
+            "outcome": "processed",
+            "dependencies": []
+        },
+        {
+            "key": "c2",
+            "command": {
+                "name": "refund.submit",
+                "arguments": {
+                    "id": 7,
+                    "amount": 100
+                }
+            },
+            "outcome": "processed",
+            "dependencies": []
+        },
+        {
+            "key": "c3",
+            "command": {
+                "name": "refund.submit",
+                "arguments": {
+                    "id": 1,
+                    "amount": 250
+                }
+            },
+            "outcome": "processed",
+            "dependencies": [
+                "c1"
+            ]
+        }
+    ]
+}

@@ -1,0 +1,7 @@
+name = "truth"
+version = "0.1.0"
+defaultTargets = ["Truth"]
+
+[[lean_lib]]
+name = "Truth"
+srcDir = "lean"

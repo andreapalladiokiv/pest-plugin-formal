@@ -1,0 +1,327 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Semantics;
+
+use InvalidArgumentException;
+use Pest\Formal\Domain\EnumValue;
+use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Expression\BigInteger;
+use Pest\Formal\Expression\BinaryExpression;
+use Pest\Formal\Expression\BinaryOperator;
+use Pest\Formal\Expression\BooleanLiteral;
+use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\Expression;
+use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\IntegerLiteral;
+use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Expression\VariableReference;
+
+/**
+ * Independent evaluator for the declared unbounded-integer semantics.
+ *
+ * This is the reference replay used to recheck SMT models, bounded search
+ * witnesses and CLI replays. It never executes PHP closures and never uses
+ * PHP floating point. Integer values are arbitrary precision decimal.
+  * @api
+  */
+final readonly class DeclaredSemantics
+{
+    public const string NAME = 'pest-formal.unbounded-integers';
+
+    public const int VERSION = 1;
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     */
+    public function replay(PropertySpecification $property, array $assignments): SemanticReplay
+    {
+        $environment = $this->normalizeAssignments($property, $assignments);
+        $assumption = $this->evaluateBoolean($property->assumption, $environment);
+        $conclusion = $this->evaluateBoolean($property->conclusion, $environment);
+
+        return new SemanticReplay($assumption, $conclusion);
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     */
+    public function tryReplay(PropertySpecification $property, array $assignments): SemanticReplay
+    {
+        try {
+            return $this->replay($property, $assignments);
+        } catch (InvalidArgumentException $exception) {
+            return SemanticReplay::failed($exception->getMessage());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     * @return array<string, BigInteger|bool|EnumValue>
+     */
+    public function normalizeAssignments(PropertySpecification $property, array $assignments): array
+    {
+        $normalized = [];
+        $bindings = [];
+
+        foreach ($property->bindings as $binding) {
+            $bindings[$binding->name] = $binding;
+
+            if (! array_key_exists($binding->name, $assignments)) {
+                throw new InvalidArgumentException("Missing assignment for variable {$binding->name}.");
+            }
+
+            $normalized[$binding->name] = self::normalizeValue($binding, $assignments[$binding->name]);
+        }
+
+        foreach (array_keys($assignments) as $name) {
+            if (! isset($bindings[$name])) {
+                throw new InvalidArgumentException("Unknown assignment variable: {$name}");
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     */
+    public function evaluate(Expression $expression, array $assignments): BigInteger|bool|EnumValue
+    {
+        $normalized = [];
+
+        foreach ($assignments as $name => $value) {
+            if (is_bool($value)) {
+                $normalized[$name] = $value;
+            } elseif ($value instanceof BigInteger) {
+                $normalized[$name] = $value;
+            } elseif (is_int($value)) {
+                $normalized[$name] = BigInteger::fromInt($value);
+            } elseif (is_string($value)) {
+                $normalized[$name] = BigInteger::fromDecimal($value);
+            } elseif ($value instanceof EnumValue) {
+                $normalized[$name] = $value;
+            } elseif ($value instanceof \UnitEnum) {
+                $normalized[$name] = new EnumValue($value::class, $value->name);
+            } else {
+                throw new InvalidArgumentException("Unsupported assignment value for variable {$name}.");
+            }
+        }
+
+        return $this->evaluateExpression($expression, $normalized);
+    }
+
+    /**
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     */
+    private function evaluateExpression(Expression $expression, array $environment): BigInteger|bool|EnumValue
+    {
+        if ($expression instanceof IntegerLiteral) {
+            return BigInteger::fromInt($expression->value);
+        }
+
+        if ($expression instanceof BooleanLiteral) {
+            return $expression->value;
+        }
+
+        if ($expression instanceof EnumCaseReference) {
+            return new EnumValue($expression->enumClass, $expression->caseName, $expression->span);
+        }
+
+        if ($expression instanceof VariableReference) {
+            if (! array_key_exists($expression->name, $environment)) {
+                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                throw new InvalidArgumentException("{$location}Unknown variable: {$expression->name}");
+            }
+
+            $value = $environment[$expression->name];
+
+            if ($expression->type === ExpressionType::Integer && ! $value instanceof BigInteger) {
+                throw new InvalidArgumentException("Variable {$expression->name} requires an integer assignment.");
+            }
+
+            if ($expression->type === ExpressionType::Boolean && ! is_bool($value)) {
+                throw new InvalidArgumentException("Variable {$expression->name} requires a Boolean assignment.");
+            }
+
+            if ($expression->type === ExpressionType::Enum) {
+                if (! $value instanceof EnumValue) {
+                    throw new InvalidArgumentException("Variable {$expression->name} requires an enum case assignment.");
+                }
+
+                if ($value->enumClass !== $expression->enumClass) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Variable %s requires enum %s, got enum %s.',
+                        $expression->name,
+                        (string) $expression->enumClass,
+                        $value->enumClass,
+                    ));
+                }
+            }
+
+            return $value;
+        }
+
+        if ($expression instanceof MatchExpression) {
+            $subject = $this->evaluateExpression($expression->subject, $environment);
+
+            if (! $subject instanceof EnumValue) {
+                throw new InvalidArgumentException('Match requires a finite enum subject.');
+            }
+
+            $subjectClass = \Pest\Formal\Expression\ExpressionDescriptions::enumClass($expression->subject);
+
+            if ($subject->enumClass !== $subjectClass) {
+                throw new InvalidArgumentException(sprintf(
+                    'Match subject requires enum %s, got enum %s.',
+                    (string) $subjectClass,
+                    $subject->enumClass,
+                ));
+            }
+
+            foreach ($expression->arms as $arm) {
+                foreach ($arm->cases as $case) {
+                    if ($case->caseName === $subject->caseName) {
+                        return $this->evaluateExpression($arm->result, $environment);
+                    }
+                }
+            }
+
+            throw new InvalidArgumentException(
+                "Match on {$subject->enumClass} has no branch for case {$subject->caseName}.",
+            );
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return $this->evaluateBinary($expression, $environment);
+        }
+
+        throw new InvalidArgumentException('Unsupported expression class: '.$expression::class);
+    }
+
+    /**
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     */
+    private function evaluateBinary(BinaryExpression $expression, array $environment): BigInteger|bool
+    {
+        if ($expression->operator === BinaryOperator::And) {
+            $left = $this->evaluateExpression($expression->left, $environment);
+            $right = $this->evaluateExpression($expression->right, $environment);
+
+            if (! is_bool($left) || ! is_bool($right)) {
+                throw new InvalidArgumentException('Conjunction requires Boolean operands.');
+            }
+
+            return $left && $right;
+        }
+
+        $left = $this->evaluateExpression($expression->left, $environment);
+        $right = $this->evaluateExpression($expression->right, $environment);
+
+        if ($left instanceof EnumValue || $right instanceof EnumValue) {
+            if (! $left instanceof EnumValue || ! $right instanceof EnumValue) {
+                throw new InvalidArgumentException("Operator {$expression->operator->value} requires matching enum operands.");
+            }
+
+            if ($left->enumClass !== $right->enumClass) {
+                throw new InvalidArgumentException(sprintf(
+                    'Operator %s cannot compare strict enum identities %s and %s.',
+                    $expression->operator->value,
+                    $left->enumClass,
+                    $right->enumClass,
+                ));
+            }
+
+            return match ($expression->operator) {
+                BinaryOperator::Equal => $left->equals($right),
+                BinaryOperator::NotEqual => ! $left->equals($right),
+                default => throw new InvalidArgumentException("Unsupported enum operator {$expression->operator->value}."),
+            };
+        }
+
+        if (! $left instanceof BigInteger || ! $right instanceof BigInteger) {
+            throw new InvalidArgumentException("Operator {$expression->operator->value} requires integer operands.");
+        }
+
+        return self::evaluateIntegerOperator($expression->operator, $left, $right);
+    }
+
+    private static function evaluateIntegerOperator(BinaryOperator $operator, BigInteger $left, BigInteger $right): BigInteger|bool
+    {
+        return match ($operator) {
+            BinaryOperator::Add => $left->add($right),
+            BinaryOperator::Subtract => $left->subtract($right),
+            BinaryOperator::LessThan => $left->compareTo($right) < 0,
+            BinaryOperator::LessOrEqual => $left->compareTo($right) <= 0,
+            BinaryOperator::GreaterThan => $left->compareTo($right) > 0,
+            BinaryOperator::GreaterOrEqual => $left->compareTo($right) >= 0,
+            BinaryOperator::Equal => $left->equals($right),
+            BinaryOperator::NotEqual => ! $left->equals($right),
+            default => throw new InvalidArgumentException("Unsupported operator {$operator->value}."),
+        };
+    }
+
+    /**
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     */
+    private function evaluateBoolean(Expression $expression, array $environment): bool
+    {
+        $value = $this->evaluateExpression($expression, $environment);
+
+        if (! is_bool($value)) {
+            throw new InvalidArgumentException('Expected a Boolean expression during semantics replay.');
+        }
+
+        return $value;
+    }
+
+    private static function normalizeValue(VariableBinding $binding, mixed $value): BigInteger|bool|EnumValue
+    {
+        if ($binding->type === ExpressionType::Boolean) {
+            if (! is_bool($value)) {
+                throw new InvalidArgumentException("Assignment for Boolean variable {$binding->name} must be a bool.");
+            }
+
+            return $value;
+        }
+
+        if ($binding->type === ExpressionType::Enum) {
+            $case = null;
+
+            if ($value instanceof EnumValue) {
+                $case = $value;
+            } elseif ($value instanceof \UnitEnum) {
+                $case = new EnumValue($value::class, $value->name);
+            } elseif (is_string($value) && str_contains($value, '::')) {
+                [$class, $name] = explode('::', $value, 2);
+                $case = new EnumValue($class, $name);
+            }
+
+            if (! $case instanceof EnumValue || $case->enumClass !== $binding->enumClass) {
+                throw new InvalidArgumentException(sprintf(
+                    'Assignment for enum variable %s must be a case of %s.',
+                    $binding->name,
+                    (string) $binding->enumClass,
+                ));
+            }
+
+            return $case;
+        }
+
+        if ($value instanceof BigInteger) {
+            return $value;
+        }
+
+        if (is_int($value)) {
+            return BigInteger::fromInt($value);
+        }
+
+        if (is_string($value)) {
+            return BigInteger::fromDecimal($value);
+        }
+
+        throw new InvalidArgumentException("Assignment for integer variable {$binding->name} must be an integer or decimal string.");
+    }
+}

@@ -1,0 +1,50 @@
+{
+  "format": "pest-formal-refund-scenarios",
+  "version": 1,
+  "seed": "7",
+  "bounds": {
+    "maxSeed": "9223372036854775807",
+    "maxSteps": 64,
+    "seededCapturedMin": 1000,
+    "seededCapturedMax": 10000,
+    "seededIdMin": 1,
+    "seededIdMax": 8
+  },
+  "scenarios": [
+    {
+      "name": "cap",
+      "initialState": {
+        "captured": "1000",
+        "refunded": "0",
+        "processed": [],
+        "declined": []
+      },
+      "steps": [
+        {
+          "index": 0,
+          "request": {"id": "1", "amount": "600"},
+          "outcome": "processed",
+          "expectedKind": "processed",
+          "expectedState": {
+            "captured": "1000",
+            "refunded": "600",
+            "processed": [{"id": "1", "amount": "600"}],
+            "declined": []
+          }
+        },
+        {
+          "index": 1,
+          "request": {"id": "2", "amount": "401"},
+          "outcome": "processed",
+          "expectedKind": "declinedExceedsCap",
+          "expectedState": {
+            "captured": "1000",
+            "refunded": "600",
+            "processed": [{"id": "1", "amount": "600"}],
+            "declined": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+# Contract evidence and source failure reporting
+
+`Pest\Formal\Report\ContractEvidenceReporter` records why a method contract was
+accepted or rejected. Every `ContractEvidence` item names the method, contract
+fingerprint and clauses, PHP source location, assumptions and evidence kind;
+`ContractEvidence::describe()` formats them for failures.
+
+## Evidence kinds
+
+The three kinds are deliberately separate and never collapse into one proof
+claim:
+
+| Kind | Meaning | Can it prove a universal contract? |
+| --- | --- | --- |
+| `model_proof` | Lean checked a named obligation over the typed model (`PropertyVerifier` / declared assumptions), mapped to the contract. | Yes, only when `status = proven` and no experimental flag is set. |
+| `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. If a future approved translation is injected explicitly, `proven` additionally requires the extracted source target/file/fingerprint and bindings/types to correspond to the contract (and current source when supplied) and the verified declaration and proposition to match the expected generated obligation. |
+| `sampled_php_check` | Concrete PHP calls on supplied sample inputs pass the `Requires` and `Ensures` clauses. | No: passing samples remain `unknown` evidence and are labelled as not a universal proof. |
+
+Model proofs display assumptions from the contract's `Requires` clauses, the
+property's own assumption expression, and any explicit model assumptions.
+`modelProof()` reports `proven` only when the property bindings and types
+correspond to the contract parameters/result (including a `$result` binding
+whenever `Ensures` references `$result`), the property assumption includes every
+contract `Requires` clause and introduces only `Requires` clauses (contract
+`Ensures` clauses are never accepted as assumptions), the property conclusion
+canonically corresponds to the contract `Ensures` clauses, the verification
+result passes the strengthened `isVerified()` invariants, and its declaration
+and expected proposition match the property's generated obligation; malformed,
+unrelated or mismatched properties and results are reported as
+`invalid_specification`. The proof-claims audit and adversarial fixtures are in
+[proof-audit.md](proof-audit.md). Arithmetic range/divisor safety reports use the
+`model_proof` kind with `details.modelOnly = true`; `arithmeticSafety()` also
+requires the verified report's specification (name, bindings, expression and
+precondition) and every obligation result to match the supplied explicit
+specification, and records the source-extraction status: when extraction is
+unavailable or rejected, the model-only safety evidence is still reported and
+never upgraded to a source proof (see [php-semantics.md](php-semantics.md)).
+Sampled checks evaluate preconditions and postconditions with
+`DeclaredSemantics` (unbounded mathematical integers, never PHP floating point)
+and execute the real PHP callable separately.
+
+## Failures map to PHP source
+
+```php
+$reporter = new Pest\Formal\Report\ContractEvidenceReporter;
+
+$evidence = $reporter->sampledPhpCheck(
+    $contract,
+    fn (int $a, int $b): int => $a + $b, // changed implementation
+    [['a' => 5, 'b' => 3]],
+);
+
+$report = (new Pest\Formal\Report\ContractReport($contract))->add($evidence);
+$report->assertPassed(); // throws ContractCheckFailed with full evidence
+```
+
+A failing evidence item's message includes:
+
+- `Method:` the fully qualified `Class::method`,
+- `Contract:` the shared contract fingerprint and `Requires`/`Ensures` clauses,
+- `Source:` the PHP file and `file:line:column` span,
+- `Assumptions:` the contract preconditions and any extra declared assumptions,
+- `Failure location:` the mapped PHP source span (for sampled failures the
+  method declaration, for extraction rejections the exact offending AST node),
+- `Samples:` checked/passed/failed/skipped counters for sampled checks.
+
+`ContractCheckFailed` is an assertion failure whose message is the evidence
+report, so Pest output shows the same fields. `ContractReport` keeps items by
+kind (`evidenceOf(...)`) so model proofs, translated obligations and sampled
+PHP checks stay distinguishable in one report.
+
+## Changing a method body without editing the contract
+
+`MethodSource` records file, signature and body hashes. When a body changes:
+
+- `MethodSource::changesFrom($old)` reports `bodyChanged=yes` and a new method
+  fingerprint while the contract clauses/fingerprint stay unchanged;
+- `sampledPhpCheck(..., currentSource: $newSource)` refuses to keep using the
+  old contract silently and returns explicit `unsupported` evidence containing
+  the `sourceChange` details, pointing at the current PHP source location;
+- or, if the changed implementation is evaluated directly with the unchanged
+  contract, the sampled check returns `refuted` and reports the changed result
+  with the same method, contract, assumptions and PHP source location.
+
+Neither path reports a successful proof. Unvalidated source translation always
+remains experimental; see [source-extraction.md](source-extraction.md) and
+[ADR 0001](adr/0001-php-source-translation.md).

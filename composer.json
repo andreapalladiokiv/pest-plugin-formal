@@ -1,0 +1,95 @@
+{
+    "name": "sanchous98/pest-plugin-formal",
+    "description": "Formal specifications and PHP conformance testing with Pest and Lean 4",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "php",
+        "pest",
+        "testing",
+        "formal",
+        "lean"
+    ],
+    "require": {
+        "php": "^8.4",
+        "nikic/php-parser": "^5.6",
+        "pestphp/pest": "~5.4.0",
+        "pestphp/pest-plugin": "^5.0",
+        "symfony/process": "^8.2"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-strict-rules": "^2.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Pest\\Formal\\": "src/"
+        },
+        "files": [
+            "src/Autoload.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Pest\\Formal\\Tests\\": "tests/"
+        }
+    },
+    "archive": {
+        "exclude": [
+            "/.git",
+            "/.github",
+            "/.lake",
+            "/.formal-cache",
+            "/.phpunit.cache",
+            "/.gitignore",
+            "/build",
+            "/tests",
+            "/phpunit.xml",
+            "/composer.lock",
+            "vendor",
+            "build",
+            ".lake",
+            ".formal-cache",
+            ".phpunit.cache",
+            "/fixtures",
+            "!/fixtures/php-semantics/arithmetic-probe.php",
+            "/examples/refund",
+            "/examples/ledger",
+            "/examples/checkout",
+            "/examples/orders"
+        ]
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "pest --colors=always",
+        "test:unit": "pest --colors=always --exclude-group=lean",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "validate:manual": "php fixtures/manual/validate.php",
+        "check:toolchain": "php scripts/check-toolchain.php",
+        "validate:examples": "php scripts/verify-examples.php --run --clean"
+    },
+    "extra": {
+        "pest": {
+            "plugins": [
+                "Pest\\Formal\\Plugin"
+            ]
+        }
+    },
+    "bin": [
+        "bin/pest-formal"
+    ],
+    "homepage": "https://github.com/Sanchous98/pest-plugin-formal",
+    "support": {
+        "issues": "https://github.com/Sanchous98/pest-plugin-formal/issues",
+        "source": "https://github.com/Sanchous98/pest-plugin-formal",
+        "docs": "https://github.com/Sanchous98/pest-plugin-formal/tree/agent/pest-formal-1.0/docs"
+    }
+}

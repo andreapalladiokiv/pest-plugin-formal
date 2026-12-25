@@ -1,0 +1,37 @@
+# Keep exported source archives aligned with `composer archive` exclusions.
+# Runtime resources (src/, bin/, lean/, lakefile.toml, lean-toolchain,
+# fixtures/php-semantics/arithmetic-probe.php, examples/manual/, scripts/ and
+# docs/) remain included. Repository-only examples are excluded like examples/refund.
+/.git export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/.lake export-ignore
+/.formal-cache export-ignore
+/.phpunit.cache export-ignore
+/build export-ignore
+/tests export-ignore
+/vendor export-ignore
+/phpunit.xml export-ignore
+/composer.lock export-ignore
+/examples/refund export-ignore
+/examples/ledger export-ignore
+/examples/checkout export-ignore
+/examples/orders export-ignore
+/fixtures/consumer export-ignore
+/fixtures/contracts export-ignore
+/fixtures/counterexample export-ignore
+/fixtures/domain export-ignore
+/fixtures/manual export-ignore
+/fixtures/php-semantics/differential.php export-ignore
+/fixtures/php-semantics/observe.php export-ignore
+/fixtures/php-semantics/src export-ignore
+/fixtures/proof-audit export-ignore
+/fixtures/proof-cache export-ignore
+/fixtures/quickstart export-ignore
+/fixtures/refund export-ignore
+/fixtures/release-1.0 export-ignore
+/fixtures/release-candidate export-ignore
+/fixtures/self-verification export-ignore
+/fixtures/smt export-ignore
+/fixtures/source-extraction export-ignore

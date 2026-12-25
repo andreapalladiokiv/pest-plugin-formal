@@ -1,0 +1,7 @@
+name = "proofcache"
+version = "0.1.0"
+defaultTargets = ["CacheRoot"]
+
+[[lean_lib]]
+name = "CacheRoot"
+srcDir = "lean"

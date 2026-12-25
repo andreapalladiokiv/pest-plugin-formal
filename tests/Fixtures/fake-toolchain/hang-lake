@@ -1,0 +1,5 @@
+#!/bin/sh
+sleep 60 &
+child=$!
+printf '%s\n' "$child" > "$PEST_FORMAL_HANG_PID_FILE"
+wait "$child"

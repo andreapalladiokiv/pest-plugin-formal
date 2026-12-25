@@ -1,0 +1,22 @@
+{
+  "schema": "pest-formal-self-verification-manifest",
+  "version": 1,
+  "module": "Skipped",
+  "allowedAxioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "requiredTheorems": [
+    {
+      "name": "Skipped.present",
+      "type": "2 + 2 = 4",
+      "required": true
+    },
+    {
+      "name": "Skipped.required",
+      "type": "2 + 2 = 4",
+      "required": true
+    }
+  ]
+}

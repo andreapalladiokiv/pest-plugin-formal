@@ -1,0 +1,7 @@
+name = "runnerbroken"
+version = "0.1.0"
+defaultTargets = ["RunnerBroken"]
+
+[[lean_lib]]
+name = "RunnerBroken"
+srcDir = "lean"

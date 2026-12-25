@@ -1,11 +1,67 @@
 # Pest Formal
 
-Pest Formal is a planned Pest plugin for checking mathematical properties with
+Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: design stage.** This repository currently contains the proposal and
-[implementation issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues).
-There is no installable package yet. The API below is a design sketch.
+**Status: 1.0.0 candidate validated; branch pushed for review — tagging/publication BLOCKED.**
+The 1.0 surface is frozen in [docs/api-stability.md](docs/api-stability.md);
+the exact 1.0.0 candidate is validated from a path repository and a real
+`composer archive` dist archive in clean fixtures. Branch `agent/pest-formal-1.0`
+is pushed to the fork `Sanchous98/pest-plugin-formal` for review, but no
+`v1.0.0` git tag or Packagist/registry publication is performed until
+maintainer authorization and registry decisions are completed (see
+[docs/release-checklist.md](docs/release-checklist.md)). See
+[RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md). Start with the
+[1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
+[diagnostic troubleshooting](docs/troubleshooting.md); contribution policy is
+in [CONTRIBUTING.md](CONTRIBUTING.md). The package runs a pinned Lean 4 project as a
+bounded process, verifies named theorems with an explicit axiom policy, and
+exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
+(`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean
+obligations checked with propositional simplification and `omega`. The refund example also has a self-contained
+Lean outcome model, deterministic replayable JSON scenario export, and a Pest
+`conform()` adapter that compares an independent PHP implementation with Lean
+scenarios while reporting conformance counts separately from proven theorems.
+Stateful property helpers describe commands, controlled outcomes and event
+application once for base/preservation Lean obligations, bounded exploration and
+scenario generation; replay/snapshot/optimized accounting equivalence and
+history shrinking are documented in [docs/stateful.md](docs/stateful.md).
+
+## Quickstart
+
+Requirements are PHP 8.4, Composer 2, and Lean 4 installed through elan (the
+pinned `lean-toolchain` is `v4.37.1`). From the repository root:
+
+```bash
+composer install
+lake build Formal
+vendor/bin/pest
+```
+
+Verify a named Lean theorem from a Pest test. The repository's root Lean
+project defines `Formal.smoke` in `lean/Formal/Basic.lean`:
+
+```php
+use function Pest\Formal\prove;
+
+prove('Formal.smoke')
+    ->in(__DIR__.'/../lean')
+    ->module('Formal.Basic')
+    ->expect('2 + 2 = 4');
+```
+
+The quickstart fixture also defines `Demo.cap` in
+`fixtures/quickstart/green/lean/Demo.lean` (useful when running commands from
+that fixture directory).
+
+Each `prove()` call registers a normal Pest test named after the theorem, so
+ordinary tests are unaffected and Pest `--filter` works as usual. A rejected
+proof fails its test with the theorem name, status and diagnostics, producing a
+failing Pest exit code. Green and red fixtures live under
+`fixtures/quickstart/`; a clean consumer fixture under `fixtures/consumer`
+verifies Composer path-repository installation. Full commands and CI details
+are in [docs/quickstart.md](docs/quickstart.md). The axiom allowlist and
+rejection rules are documented in [docs/axioms.md](docs/axioms.md).
 
 ## A refund example
 
@@ -32,11 +88,151 @@ prove('an accepted refund preserves the captured amount limit')
     );
 ```
 
-The proposed DSL reads the closures as symbolic expressions over mathematical
-integers. Lean would check the implication for every assignment satisfying the
-assumptions. The implication alone says nothing about which requests a PHP
-method actually accepts. A method that rejects every request could still obey
-the cap. That is why the example also needs a successful boundary case.
+The DSL reads the closures symbolically as typed expressions over unbounded
+mathematical integers without executing them; Lean checks the implication for
+every assignment satisfying the assumptions. The implication alone says
+nothing about which requests a PHP method actually accepts. A method that
+rejects every request could still obey the cap, which is why the example also
+needs scenario conformance checks against an independent PHP implementation.
+See [docs/expressions.md](docs/expressions.md),
+[docs/properties.md](docs/properties.md),
+[docs/refund-model.md](docs/refund-model.md),
+[docs/scenarios.md](docs/scenarios.md) and
+[docs/conformance.md](docs/conformance.md).
+
+Stateful properties, replay/snapshot equivalence, history shrinking and the
+standalone `examples/refund` project are documented in
+[docs/stateful.md](docs/stateful.md).
+
+Proof verification artifacts use a content-addressed cache keyed by source,
+transitive imports, toolchain, options and axiom policy, with atomic writes,
+locks and parallel-worker isolation; see [docs/caching.md](docs/caching.md).
+
+Versioned JSON verification reports, check manifests, replay hints and stable
+CI exit codes are documented in [docs/reports.md](docs/reports.md); the tested
+PHP/Pest/Lean compatibility matrix and clean consumer fixtures are in
+[docs/compatibility.md](docs/compatibility.md).
+
+Bounded deterministic counterexample search and the opt-in Z3 adapter are
+documented in [docs/counterexamples.md](docs/counterexamples.md).
+Counterexample replay, minimization, the Pest `counterexample()` helper and the
+`bin/pest-formal` CLI are documented in [docs/replay.md](docs/replay.md).
+
+
+Verification outcomes and the portable versioned witness format are documented
+in [docs/witnesses.md](docs/witnesses.md).
+
+Method contracts can be declared with Pest closures or optional PHP
+`Requires`/`Ensures` attributes and share one source-spanned representation; see
+[docs/contracts.md](docs/contracts.md). The fail-closed straight-line source
+extraction boundary, method source fingerprints and explicit model adapter are
+documented in [docs/source-extraction.md](docs/source-extraction.md). Contract
+evidence reporting (model proofs, experimental translated obligations and
+sampled PHP checks) and source-mapped failures are documented in
+[docs/evidence.md](docs/evidence.md).
+
+Immutable value objects are modelled through explicit opt-in field mappings
+with strict field types and structural (not PHP object identity) equality;
+mapped fields reject mutable state, cycles and implicit conversions with source
+locations. The Money example (integer minor units plus a currency enum) and
+Lean generation are documented in [docs/domain-types.md](docs/domain-types.md).
+
+Domain contract validation catches misspelled value-object fields, stale enum
+cases and incompatible operand types before invoking Lean. The Pest adapter and
+the optional PHPStan rule share one resolver and report the same source
+locations; see [docs/domain-contracts.md](docs/domain-contracts.md). PHPStan
+integration is optional and never auto-registered.
+
+Self-verification (#34) proves translation-evaluation preservation for the
+supported integer/Boolean expression fragment by structural induction and a
+sound reporting policy in `lean/Formal/SelfVerification.lean`. The actual PHP
+translator, declared semantics, axiom policy and evidence reporter are compared
+with exported model samples through the `Pest\Formal\SelfVerification`
+conformance API, kept separate from the universal Lean proofs. CI also checks a
+reviewed theorem manifest directly with pinned Lean in a fresh build without
+plugin verdicts or proof cache. See
+[docs/self-verification.md](docs/self-verification.md).
+
+The proof-claims and trusted-computing-base audit (#31) traces every
+success-emitting path to evidence, assumptions, axiom dependencies and
+translation limits, and records adversarial fixtures for vacuous assumptions,
+mismatched declarations, stale artifacts and unsupported syntax. See
+[docs/proof-audit.md](docs/proof-audit.md).
+
+The boundary between unbounded model integers and PHP 8.4 arithmetic
+(overflow promotion, strict typing and exception paths), including the formal
+Lean outcome model (`Formal.PhpInt`), its explicit value, overflow,
+zero-divisor and `ArithmeticError` outcomes, separate range/divisor safety
+obligations for arithmetic expressions such as the naive average, and the
+deterministic PHP differential suite that catches rounding/bound mutants, is
+documented in [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source
+translation is currently **no-go**; see
+[docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
+
+## Development checks
+
+Static analysis is configured in `phpstan.neon` at level 8 with
+`phpstan/phpstan ^2.4` and `phpstan/phpstan-strict-rules ^2.1` over `src`,
+`bin/pest-formal` and `scripts`, and does not require Lean:
+
+```bash
+composer install --no-interaction --prefer-dist
+composer analyse
+composer test:unit          # fast non-Lean subset
+vendor/bin/pest             # full Pest suite (requires Lean)
+```
+
+CI runs `composer analyse` in its own PHP 8.4 job. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the complete development workflow.
+
+## Examples
+
+Runnable standalone Pest 5 projects live under `examples/`. Each has its own
+`composer.json` and lock, installs this package through a path repository, and
+is never required to run the package itself. The shipped `examples/manual/`
+project is also included in the dist archive; the other examples are
+repository-only (excluded from the archive like `examples/refund`).
+
+| Example | Focus | Docs |
+| --- | --- | --- |
+| [`examples/manual/`](examples/manual/) | First named Lean proof, typed property, witness replay and refund conformance; validated from clean path and dist installs. | [manual](docs/manual.md), [quickstart](docs/quickstart.md), [conformance](docs/conformance.md) |
+| [`examples/refund/`](examples/refund/) | Stateful refund history replay, snapshot restoration, trace shrinking and mutation detection without Lean. | [stateful](docs/stateful.md), [replay](docs/replay.md) |
+| [`examples/ledger/`](examples/ledger/) | Double-entry ledger with immutable Money/Entry/Transaction value objects, attribute and Pest contracts, optional PHPStan rule, Lean accounting/replay-split proofs, stateful exploration and a duplicate-id mutation. | [domain types](docs/domain-types.md), [domain contracts](docs/domain-contracts.md), [contracts](docs/contracts.md), [stateful](docs/stateful.md), [reports](docs/reports.md) |
+| [`examples/checkout/`](examples/checkout/) | Integer-cent checkout pricing with arithmetic range/divisor safety, PHP overflow risk, bounded counterexample search, witness replay/minimization and proofs. | [PHP semantics](docs/php-semantics.md), [counterexamples](docs/counterexamples.md), [replay](docs/replay.md), [witnesses](docs/witnesses.md) |
+| [`examples/orders/`](examples/orders/) | Order/inventory finite state machine with enums and `match`, exhaustive branch proofs, terminal transition mutation rejection, scenario conformance and a stateful property. | [expressions](docs/expressions.md), [scenarios](docs/scenarios.md), [conformance](docs/conformance.md), [stateful](docs/stateful.md) |
+
+Run each example from its own directory with its own Composer install and lock:
+
+```bash
+cd examples/ledger
+composer install --no-interaction --prefer-dist
+vendor/bin/pest
+```
+
+Validate example metadata/locks (fast) or all clean installs, Pest suites,
+real Lean proofs, PHPStan and mutation checks end-to-end:
+
+```bash
+php scripts/verify-examples.php
+php scripts/verify-examples.php --run --clean
+# equivalent Composer script:
+composer validate:examples
+```
+
+`scripts/verify-examples.php` / `composer validate:examples` is
+**repository-only**: it requires the repository-only examples and development
+vendor from a source checkout. In an installed dist package (which excludes
+those examples and dev dependencies) it detects the installed distribution,
+prints a clear repository-only notice and exits `0` without running examples.
+It resolves Composer from `FORMAL_COMPOSER`, Composer's `COMPOSER_BINARY` when
+invoked through a Composer script, or `composer`/`composer.phar` on `PATH`, and
+runs child installs/tests with a sanitized environment (no ambient `FORMAL_*`,
+`PEST_FORMAL_*` or `COMPOSER_*` leakage). For a standalone run without
+`composer` on `PATH`, set `FORMAL_COMPOSER` to the Composer executable/phar.
+
+The `examples` CI job runs the clean example installs and mutation checks; the
+shipped manual is validated separately from path and dist installs by
+`composer validate:manual`.
 
 ## What a result means
 
@@ -44,6 +240,7 @@ the cap. That is why the example also needs a successful boundary case.
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
+| Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 
 The runner should report timeouts, unsupported expressions and unfinished
@@ -53,7 +250,11 @@ Required checks should fail CI when their evidence is missing.
 ## Roadmap
 
 Each milestone groups work by the first capability a user can try.
-Follow the [milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
+The upstream project `andreapalladiokiv/pest-plugin-formal` hosts the milestone
+and issue history (the links below point there); this fork
+`Sanchous98/pest-plugin-formal` carries the 1.0 review branch and package
+metadata. Follow the
+[milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
 for progress and the [open issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues)
 for dependencies and acceptance criteria.
 
@@ -67,15 +268,20 @@ for dependencies and acceptance criteria.
 | [0.5 · PHP source contracts](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/6) | Report the evidence available for a method contract and its source location. |
 | [0.6 · Integer semantics](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/7) | Detect unsafe intermediate arithmetic and compare boundary cases with PHP. |
 | [0.7 · Domain types](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/8) | Check a Money contract with enums, immutable fields and optional PHPStan diagnostics. |
-| [0.8 · Stateful properties](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/9) | Prove replay and snapshot equivalence for the model and reproduce failing PHP histories. |
+| [0.8 · Stateful properties](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/9) | Commands, events, base/preservation obligations, replay and snapshot equivalence, failing-history shrinking and the standalone refund example. |
 | [0.9 · CI and release candidate](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/10) | Freeze the API after testing the candidate in clean consumer projects. |
 | [1.0 · Stable release](https://github.com/andreapalladiokiv/pest-plugin-formal/milestone/11) | Audit proof claims, publish the support policy and verify the distributed package. |
 
-The research issues decide whether to ship
+The research issues evaluated
 [PHP source translation](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/11)
-and [Z3 integration](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/12).
-If either is deferred, the roadmap continues with explicit model adapters and
-bounded counterexample search.
+and [Z3 integration](https://github.com/andreapalladiokiv/pest-plugin-formal/issues/12):
+source translation is **no-go** (see
+[docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md)),
+while an optional pinned Z3 counterexample backend is approved as an opt-in
+adapter (see [docs/smt.md](docs/smt.md) and
+[docs/adr/0002-z3-counterexample-backend.md](docs/adr/0002-z3-counterexample-backend.md)).
+The roadmap continues with explicit model adapters and bounded counterexample
+search.
 
 ## Design constraints
 
@@ -90,4 +296,8 @@ bounded counterexample search.
 Pick an issue with satisfied dependencies. For a new proof rule, include a
 property that should pass and a closely related one that must fail. For a
 conformance failure, include the seed or minimal replayable input, the expected
-model outcome and the observed PHP outcome.
+model outcome and the observed PHP outcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full contribution, testing and
+release-safety policy, and [docs/manual.md](docs/manual.md) for installation,
+first proofs, counterexample replay and conformance examples validated by the
+clean `fixtures/manual` fixture (`php fixtures/manual/validate.php`).

@@ -1,0 +1,275 @@
+# Changelog
+
+All notable changes to `sanchous98/pest-plugin-formal` are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow semantic versioning.
+
+## [Unreleased]
+
+Tagging and publication remain **BLOCKED** pending maintainer authorization (see
+[docs/release-checklist.md](docs/release-checklist.md)).
+
+### Added
+
+- Root PHPStan configuration (`phpstan.neon`) at level 8 with
+  `phpstan/phpstan-strict-rules` over `src`, `bin/pest-formal` and `scripts`,
+  wired to `composer analyse` and a dedicated PHP 8.4 CI job; documented the
+  development static-analysis command in README, CONTRIBUTING and quickstart.
+- Standalone realistic examples `examples/ledger` (Money/Currency value objects,
+  attribute and Pest contracts, optional PHPStan rule, Lean accounting and
+  replay-split proofs, stateful ledger exploration, duplicate-id mutation and
+  CLI report manifest), `examples/checkout` (arithmetic range/divisor safety,
+  PHP overflow risk, bounded counterexample search/replay/minimization and
+  proofs) and `examples/orders` (exhaustive enum match proofs, terminal
+  transition mutation rejection, scenario conformance and a stateful
+  property), each with its own Composer manifest/lock, README and tests.
+  Added `scripts/verify-examples.php` for metadata checks and clean end-to-end
+  example runs, an `examples` CI job, archive exclusions for repository-only
+  examples, and a README examples index.
+
+### Fixed
+
+- Example fixes: the checkout split property now models equal floor-half
+  installments and its PHP predicates compare recomputed splitter output with
+  the witness `first`/`second` assignments (ambiguous witness assignments are
+  model failures, the buggy splitter is still refuted and the correct splitter
+  diverges); ledger `TransferPolicy` preconditions now include positive id and
+  distinct accounts; ledger Lean proofs model validated snapshot encode/decode
+  restoration and real stateful base/preservation invariants; orders stateful
+  invariants are proved over the explicit transition model instead of an
+  unrelated arithmetic identity; standalone example locks were refreshed
+  against root metadata and are validated against package metadata and an
+  ancestor git commit without pinning ephemeral HEAD.
+- Stable API boundaries now normalize associative-key collections to lists
+  again: refund replay/optimized step indexes are zero-based and snapshot/state
+  JSON always emits `processed`/`declined` arrays, verification report and proof
+  cache details keep `axioms`/`disallowedAxioms`/`diagnostics` as arrays, and
+  sampled PHP check sample indexes are zero-based integers. Match arm and match
+  expression constructors now reject non-list or mistyped inputs explicitly.
+- `ValueObjectValue::of()` reports integer-keyed unknown fields with a
+  `DomainDefinitionException` (`Unknown field 0 ...`) instead of a `TypeError`,
+  and `ValueObjectLeanGenerator` again accepts its optional backward-compatible
+  `ClassSourceLocator` constructor parameter.
+- `Z3Solver::resolveBinary()` canonicalizes relative executable paths with
+  `realpath()`, so version checks and temporary-directory searches use the same
+  absolute binary and cache key.
+- Model-proof contract evidence now requires the property conclusion to
+  canonically correspond to the contract `Ensures`, requires a `$result`
+  binding whenever `Ensures` references `$result`, and rejects contract
+  `Ensures` clauses used as property assumptions; legitimate corresponding
+  properties still report `proven`.
+- Approved translated obligations now compare the extraction's target,
+  file/fingerprint and bindings/types against the contract source (and current
+  source when supplied), rejecting mismatched extractions instead of proving
+  them under another method's contract.
+- Value-object mapping validation now rejects classes using traits fail-closed,
+  so hidden mutable or unmapped trait state can no longer escape structural
+  equality.
+- Domain contract resolution no longer falls back to global class or enum names
+  for unqualified references inside a namespace; only imports, the declaring
+  namespace or an explicit leading backslash resolve names.
+- Straight-line extraction now rejects expressions whose inferred type differs
+  from the declared return type with a sourced `unsupported_return_type`
+  diagnostic.
+- Domain contract validation now rejects empty finite-enum `match` clauses and
+  treats unresolved non-Boolean clause types as sourced diagnostics in both the
+  Pest adapter and PHPStan rule.
+- Finite enums, `EnumValue` and `EnumCaseReference` now canonicalize class
+  casing via reflection and use lowercase cache keys, avoiding strict enum
+  identity mismatches between differently cased references.
+- Arithmetic safety evidence now requires the verified report specification
+  (name, bindings, expression, precondition) and every obligation result to
+  match the supplied explicit specification.
+- Method contracts and source locators now resolve attributes and source from
+  trait declarations used by a class, including PHPStan-visited trait methods.
+- `RefundHistory::fromArray()` now requires the exact `format` and `version`
+  fields instead of accepting histories with either field omitted.
+- `RefundHistoryConformance` now compares each executed step against the
+  canonical path immediately, reporting the earliest divergence instead of a
+  later step's exception.
+- `StatefulProofReport::resultFor()` no longer hides a failing base obligation
+  behind an earlier passing initial state; `resultsFor()` exposes all matching
+  results while fail-if-any lookup preserves the existing single-result API.
+- `StatefulExplorer` now enforces `maxStates` for initial states as well as
+  discovered transitions, marks the report truncated when roots are skipped,
+  and still checks invariants on every declared initial state.
+- Stateful Lean obligation verification now rejects model sources that collide
+  with the generated obligations module, writes generated source after model
+  sources, and checks each theorem against the generated closed proposition.
+- Parsed verification reports now enforce allowed statuses per evidence kind
+  and sampled-check counter semantics, rejecting forged proof verdicts for
+  sampled PHP checks, counterexamples and other non-proof evidence.
+- Lean declaration checks now retain a valid structured driver payload even when
+  Lean exits non-zero, so malformed expected propositions such as `True\njunk`
+  are classified as `invalid_statement` instead of `elaboration_failed`.
+- Lean expected propositions are written to a temporary file and read byte-for-byte
+  by the driver instead of passing through the process environment, so embedded
+  NUL bytes can no longer truncate `True\0junk` into `True`.
+- Duplicate identical Pest/attribute method-contract clauses are collapsed
+  before equivalence checks, so a repeated constraint no longer falsely raises
+  `ConflictingContractDeclaration`; conflicting clauses still fail closed.
+- Counterexample replay text and JSON output now format enum witnesses with
+  their class and case (`App\Mode::Live`) and no longer crash when serializing
+  unbacked enums.
+- Arithmetic safety range obligations for bounded non-negative multiplication
+  now generate explicit interval proof steps using `Int.mul_le_mul_*` lemmas
+  instead of relying on linear `omega` alone; unsupported nonlinear intervals
+  still fall back to `omega` and fail closed.
+- Packaging now excludes vendor/build/tests/scratch paths via
+  `composer archive` configuration and `.gitattributes`; the real dist zip
+  ships `lean/`, `lakefile.toml`, `lean-toolchain`, runtime fixtures,
+  `examples/manual` and scripts, and release validation installs the actual
+  `composer archive` output.
+- `ScenarioExporter` and `SelfVerificationExporter` build their Lean model
+  modules before running from a clean installed package without `.lake` output.
+- The 1.0 manual now uses the literal `lean/lean/Manual.lean` layout, ships
+  self-contained `examples/manual` files and defines all variables/classes in
+  its examples; path and dist manual validation are both exercised.
+- Pest is constrained to the tested `~5.4.0` series across the package,
+  fixtures and docs, with `scripts/check-toolchain.php` asserting the resolved
+  Pest 5.4.x and pinned Lean 4.37.1 pair.
+- Boolean property obligations now use sound propositional simplification before
+  `omega`, so Boolean tautologies prove and literal/Boolean contradictions reach
+  the contradiction probe instead of failing as `proof_failed`.
+- Self-verification reporting now preserves the requested declaration and
+  proposition, rejects complete evidence for an unrelated property request,
+  models bounded-search `refuted`/`timeout`/unknown outcomes truthfully, and
+  aligns Lean fixture name sanitization for underscore/collision-prone bindings.
+- Self-verification reporting now also checks generated property identity
+  before freshness/axioms, maps every search-only outcome (`refuted`,
+  `unknown`, `timeout`, `invalid_specification`), and conformance samples
+  cover mismatched property identities and all search-only outcomes.
+- Empty finite enum domains are rejected as invalid specifications instead of
+  vacuously yielding `contradictory_assumptions`.
+- Z3-dependent tests skip explicitly with a reason when pinned Z3 is absent
+  (instead of silently passing), solver-absent behavior is covered, and
+  Lean-dependent tests are grouped `lean` so `composer test:unit` genuinely
+  excludes them.
+- Release metadata drops the explicit `composer.json` `version` warning and
+  points support/source URLs at the review fork while documenting the upstream
+  project; push/tag/publication status is stated accurately.
+
+## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
+
+First stable 1.0 release candidate prepared and verified locally. No `v1.0.0`
+git tag or registry/Packagist publication has been performed; release
+authorization, ownership/visibility/registry and credentials remain blockers
+recorded in [docs/release-checklist.md](docs/release-checklist.md). This entry
+includes the cumulative 1.0.0-RC.1 surface below plus:
+
+### Added
+
+- 1.0 manual and support policy (#32): published `docs/manual.md`,
+  `docs/support-policy.md`, `docs/troubleshooting.md` and `CONTRIBUTING.md`;
+  reviewed MIT license/package metadata and listed experimental features
+  separately; added clean `fixtures/manual` validation covering installation,
+  first proof, counterexample replay and conformance, run by
+  `tests/Feature/ManualFixtureTest.php` and CI.
+- Proof-claims and trusted-computing-base audit (#31): documented every
+  success-emitting path, its evidence, assumptions, axiom dependencies and
+  translation limits in [docs/proof-audit.md](docs/proof-audit.md), added
+  adversarial fixtures/tests for vacuous assumptions, mismatched declarations,
+  stale artifacts and unsupported syntax, and recorded #34 self-verification
+  and isolated CI check results.
+- Self-verification (#34): independent Lean reference semantics for the
+  supported integer/Boolean expression fragment, structural-induction
+  translation-preservation proofs (including assumptions and implication), a
+  sound proof-reporting policy model, sampled PHP conformance through the
+  `Pest\Formal\SelfVerification` API, red-test mutations for reversed
+  comparisons, timeout-as-proven and skipped required theorems, and an
+  independent CI manifest check with pinned Lean in a clean build
+  ([docs/self-verification.md](docs/self-verification.md)).
+- Release preparation (#33): draft [RELEASE_NOTES.md](RELEASE_NOTES.md),
+  [docs/release-checklist.md](docs/release-checklist.md) with explicit BLOCKED
+  tag/publication status, candidate version `1.0.0` supplied through path
+  repository options/dist metadata, and `fixtures/release-1.0/validate.php`
+  verifying the candidate from a path repository and real `composer archive`
+  dist zip archive in clean fixtures with proof, conformance, replay and
+  default-path stable API smoke tests.
+
+### Fixed
+
+- Contract evidence reporting no longer reports `proven` for malformed or
+  mismatched verification results; `VerificationResult::isVerified()` now
+  requires matching theorem evidence; cached proof artifacts are validated
+  against the current request and axiom policy; unsupported property syntax is
+  classified as `invalid_specification` in reports; empty/partial conformance
+  counts no longer report success.
+
+### Changed
+
+- Composer package metadata identifies package `sanchous98/pest-plugin-formal`,
+  MIT license and support/source links on the `Sanchous98/pest-plugin-formal`
+  fork (upstream project documented); the release-candidate validation script
+  validates the current `1.0.0` candidate via path-repository options.
+- `RELEASE_NOTES.md`, `docs/release-checklist.md` and this changelog record the
+  release decisions and unresolved blockers without creating a tag or
+  publishing.
+
+### Deferred / Known limitations
+
+- Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
+  extraction remains experimental and never produces proof evidence.
+- Z3 support is opt-in experimental and never required by Composer or CI.
+- Packagist/registry publication and `v1.0.0` tagging are **BLOCKED** pending
+  maintainer authorization, owner/visibility/registry decision and credentials
+  ([docs/release-checklist.md](docs/release-checklist.md)).
+- Self-verification model/PHP gaps and trusted-computing-base limits are
+  documented in [docs/self-verification.md](docs/self-verification.md) and
+  [docs/proof-audit.md](docs/proof-audit.md).
+
+## [1.0.0-RC.1] - 2026-12-21
+
+First release candidate freezing the 1.0 public surface. Not yet published to
+Packagist; validate from the path repository as described in
+[docs/release-candidate.md](docs/release-candidate.md).
+
+### Added
+
+- Typed property DSL (`prove()->forAll()->assuming()->that()`), deterministic
+  hygienic Lean obligations, contradictory-assumption detection and explicit
+  axiom policy enforcement.
+- Bounded Lean process runner with paths-with-spaces support, timeouts and
+  process-group cleanup; governance source locations and diagnostics.
+- Content-addressed proof cache keyed by source, transitive imports, toolchain,
+  options and axiom policy, with checksummed atomic writes, per-key locking,
+  cancellation recovery and project-scoped parallel-worker isolation
+  ([docs/caching.md](docs/caching.md)).
+- Versioned JSON verification report (`pest-formal-report` v1), check manifest
+  (`pest-formal-checks` v1), replay hints, required/optional check policy and
+  stable CLI exit codes `0`/`1`/`2`/`3` ([docs/reports.md](docs/reports.md)).
+- Clean PHP 8.4/8.5 + Pest 5.4 + Lean 4.37.1 compatibility fixture matrix,
+  including filtered and `--parallel` runs ([docs/compatibility.md](docs/compatibility.md)).
+- Refund executable model, deterministic scenarios, replayable conformance
+  checks, stateful command/event/obligation helpers, snapshot/optimized replay
+  equivalence, history shrinking and standalone `examples/refund`.
+- Contract declarations/attributes, source-mapped evidence reporting (model
+  proofs, experimental translated evidence, sampled PHP checks), immutable
+  value-object mappings, domain contract validation and optional PHPStan rule.
+- Counterexample search/minimization/replay, versioned witness format v1 and
+  opt-in pinned Z3 adapter (experimental).
+- PHP 8.4 arithmetic outcome model, range/valid-divisor safety obligations and
+  deterministic boundary differential suite with replayable discrepancies.
+- Public API stability classification ([docs/api-stability.md](docs/api-stability.md))
+  and release-candidate validation script/fixture.
+
+### Changed
+
+- Composer package metadata now identifies version `1.0.0-RC.1`, package
+  `sanchous98/pest-plugin-formal` and MIT license while remaining installable
+  through path repositories.
+- Proof verification results include optional cache key / cache-hit metadata;
+  existing `describe()` output and verification semantics are preserved.
+- CLI `verify` uses ECS-style stable text headings and versioned JSON output;
+  `replay`/`minimize` keep their previous behavior and share documented exit
+  codes.
+
+### Deferred / Known limitations
+
+- Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
+  extraction remains experimental and never produces proof evidence.
+- Z3 support is opt-in experimental and never required by Composer or CI.
+- Packagist publication is deferred to #33; proof-audit/support-policy items
+  #31/#32 remain release blockers listed in
+  [docs/release-candidate.md](docs/release-candidate.md); #34
+  self-verification is documented in [docs/self-verification.md](docs/self-verification.md).

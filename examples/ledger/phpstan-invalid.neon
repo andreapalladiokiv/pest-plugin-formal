@@ -1,0 +1,15 @@
+parameters:
+    level: 0
+    paths:
+        - fixtures/InvalidLedgerContract.php
+    bootstrapFiles:
+        - vendor/autoload.php
+        - fixtures/InvalidLedgerContract.php
+services:
+    -
+        class: Pest\Formal\Integration\PHPStan\DomainContractRule
+        arguments:
+            mappingProviders:
+                - Example\Ledger\LedgerMappingProvider
+        tags:
+            - phpstan.rules.rule
