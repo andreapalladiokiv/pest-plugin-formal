@@ -143,7 +143,7 @@ Composer and Lean via elan, then:
 - runs the `release-candidate` job: installs the current `1.0.0` candidate
   from the path repository into fresh Composer projects and runs the documented
   quickstart and failing example; see [release-candidate.md](release-candidate.md).
-- runs the `release-1.0` job: builds the real `composer archive` dist zip and
+- runs the `release-1-0` job: builds the real `composer archive` dist zip and
   validates path and dist installs with proof, conformance, replay and
   default-path stable API smoke tests, plus the manual validation script.
 - runs the `compatibility-matrix` job on PHP 8.4 and 8.5 with Pest 5.4.x
@@ -158,3 +158,21 @@ Composer and Lean via elan, then:
   index](../README.md#examples).
 - installs pinned Z3 4.13.4 in the main PHP 8.4 job and runs the opt-in SMT
   benchmark/adapter tests alongside solver-absent behavior tests.
+- runs the `workflow-lint` job: verifies the GitHub Actions workflow with
+  pinned `actionlint` 1.7.7 (release tarball pinned by SHA-256) so invalid YAML
+  or job IDs fail before merge. To run the same check locally:
+
+```bash
+mkdir -p build/actionlint
+curl -sSfL -o build/actionlint/actionlint.tar.gz \
+  https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  build/actionlint/actionlint.tar.gz" | sha256sum -c -
+tar -xzf build/actionlint/actionlint.tar.gz -C build/actionlint actionlint
+build/actionlint/actionlint .github/workflows/ci.yml
+```
+
+Both `push` and `pull_request` run all CI jobs. Repository `main` should be
+protected to require the CI check names. Only a repository administrator can
+configure branch protection; run
+`scripts/configure-main-branch-protection.sh` with an admin `gh` token (it
+refuses to apply anything when the token lacks `admin` permission).

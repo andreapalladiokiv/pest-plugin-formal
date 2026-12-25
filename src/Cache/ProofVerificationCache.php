@@ -61,7 +61,7 @@ final class ProofVerificationCache
 
                 $decoded = self::decodeResult($payload['result']);
 
-                return $decoded !== null && $accepts($decoded);
+                return $decoded !== null && self::isCacheable($decoded) && $accepts($decoded);
             },
         );
 
@@ -70,7 +70,7 @@ final class ProofVerificationCache
                 ? self::decodeResult($entry['payload']['result'])
                 : null;
 
-            if ($decoded === null || ! $accepts($decoded)) {
+            if ($decoded === null || ! self::isCacheable($decoded) || ! $accepts($decoded)) {
                 // The validator should have rejected a malformed or mismatched
                 // payload; fall back to direct computation rather than trusting it.
                 $result = $compute();
@@ -101,17 +101,29 @@ final class ProofVerificationCache
         return match ($result->status) {
             VerificationStatus::Verified => $result->isVerified(),
             VerificationStatus::ElaborationFailed,
+            VerificationStatus::ProofFailed => self::hasLeanErrorDiagnostic($result),
             VerificationStatus::DeclarationNotFound,
             VerificationStatus::NotATheorem,
             VerificationStatus::InvalidStatement,
             VerificationStatus::StatementMismatch,
             VerificationStatus::DisallowedAxiom,
-            VerificationStatus::ContradictoryAssumptions,
-            VerificationStatus::ProofFailed => true,
+            VerificationStatus::ContradictoryAssumptions => true,
             VerificationStatus::MissingToolchain,
             VerificationStatus::Timeout,
-            VerificationStatus::ProcessFailure => false,
+            VerificationStatus::ProcessFailure,
+            VerificationStatus::SatisfiabilityUnknown => false,
         };
+    }
+
+    private static function hasLeanErrorDiagnostic(VerificationResult $result): bool
+    {
+        foreach ($result->diagnostics as $diagnostic) {
+            if ($diagnostic->severity === DiagnosticSeverity::Error && trim($diagnostic->message) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

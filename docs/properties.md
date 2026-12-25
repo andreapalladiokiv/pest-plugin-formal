@@ -58,11 +58,25 @@ directory for that temporary project; it does not modify an existing project.
   no assignment satisfies the assumptions, including Boolean/literal
   contradictions simplified by `try simp_all`. The implication is vacuously
   true, so it is flagged instead of being reported as a useful verified property.
-- `proof_failed`: Lean's tactic could not prove the obligation. This is only a
-  failed proof attempt; no counterexample or refuting assignment is produced.
+- `proof_failed`: Lean's tactic could not prove the main obligation (or Lean
+  reported a genuine tactic failure). This is only a failed proof attempt; no
+  counterexample or refuting assignment is produced. Generated Lean source that
+  does not compile is reported as `elaboration_failed`, not `proof_failed`.
+- `satisfiability_unknown`: the main implication verified, but the contradiction
+  probe neither proved the assumptions contradictory nor produced a concrete
+  satisfying assignment rechecked by `DeclaredSemantics`. This includes Lean
+  tactic failure on an undecidable/unsupported contradiction form and bounded
+  concrete search that did not find a witness. The result fails closed (never
+  `verified`) and is not cached. When bounded search (or another concrete model)
+  finds a satisfying assignment, `DeclaredSemantics` rechecks it and the main
+  verified result is accepted; a probe process/toolchain failure is reported as
+  `process_failure`/`timeout`/`missing_toolchain`, never as verified or cached
+  as a proof.
 
 The existing `TheoremVerifier` and axiom policy are used unchanged for both the
-main obligation and the contradiction probe.
+main obligation and the contradiction probe. The shared satisfiability helper
+also distinguishes Lean tactic failure from source-elaboration or toolchain
+failure.
 
 ## Outcomes and witnesses
 

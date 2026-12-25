@@ -5,12 +5,22 @@ declare(strict_types=1);
 
 $autoload = __DIR__.'/vendor/autoload.php';
 
+foreach (array_slice($argv, 1) as $argument) {
+    if (str_starts_with($argument, '--autoload=')) {
+        $autoload = substr($argument, strlen('--autoload='));
+    }
+}
+
 if (! is_file($autoload)) {
     fwrite(STDERR, "Unable to locate Composer autoloader. Run composer install first.\n");
     exit(2);
 }
 
 require_once $autoload;
+require_once __DIR__.'/src/RefundService.php';
+require_once __DIR__.'/src/DuplicateIdRefundService.php';
+require_once __DIR__.'/src/CounterDriftRefundService.php';
+require_once __DIR__.'/src/MutatedSnapshotStore.php';
 
 use Example\Refund\CounterDriftRefundService;
 use Example\Refund\DuplicateIdRefundService;
@@ -22,7 +32,7 @@ use Pest\Formal\Refund\RefundHistoryComparator;
 use Pest\Formal\Refund\RefundHistoryConformance;
 use Pest\Formal\Refund\RefundSnapshotStore;
 
-$options = getopt('', ['history:', 'variant:']);
+$options = getopt('', ['history:', 'variant:', 'autoload:']);
 
 if (! is_array($options)) {
     fwrite(STDERR, "Unable to parse replay options.\n");

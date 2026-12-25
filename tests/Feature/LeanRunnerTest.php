@@ -204,3 +204,38 @@ it('resolves relative executables against the project cwd rather than the PHP cw
         chdir($originalCwd);
     }
 });
+
+it('classifies killed, I/O and unrecognized build failures as process failures', function (): void {
+    $base = Tools::buildDirectory('runner-process-failures');
+    $project = copyRunnerFixture('ok', $base.'/project');
+    $runner = new ProcessRunner;
+    $realLake = $runner->resolveExecutable('lake', Tools::root());
+    $realLean = $runner->resolveExecutable('lean', Tools::root());
+    expect($realLake)->not->toBeNull();
+    expect($realLean)->not->toBeNull();
+
+    $cases = [
+        'killed' => "#!/bin/sh\nkill -9 \$\$\n",
+        'io-error' => "#!/bin/sh\necho 'error: no space left on device' >&2\nexit 1\n",
+        'unrecognized' => "#!/bin/sh\necho 'error: unexpected wrapper failure' >&2\nexit 1\n",
+    ];
+
+    foreach ($cases as $name => $script) {
+        $wrapper = $base.'/'.$name.'-lake';
+        file_put_contents($wrapper, $script);
+        chmod($wrapper, 0o755);
+
+        $result = (new LeanRunner)->run(
+            new LeanProject(
+                directory: $project,
+                module: 'RunnerOk',
+                leanBinary: (string) $realLean,
+                lakeBinary: $wrapper,
+            ),
+            'RunnerOk.complete',
+        );
+
+        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name.': '.($result->message ?? ''));
+        expect($result->message)->toContain('process failed');
+    }
+});

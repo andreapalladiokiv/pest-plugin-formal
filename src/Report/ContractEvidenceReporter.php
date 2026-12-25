@@ -52,6 +52,13 @@ final class ContractEvidenceReporter
     ) {}
 
     /**
+     * Reports model-only contract evidence. It never claims that a PHP method
+     * body or return value was verified: a verified `Requires -> Ensures`
+     * obligation is reported as `specification_consistent` (and remains a
+     * non-successful method-contract verdict). Postconditions that constrain
+     * `$result` require an explicit result model, which is unsupported in 1.0,
+     * so they fail closed as `unsupported` once the property itself verifies.
+     *
      * @param  list<string>  $extraAssumptions
      */
     public function modelProof(
@@ -60,6 +67,53 @@ final class ContractEvidenceReporter
         VerificationResult $result,
         array $extraAssumptions = [],
         ?MethodSource $currentSource = null,
+    ): ContractEvidence {
+        return $this->modelPropertyEvidence(
+            $contract,
+            $property,
+            $result,
+            $extraAssumptions,
+            $currentSource,
+            propertyProofOnly: false,
+        );
+    }
+
+    /**
+     * Reports a verified typed property obligation attached to a contract.
+     * This is property proof evidence only (used by self-verification's
+     * reporting policy); it makes no claim about the PHP method body or return
+     * value and is not method-contract evidence.
+     *
+     * @param  list<string>  $extraAssumptions
+     * @api
+     */
+    public function propertyProof(
+        MethodContract $contract,
+        PropertySpecification $property,
+        VerificationResult $result,
+        array $extraAssumptions = [],
+        ?MethodSource $currentSource = null,
+    ): ContractEvidence {
+        return $this->modelPropertyEvidence(
+            $contract,
+            $property,
+            $result,
+            $extraAssumptions,
+            $currentSource,
+            propertyProofOnly: true,
+        );
+    }
+
+    /**
+     * @param  list<string>  $extraAssumptions
+     */
+    private function modelPropertyEvidence(
+        MethodContract $contract,
+        PropertySpecification $property,
+        VerificationResult $result,
+        array $extraAssumptions,
+        ?MethodSource $currentSource,
+        bool $propertyProofOnly,
     ): ContractEvidence {
         $assumptions = array_values(array_unique([
             ...$contract->assumptions(),
@@ -77,39 +131,118 @@ final class ContractEvidenceReporter
         $status = VerificationOutcomeStatus::fromVerificationStatus($result->status);
         $matchesProperty = $result->declaration === $obligation->declaration
             && $result->expectedProposition === $obligation->proposition;
-        $proven = $correspondenceProblem === null
+        $leanVerified = $correspondenceProblem === null
             && $status === VerificationOutcomeStatus::Proven
             && $result->isVerified()
             && $matchesProperty;
-        $effectiveStatus = $proven
-            ? VerificationOutcomeStatus::Proven
-            : (($correspondenceProblem !== null || $status === VerificationOutcomeStatus::Proven)
+        $resultConstrained = $this->contractPostconditionConstrainsResult($contract);
+        $details = [
+            'property' => $property->name,
+            'declaration' => $result->declaration,
+            'module' => $result->module,
+            'verificationStatus' => $result->status->value,
+            'verificationMessage' => $result->message,
+            'correspondenceProblem' => $correspondenceProblem,
+            'claim' => $propertyProofOnly ? 'typed_property' : 'specification_consistency',
+            'methodVerified' => false,
+            'resultConstrained' => $resultConstrained,
+            'resultModel' => 'unsupported',
+        ];
+
+        if ($propertyProofOnly) {
+            $proven = $leanVerified;
+            $effectiveStatus = $proven
+                ? VerificationOutcomeStatus::Proven
+                : (($correspondenceProblem !== null || $status === VerificationOutcomeStatus::Proven)
+                    ? VerificationOutcomeStatus::InvalidSpecification
+                    : $status);
+            $summary = match (true) {
+                $proven => "Lean verified typed property \"{$property->name}\" under the declared assumptions (property proof only; no claim about the PHP method body or return value).",
+                $correspondenceProblem !== null => "Model proof for \"{$property->name}\" did not verify: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
+                $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation.",
+                default => "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value),
+            };
+
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::ModelProof,
+                status: $effectiveStatus,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: $summary,
+                failureLocation: $proven ? null : $contract->source->span,
+                experimental: false,
+                details: $details,
+            );
+        }
+
+        if ($correspondenceProblem !== null) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::ModelProof,
+                status: VerificationOutcomeStatus::InvalidSpecification,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $details,
+            );
+        }
+
+        if (! $leanVerified) {
+            $effectiveStatus = $status === VerificationOutcomeStatus::Proven
                 ? VerificationOutcomeStatus::InvalidSpecification
-                : $status);
-        $summary = match (true) {
-            $proven => "Lean verified model property \"{$property->name}\" under the declared assumptions.",
-            $correspondenceProblem !== null => "Model proof for \"{$property->name}\" did not verify: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
-            $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation.",
-            default => "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value),
-        };
+                : $status;
+            $summary = match (true) {
+                $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: the verification result declaration or proposition does not match the generated property obligation.",
+                default => "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: ".($result->message ?? $result->status->value).' Model-only contract evidence makes no claim about the PHP method body or returned value; explicit result models are unsupported.',
+            };
+
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::ModelProof,
+                status: $effectiveStatus,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: $summary,
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $details,
+            );
+        }
+
+        if ($resultConstrained) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::ModelProof,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: "Model-only contract evidence for \"{$property->name}\" cannot claim a postcondition that constrains \$result: explicit result models (\$result === <expression>) are unsupported in 1.0, so this is not evidence about the PHP method body or returned value.",
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $details,
+            );
+        }
 
         return new ContractEvidence(
             kind: ContractEvidenceKind::ModelProof,
-            status: $effectiveStatus,
+            status: VerificationOutcomeStatus::SpecificationConsistent,
             contract: $contract,
             assumptions: $assumptions,
-            summary: $summary,
-            failureLocation: $proven ? null : $contract->source->span,
+            summary: "Contract specification consistency only for \"{$property->name}\": Lean verified that contract Requires imply Ensures over the typed model for a postcondition that does not constrain \$result; this is NOT evidence about the PHP method body or returned value (no result model declared; method result models are unsupported in 1.0).",
+            failureLocation: $contract->source->span,
             experimental: false,
-            details: [
-                'property' => $property->name,
-                'declaration' => $result->declaration,
-                'module' => $result->module,
-                'verificationStatus' => $result->status->value,
-                'verificationMessage' => $result->message,
-                'correspondenceProblem' => $correspondenceProblem,
-            ],
+            details: $details,
         );
+    }
+
+    private function contractPostconditionConstrainsResult(MethodContract $contract): bool
+    {
+        foreach ($contract->ensures as $clause) {
+            if ($this->expressionReferencesVariable($clause->expression, ContractResult::NAME)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

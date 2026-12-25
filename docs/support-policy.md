@@ -43,6 +43,9 @@ authoritative tested set.
   self-verification manifest v1 are versioned. Readers reject unknown major
   versions instead of guessing; compatible fields may be added within a
   version, while incompatible changes require a new major schema version.
+  `VerificationOutcomeStatus` includes the non-proof `specification_consistent`
+  status; report parsing accepts it only for model evidence with `passed =
+  false` and rejects a passing forged variant.
 - **Lean theorem/scenario inputs.** Checked theorem names, expected types,
   allowed axioms and scenario formats are versioned inputs. Changing a
   reviewed theorem type or manifest entry is a reviewed change, not a silent
@@ -136,7 +139,9 @@ Support covers documented stable behavior on the matrix above and
 troubleshooting in [troubleshooting.md](troubleshooting.md). It does not cover:
 Lean kernel/toolchain defects, PHP runtime/OS defects, untrusted Lean projects
 or PHP callables (those are executed by design; run untrusted code in isolated
-CI without secrets), automatic PHP source translation (no-go), Z3 completeness
+CI without secrets), automatic PHP source translation (no-go), method result
+models (`$result === <expression>`) or model-only contract evidence presented as
+a PHP method proof (both unsupported in 1.0 and fail closed), Z3 completeness
 or external solver behavior, Windows, or unbounded resource consumption outside
 documented timeouts/budgets. See [proof-audit.md](proof-audit.md) for the
 trusted computing base and remaining model/PHP gaps.

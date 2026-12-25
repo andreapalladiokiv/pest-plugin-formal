@@ -32,7 +32,7 @@ enum ReportEvidenceKind: string
     {
         return match ($this) {
             self::LeanProof => 'named Lean theorem or generated proof obligation',
-            self::ModelProof => 'typed model proof over declared assumptions',
+            self::ModelProof => 'typed model obligation over declared assumptions (property proof or contract specification consistency; not PHP method body evidence)',
             self::TranslatedObligation => 'experimental translated source obligation (never proof evidence while ADR 0001 is no-go)',
             self::SampledPhpCheck => 'concrete sampled PHP execution (not a universal proof)',
             self::Counterexample => 'replayed counterexample witness',

@@ -55,9 +55,9 @@ function witnessMetadata(): ReproducibilityMetadata
     );
 }
 
-it('defines the six verification outcome statuses and maps Lean statuses', function (): void {
+it('defines the seven verification outcome statuses and maps Lean statuses', function (): void {
     expect(array_map(static fn (VerificationOutcomeStatus $s): string => $s->value, VerificationOutcomeStatus::cases()))
-        ->toBe(['proven', 'refuted', 'unknown', 'timeout', 'unsupported', 'invalid_specification']);
+        ->toBe(['proven', 'specification_consistent', 'refuted', 'unknown', 'timeout', 'unsupported', 'invalid_specification']);
 
     expect(VerificationOutcomeStatus::fromVerificationStatus(VerificationStatus::Verified))
         ->toBe(VerificationOutcomeStatus::Proven);

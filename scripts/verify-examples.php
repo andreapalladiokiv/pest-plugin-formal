@@ -236,6 +236,47 @@ function requireOutputContains(string $output, array $needles, string $label): v
     }
 }
 
+function exampleComposerContentHash(string $composerJson): string
+{
+    $content = json_decode($composerJson, true, 512, JSON_THROW_ON_ERROR);
+
+    if (! is_array($content)) {
+        examplesFail('composer.json must contain a JSON object.');
+    }
+
+    $relevant = [];
+
+    foreach ([
+        'name',
+        'version',
+        'require',
+        'require-dev',
+        'conflict',
+        'replace',
+        'provide',
+        'minimum-stability',
+        'prefer-stable',
+        'repositories',
+        'extra',
+    ] as $key) {
+        if (array_key_exists($key, $content)) {
+            $relevant[$key] = $content[$key];
+        }
+    }
+
+    if (is_array($content['config'] ?? null)) {
+        foreach (['platform', 'policy'] as $key) {
+            if (array_key_exists($key, $content['config'])) {
+                $relevant['config'][$key] = $content['config'][$key];
+            }
+        }
+    }
+
+    ksort($relevant);
+
+    return hash('md5', json_encode($relevant, JSON_THROW_ON_ERROR));
+}
+
 /**
  * @param  list<string>  $requiredFiles
  */
@@ -314,6 +355,26 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
 
         if (! is_array($lockedPlugin) || ($lockedPlugin['version'] ?? null) !== EXAMPLES_VERSION) {
             examplesFail("examples/{$name}/composer.lock must lock ".EXAMPLES_PACKAGE.' '.EXAMPLES_VERSION.'.');
+        }
+
+        $expectedContentHash = exampleComposerContentHash((string) file_get_contents($composerFile));
+
+        if (($lock['content-hash'] ?? null) !== $expectedContentHash) {
+            examplesFail("examples/{$name}/composer.lock content-hash is stale; expected {$expectedContentHash}.");
+        }
+
+        $dist = $lockedPlugin['dist'] ?? null;
+        $transportOptions = $lockedPlugin['transport-options'] ?? null;
+        $reference = is_array($dist) ? ($dist['reference'] ?? null) : null;
+
+        if (! is_array($dist)
+            || ($dist['type'] ?? null) !== 'path'
+            || ($dist['url'] ?? null) !== '../..'
+            || ! is_string($reference)
+            || preg_match('/^[0-9a-f]{40}$/', $reference) !== 1
+            || ! is_array($transportOptions)
+            || ($transportOptions['symlink'] ?? null) !== true) {
+            examplesFail("examples/{$name}/composer.lock must lock a path dist package at ../.. with symlink true and a 40-hex reference.");
         }
     }
 

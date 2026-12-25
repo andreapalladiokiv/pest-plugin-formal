@@ -27,6 +27,7 @@ use PestFormalFixture\Domain\PaymentState;
 
 require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
 require_once __DIR__.'/../../fixtures/domain/EmptyState.php';
+require_once __DIR__.'/../../fixtures/domain/CodegenEnums.php';
 
 it('maps enum cases to distinct Lean constructors with strict case identity', function (): void {
     $enum = FiniteEnum::fromClass(PaymentState::class);
@@ -34,17 +35,17 @@ it('maps enum cases to distinct Lean constructors with strict case identity', fu
     expect($enum->caseNames())->toBe(['Pending', 'Authorized', 'Captured', 'Refunded']);
     expect(array_map(static fn (string $case): string => $enum->leanConstructor($case), $enum->caseNames()))
         ->toBe([
-            'PaymentState.pending',
-            'PaymentState.authorized',
-            'PaymentState.captured',
-            'PaymentState.refunded',
+            'PestFormalEnum_PaymentState.case_pending',
+            'PestFormalEnum_PaymentState.case_authorized',
+            'PestFormalEnum_PaymentState.case_captured',
+            'PestFormalEnum_PaymentState.case_refunded',
         ]);
     expect($enum->leanSource())
-        ->toContain('inductive PaymentState where')
-        ->toContain('| pending')
-        ->toContain('| authorized')
-        ->toContain('| captured')
-        ->toContain('| refunded')
+        ->toContain('inductive PestFormalEnum_PaymentState where')
+        ->toContain('| case_pending')
+        ->toContain('| case_authorized')
+        ->toContain('| case_captured')
+        ->toContain('| case_refunded')
         ->toContain('deriving DecidableEq, BEq, Repr');
     expect($enum->span->file)->toEndWith('fixtures/domain/PaymentState.php');
 
@@ -319,11 +320,11 @@ it('generates and Lean-checks exhaustive match properties for the payment state 
     expect($valid->assumption)->toBeInstanceOf(MatchExpression::class);
     $generated = (new LeanObligationGenerator)->generate($valid);
     expect($generated->source)
-        ->toContain('inductive PaymentState where')
-        ->toContain('| pending')
-        ->toContain('| refunded')
+        ->toContain('inductive PestFormalEnum_PaymentState where')
+        ->toContain('| case_pending')
+        ->toContain('| case_refunded')
         ->toContain('match v0_state with')
-        ->toContain('PaymentState.pending =>')
+        ->toContain('PestFormalEnum_PaymentState.case_pending =>')
         ->toContain('cases v0_state <;> cases v1_next');
 
     $verified = (new PropertyVerifier)->verify(
@@ -394,3 +395,36 @@ it('documents finite enums, exhaustive match checking and strict identity', func
         ->toContain('missing')
         ->toContain('case identity');
 });
+
+
+it('prefixes enum types and constructors to avoid Lean keywords, core names and generated recursors', function (): void {
+    $base = Tools::buildDirectory('finite-enum-lean-collisions');
+    $classes = [
+        ['PestFormalFixture\Domain\Type', 'PestFormalEnum_Type', 'case_a'],
+        ['PestFormalFixture\Domain\Option', 'PestFormalEnum_Option', 'case_a'],
+        ['PestFormalFixture\Domain\Kind', 'PestFormalEnum_Kind', 'case_rec'],
+    ];
+
+    foreach ($classes as [$class, $leanType, $constructor]) {
+        $bindings = [VariableDeclaration::finiteEnum($class)->bind('s')];
+        $assumption = fn ($s) => true;
+        $conclusion = fn ($s) => $s === $s;
+        $property = (new PropertyParser)->parse('enum collision '.$leanType, $bindings, $assumption, $conclusion);
+        $generated = (new LeanObligationGenerator)->generate($property);
+
+        expect($generated->source)
+            ->toContain("inductive {$leanType} where")
+            ->toContain("| {$constructor}")
+            ->not->toContain('inductive Type where')
+            ->not->toContain('inductive Option where')
+            ->not->toContain('| rec');
+
+        $result = (new PropertyVerifier)->verify(
+            $property,
+            temporaryBaseDirectory: $base.'/'.strtolower($leanType),
+        );
+
+        expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+        expect($result->isVerified())->toBeTrue();
+    }
+})->group('lean');

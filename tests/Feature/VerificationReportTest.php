@@ -218,6 +218,62 @@ it('reports contract evidence as a distinct non-proof evidence kind with source 
     expect($array['details']['experimental'])->toBeFalse();
 });
 
+it('serializes and parses specification_consistent contract model evidence as non-passing', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\ProvableSubtractionContract::class, 'sub');
+    $evidence = new ContractEvidence(
+        kind: ContractEvidenceKind::ModelProof,
+        status: VerificationOutcomeStatus::SpecificationConsistent,
+        contract: $contract,
+        assumptions: ['(0 <= $b)'],
+        summary: 'Contract specification consistency only; not evidence about the PHP method body.',
+        failureLocation: $contract->source->span,
+        details: [
+            'claim' => 'specification_consistency',
+            'methodVerified' => false,
+            'resultConstrained' => false,
+            'resultModel' => 'unsupported',
+        ],
+    );
+
+    expect($evidence->isSuccessful())->toBeFalse();
+
+    $check = ReportCheck::fromContractEvidence($evidence, 'contract', 'contract specification', true);
+    expect($check->status)->toBe('specification_consistent');
+    expect($check->passed)->toBeFalse();
+
+    $report = VerificationReport::fromChecks([$check]);
+    expect($report->exitCode->value)->toBe(1);
+    expect($report->toArray()['checks'][0]['status'])->toBe('specification_consistent');
+    expect($report->toArray()['checks'][0]['passed'])->toBeFalse();
+    expect($report->toArray()['checks'][0]['details']['evidence']['details']['claim'])->toBe('specification_consistency');
+
+    $roundTrip = VerificationReport::fromJson($report->toJson());
+    expect($roundTrip->toArray())->toBe($report->toArray());
+});
+
+it('rejects a forged passing specification_consistent report check', function (): void {
+    $report = VerificationReport::fromChecks([
+        new ReportCheck('contract', 'contract specification', true, 'specification_consistent', ReportEvidenceKind::ModelProof, false),
+    ])->toArray();
+    $report['checks'][0]['passed'] = true;
+    $report['exitCode'] = 0;
+    $report['status'] = 'passed';
+    $report['summary'] = [
+        'total' => 1,
+        'passed' => 1,
+        'failed' => 0,
+        'requiredTotal' => 1,
+        'requiredPassed' => 1,
+        'requiredFailed' => 0,
+        'optionalTotal' => 0,
+        'optionalPassed' => 0,
+        'optionalFailed' => 0,
+    ];
+
+    expect(fn () => VerificationReport::fromArray($report))
+        ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
+});
+
 it('parses versioned check manifests and rejects malformed manifests with clear errors', function (): void {
     $base = Tools::buildDirectory('report-manifest');
     $project = Tools::root().'/tests/Fixtures/lean-runner/verify';
@@ -364,6 +420,7 @@ it('enforces allowed statuses and counter semantics for every evidence kind', fu
         [ReportEvidenceKind::LeanProof->value, 'timeout', false, []],
         [ReportEvidenceKind::ModelProof->value, 'verified', true, []],
         [ReportEvidenceKind::ModelProof->value, 'proven', true, []],
+        [ReportEvidenceKind::ModelProof->value, 'specification_consistent', false, []],
         [ReportEvidenceKind::ModelProof->value, 'unknown', false, []],
         [ReportEvidenceKind::TranslatedObligation->value, 'unsupported', false, []],
         [ReportEvidenceKind::TranslatedObligation->value, 'proven', true, []],
@@ -387,6 +444,7 @@ it('enforces allowed statuses and counter semantics for every evidence kind', fu
         [ReportEvidenceKind::LeanProof->value, 'unknown', false, []],
         [ReportEvidenceKind::LeanProof->value, 'verified', false, []],
         [ReportEvidenceKind::ModelProof->value, 'verified', false, []],
+        [ReportEvidenceKind::ModelProof->value, 'specification_consistent', true, []],
         [ReportEvidenceKind::TranslatedObligation->value, 'verified', true, []],
         [ReportEvidenceKind::SampledPhpCheck->value, 'verified', true, []],
         [ReportEvidenceKind::SampledPhpCheck->value, 'proven', true, []],

@@ -11,6 +11,17 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Added `VerificationOutcomeStatus::SpecificationConsistent`
+  (`specification_consistent`, a non-proof status) and
+  `ContractEvidenceReporter::propertyProof()` for typed-property proof
+  reporting. Method-contract `modelProof()` now reports at most specification
+  consistency and never claims a PHP method body, returned value or method
+  `proven`; result-dependent postconditions (`$result`) require explicit result
+  models (`$result === <expression>`), which are unsupported in 1.0 and fail
+  closed as `unsupported` (or keep the underlying Lean failure status). Reports
+  serialize and parse `specification_consistent` only with `passed = false`;
+  evidence/docs/API stability/support policy/manual updated, with regression
+  tests for both issue rows (#41).
 - Root PHPStan configuration (`phpstan.neon`) at level 8 with
   `phpstan/phpstan-strict-rules` over `src`, `bin/pest-formal` and `scripts`,
   wired to `composer analyse` and a dedicated PHP 8.4 CI job; documented the
@@ -29,6 +40,29 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- README quickstart now points `prove('Formal.smoke')->in(...)` at the repository root containing `lean-toolchain` and `lakefile.toml` instead of `lean/`, and a real Lean regression test runs the documented README example so its path, module and expected statement cannot drift (#43).
+- Generated Lean enum types/constructors and value-object types/fields now use
+  fixed `PestFormalEnum_`/`case_` and `PestFormalValueObject_`/`field_`
+  prefixes, so common PHP names (`Type`, `Option`, `Rec`, `rec`, `mk`) no
+  longer generate invalid Lean source or collide with recursor declarations.
+  Generated source elaboration errors are reported as `elaboration_failed`,
+  separately from tactic `proof_failed` results.
+- Temporary Lean build failures are no longer cached as failed proofs:
+  `LeanRunner` now recognizes Lean source diagnostics for the checked project
+  and reports killed processes, I/O/environment errors (such as `no space left
+  on device`) and unrecognized build failures as `process_failure`, which is
+  never cached and is recomputed after recovery. Cached `proof_failed` results
+  preserve `cacheKey`/`cacheHit` metadata.
+- Arithmetic safety verification now runs the shared precondition
+  satisfiability check: an impossible precondition such as `0 < $a && $a < 0`
+  is reported as `contradictory_assumptions` (and never as verified/proven
+  contract evidence) instead of vacuously proving `a * b` range obligations.
+- Property verification no longer treats a failed, crashed, killed or undecided
+  contradiction probe as “no contradiction”: Lean tactic failure is separated
+  from process/toolchain/source-elaboration failure, concrete satisfying
+  assignments are rechecked by `DeclaredSemantics` before accepting
+  satisfiability, and undecided bounded Diophantine assumptions return the new
+  fail-closed `satisfiability_unknown` status instead of `verified`.
 - Example fixes: the checkout split property now models equal floor-half
   installments and its PHP predicates compare recomputed splitter output with
   the witness `first`/`second` assignments (ambiguous witness assignments are
@@ -56,8 +90,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 - Model-proof contract evidence now requires the property conclusion to
   canonically correspond to the contract `Ensures`, requires a `$result`
   binding whenever `Ensures` references `$result`, and rejects contract
-  `Ensures` clauses used as property assumptions; legitimate corresponding
-  properties still report `proven`.
+  `Ensures` clauses used as property assumptions; corresponding
+  result-independent properties are now reported as `specification_consistent`
+  under #41, never as method `proven`.
 - Approved translated obligations now compare the extraction's target,
   file/fingerprint and bindings/types against the contract source (and current
   source when supplied), rejecting mismatched extractions instead of proving

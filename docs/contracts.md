@@ -75,6 +75,15 @@ source translation proof evidence.
 
 ## Evidence reporting
 
-How contract evidence distinguishes model proofs, experimental translated
+How contract evidence distinguishes model evidence, experimental translated
 obligations and sampled PHP checks, and how failures map back to PHP source
 locations, is documented in [evidence.md](evidence.md).
+
+`ContractEvidenceReporter::modelProof()` never claims that a PHP method body or
+returned value was verified. A result-independent `Requires -> Ensures` model
+property is reported only as `specification_consistent` (non-successful method
+evidence). Postconditions that constrain `$result` need an explicit result model
+(`$result === <expression>`); explicit method result models are unsupported in
+1.0 and fail closed as `unsupported` (or keep the underlying Lean failure
+status) rather than becoming method `proven`. `propertyProof()` reports typed
+property proof evidence only.

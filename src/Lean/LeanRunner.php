@@ -21,6 +21,7 @@ final class LeanRunner
     public function __construct(
         private readonly ProcessRunner $processes = new ProcessRunner,
         private readonly DiagnosticParser $diagnostics = new DiagnosticParser,
+        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier,
     ) {}
 
     public function run(
@@ -112,11 +113,12 @@ final class LeanRunner
 
         if (! $build->successful()) {
             $combined = $build->combinedOutput();
-            $status = preg_match(self::TOOLCHAIN_ERROR_PATTERN, $combined) === 1
-                ? LeanRunStatus::MissingToolchain
-                : LeanRunStatus::ElaborationFailure;
+            $status = $this->elaborationOrProcessStatus($project->directory, $build, $combined);
+            $message = $status === LeanRunStatus::ProcessFailure
+                ? $this->processFailureMessage("Lean build process failed for module {$project->module}.", $build, $combined)
+                : "Lean build failed for module {$project->module}.";
 
-            return $this->fromProcessFailure($project, $declaration, $status, $build, "Lean build failed for module {$project->module}.");
+            return $this->fromProcessFailure($project, $declaration, $status, $build, $message);
         }
 
         $temporary = TemporaryDirectory::create($project->tempDirectory);
@@ -166,14 +168,20 @@ final class LeanRunner
 
         if (! $inspect->successful()) {
             $combined = $inspect->combinedOutput();
-            $status = preg_match(self::TOOLCHAIN_ERROR_PATTERN, $combined) === 1
-                ? LeanRunStatus::MissingToolchain
-                : LeanRunStatus::ElaborationFailure;
+            $status = $this->elaborationOrProcessStatus($project->directory, $inspect, $combined);
+            $structuredPayload = is_array($payload) && in_array($payload['status'] ?? null, ['ok', 'missing'], true);
+            $structuredDriverError = $structuredPayload
+                && ! $this->classifier->isAbnormalExit($inspect->exitCode)
+                && ! $this->classifier->isEnvironmentFailure($combined);
 
             if ($status === LeanRunStatus::MissingToolchain
-                || ! is_array($payload)
-                || ! in_array($payload['status'] ?? null, ['ok', 'missing'], true)) {
-                return $this->fromProcessFailure($project, $declaration, $status, $inspect, "Lean declaration check failed for {$declaration}.");
+                || (! $structuredDriverError
+                    && ($status === LeanRunStatus::ProcessFailure || ! $structuredPayload))) {
+                $message = $status === LeanRunStatus::ProcessFailure
+                    ? $this->processFailureMessage("Lean declaration check process failed for {$declaration}.", $inspect, $combined)
+                    : "Lean declaration check failed for {$declaration}.";
+
+                return $this->fromProcessFailure($project, $declaration, $status, $inspect, $message);
             }
         }
 
@@ -181,7 +189,7 @@ final class LeanRunner
             return $this->fromProcessFailure(
                 $project,
                 $declaration,
-                LeanRunStatus::ElaborationFailure,
+                LeanRunStatus::ProcessFailure,
                 $inspect,
                 "Lean declaration check did not produce structured output for {$declaration}.",
             );
@@ -325,6 +333,44 @@ final class LeanRunner
             flock($handle, LOCK_UN);
             fclose($handle);
         }
+    }
+
+    private function elaborationOrProcessStatus(
+        string $projectDirectory,
+        ProcessOutcome $outcome,
+        string $output,
+    ): LeanRunStatus {
+        if (preg_match(self::TOOLCHAIN_ERROR_PATTERN, $output) === 1) {
+            return LeanRunStatus::MissingToolchain;
+        }
+
+        if ($this->classifier->isAbnormalExit($outcome->exitCode)
+            || $this->classifier->isEnvironmentFailure($output)) {
+            return LeanRunStatus::ProcessFailure;
+        }
+
+        $diagnostics = $this->diagnostics->parse($output);
+
+        return $this->classifier->diagnosticsBelongToCheckedSource($projectDirectory, $diagnostics)
+            ? LeanRunStatus::ElaborationFailure
+            : LeanRunStatus::ProcessFailure;
+    }
+
+    private function processFailureMessage(string $prefix, ProcessOutcome $outcome, string $output): string
+    {
+        $details = [];
+
+        if ($outcome->exitCode !== null) {
+            $details[] = "exit code {$outcome->exitCode}";
+        }
+
+        $lines = preg_split('/\R/', trim($output));
+
+        if (is_array($lines) && isset($lines[0]) && trim($lines[0]) !== '') {
+            $details[] = trim($lines[0]);
+        }
+
+        return $details === [] ? $prefix : $prefix.' ('.implode('; ', $details).')';
     }
 
     private function failure(LeanProject $project, string $declaration, LeanRunStatus $status, string $message): LeanRunResult

@@ -5,6 +5,24 @@ on:
   pull_request:
 
 jobs:
+  workflow-lint:
+    name: Lint GitHub Actions workflow
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pinned actionlint 1.7.7
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/actionlint-bin"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/actionlint-bin" actionlint
+          "$RUNNER_TEMP/actionlint-bin/actionlint" -version
+
+      - name: Lint GitHub Actions workflow
+        run: '"$RUNNER_TEMP/actionlint-bin/actionlint" .github/workflows/ci.yml'
+
   php-and-lean:
     name: PHP 8.4 + Lean smoke tests
     runs-on: ubuntu-latest
@@ -544,7 +562,7 @@ jobs:
           grep -q "Theorem: Demo.unfinished" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
           grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
 
-  release-1.0:
+  release-1-0:
     name: Validate prepared 1.0.0 from path and real composer dist archive
     runs-on: ubuntu-latest
     steps:

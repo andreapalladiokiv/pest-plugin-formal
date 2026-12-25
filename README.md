@@ -38,17 +38,23 @@ lake build Formal
 vendor/bin/pest
 ```
 
-Verify a named Lean theorem from a Pest test. The repository's root Lean
-project defines `Formal.smoke` in `lean/Formal/Basic.lean`:
+Verify a named Lean theorem from a Pest test under `tests/`, for example
+`tests/ProofTest.php`. The repository's root Lean project defines
+`Formal.smoke` in `lean/Formal/Basic.lean`; pass the repository root (the
+directory containing `lean-toolchain` and `lakefile.toml`):
 
 ```php
 use function Pest\Formal\prove;
 
 prove('Formal.smoke')
-    ->in(__DIR__.'/../lean')
+    ->in(__DIR__.'/..')
     ->module('Formal.Basic')
     ->expect('2 + 2 = 4');
 ```
+
+`->in()` must point at the directory that contains `lean-toolchain` and
+`lakefile.toml`; the Lean module path is resolved from that project root, not
+from the `lean/` source directory.
 
 The quickstart fixture also defines `Demo.cap` in
 `fixtures/quickstart/green/lean/Demo.lean` (useful when running commands from
@@ -221,8 +227,10 @@ composer validate:examples
 
 `scripts/verify-examples.php` / `composer validate:examples` is
 **repository-only**: it requires the repository-only examples and development
-vendor from a source checkout. In an installed dist package (which excludes
-those examples and dev dependencies) it detects the installed distribution,
+vendor from a source checkout. Example lock validation checks package metadata,
+the lock `content-hash`, and path-repository dist fields; it does not require
+the locked reference commit to exist in git history, so squash merges remain
+valid. In an installed dist package (which excludes those examples and dev dependencies) it detects the installed distribution,
 prints a clear repository-only notice and exits `0` without running examples.
 It resolves Composer from `FORMAL_COMPOSER`, Composer's `COMPOSER_BINARY` when
 invoked through a Composer script, or `composer`/`composer.phar` on `PATH`, and

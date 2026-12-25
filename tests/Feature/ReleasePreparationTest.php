@@ -81,7 +81,7 @@ it('prepares the 1.0.0 release notes, changelog and explicitly blocked checklist
 
     $quickstart = (string) file_get_contents($root.'/docs/quickstart.md');
     expect($quickstart)->not->toContain('installs `1.0.0-RC.1`')
-        ->toContain('release-1.0')
+        ->toContain('release-1-0')
         ->toContain('real `composer archive`');
     $readme = (string) file_get_contents($root.'/README.md');
     expect($readme)->toContain("prove('Formal.smoke')")

@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace Pest\Formal\Arithmetic;
 
 use Pest\Formal\Lean\LeanProject;
+use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Support\TemporaryDirectory;
+use Pest\Formal\Verification\AssumptionSatisfiabilityChecker;
+use Pest\Formal\Verification\AssumptionSatisfiabilityStatus;
 use Pest\Formal\Verification\TheoremVerifier;
+use Pest\Formal\Verification\VerificationResult;
+use Pest\Formal\Verification\VerificationStatus;
 use RuntimeException;
 
 /**
  * Writes generated range and divisor obligations into an isolated Lean
  * project and verifies every theorem independently. Missing evidence stays a
  * failed/unknown verification, never a counterexample or a source proof.
+ * An unsatisfiable precondition is reported as contradictory assumptions
+ * before any vacuous range/divisor obligation can verify.
   * @api
   */
 final class ArithmeticSafetyVerifier
@@ -20,6 +27,7 @@ final class ArithmeticSafetyVerifier
     public function __construct(
         private readonly TheoremVerifier $verifier = new TheoremVerifier,
         private readonly ArithmeticSafetyObligationGenerator $generator = new ArithmeticSafetyObligationGenerator,
+        private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator,
     ) {}
 
     public function verify(
@@ -29,6 +37,54 @@ final class ArithmeticSafetyVerifier
         ?string $leanToolchain = null,
     ): ArithmeticSafetyReport {
         $generated = $this->generator->generate($specification);
+        $satisfiability = (new AssumptionSatisfiabilityChecker($this->verifier, $this->obligations))->check(
+            name: $specification->name,
+            bindings: $specification->bindings,
+            assumption: $specification->precondition,
+            timeoutSeconds: $timeoutSeconds,
+            temporaryBaseDirectory: $temporaryBaseDirectory,
+            leanToolchain: $leanToolchain,
+        );
+
+        if ($satisfiability->status === AssumptionSatisfiabilityStatus::Contradictory) {
+            return new ArithmeticSafetyReport(
+                $specification,
+                $generated,
+                $this->blockedResults(
+                    $generated,
+                    VerificationStatus::ContradictoryAssumptions,
+                    $satisfiability->message,
+                ),
+            );
+        }
+
+        if ($satisfiability->status === AssumptionSatisfiabilityStatus::Unknown) {
+            return new ArithmeticSafetyReport(
+                $specification,
+                $generated,
+                $this->blockedResults(
+                    $generated,
+                    VerificationStatus::SatisfiabilityUnknown,
+                    $satisfiability->message,
+                ),
+            );
+        }
+
+        if ($satisfiability->status === AssumptionSatisfiabilityStatus::Failure) {
+            $failure = $satisfiability->probe;
+
+            return new ArithmeticSafetyReport(
+                $specification,
+                $generated,
+                $this->blockedResults(
+                    $generated,
+                    $failure instanceof VerificationResult ? $failure->status : VerificationStatus::ProcessFailure,
+                    $satisfiability->message,
+                    $failure instanceof VerificationResult ? $failure->diagnostics : [],
+                ),
+            );
+        }
+
         $results = [];
 
         foreach ($generated->obligations as $obligation) {
@@ -59,6 +115,35 @@ final class ArithmeticSafetyVerifier
         }
 
         return new ArithmeticSafetyReport($specification, $generated, $results);
+    }
+
+    /**
+     * @param  list<\Pest\Formal\Lean\Diagnostic>  $diagnostics
+     * @return list<ArithmeticObligationResult>
+     */
+    private function blockedResults(
+        GeneratedArithmeticSafety $generated,
+        VerificationStatus $status,
+        string $message,
+        array $diagnostics = [],
+    ): array {
+        $results = [];
+
+        foreach ($generated->obligations as $obligation) {
+            $results[] = new ArithmeticObligationResult(
+                $obligation,
+                new VerificationResult(
+                    status: $status,
+                    module: $obligation->module,
+                    declaration: $obligation->declaration,
+                    expectedProposition: $obligation->proposition,
+                    diagnostics: $diagnostics,
+                    message: $message,
+                ),
+            );
+        }
+
+        return $results;
     }
 
     private function writeProject(string $directory, string $module, string $source, ?string $leanToolchain): void

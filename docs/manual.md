@@ -395,7 +395,13 @@ vendor/bin/pest-formal verify --manifest=checks.json --json
 Exit codes are `0` (all required checks verified), `1` (required check failed),
 `2` (usage/config error) and `3` (empty selection). Report entries distinguish
 evidence kinds; sampled checks and experimental evidence are never upgraded to
-proofs. See [reports.md](reports.md).
+proofs. Contract model evidence is reported only as `specification_consistent`
+when a result-independent `Requires -> Ensures` property verifies; that status
+is not a method proof, is not successful and serializes with `passed = false`.
+Postconditions constraining `$result` require an explicit result model
+(`$result === <expression>`), which is unsupported in 1.0 and fails closed;
+`propertyProof()` reports typed property proof evidence only. See
+[reports.md](reports.md), [evidence.md](evidence.md) and [contracts.md](contracts.md).
 
 ## 6. Feature status: stable, experimental and deferred
 
@@ -484,6 +490,8 @@ assumptions, axiom dependencies and translation limits, and records the
 self-verification model proofs and independent Lean check. Read
 [proof-audit.md](proof-audit.md) and [self-verification.md](self-verification.md)
 before relying on a proof claim. In short: Lean proofs are universal only over
-the declared typed model and trusted Lean toolchain; sampled PHP checks and
-scenario conformance are finite evidence; PHP source translation is no-go; and
-contradiction probing is bounded to the supported tactic fragment.
+the declared typed model and trusted Lean toolchain; model-only method-contract
+evidence is at most `specification_consistent` (never a PHP method body or
+result proof, and explicit result models are unsupported in 1.0); sampled PHP
+checks and scenario conformance are finite evidence; PHP source translation is
+no-go; and contradiction probing is bounded to the supported tactic fragment.

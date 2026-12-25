@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Pest\Formal\Property;
 
 use Pest\Formal\Dsl\PropertySpecification;
+use Pest\Formal\Lean\DiagnosticClassifier;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Support\TemporaryDirectory;
+use Pest\Formal\Verification\AssumptionSatisfiabilityChecker;
+use Pest\Formal\Verification\AssumptionSatisfiabilityResult;
+use Pest\Formal\Verification\AssumptionSatisfiabilityStatus;
 use Pest\Formal\Verification\AxiomPolicy;
 use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationResult;
@@ -18,7 +22,9 @@ use RuntimeException;
 /**
  * Generates deterministic Lean obligations for a typed property and verifies
  * them with the existing Lean runner/verifier. A failed tactic is reported as
- * a proof failure, never as a counterexample.
+ * a proof failure, never as a counterexample. Contradictory assumptions require
+ * a verified contradiction probe; if satisfiability cannot be established the
+ * result says so instead of treating a failed or crashed probe as verified.
   * @api
   */
 final class PropertyVerifier
@@ -26,6 +32,7 @@ final class PropertyVerifier
     public function __construct(
         private readonly TheoremVerifier $verifier = new TheoremVerifier,
         private readonly LeanObligationGenerator $generator = new LeanObligationGenerator,
+        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier,
     ) {}
 
     public function verify(
@@ -57,49 +64,50 @@ final class PropertyVerifier
             $timeoutSeconds,
             $temporaryBaseDirectory,
             $leanToolchain,
-            replaceTacticFailureWithProofFailed: true,
-            cacheDirectory: $cacheDirectory,
-            cacheEnabled: $cacheEnabled,
-            policy: $policy,
+            $cacheDirectory,
+            $cacheEnabled,
+            $policy,
         );
+
+        if ($result->status === VerificationStatus::ElaborationFailed
+            && $this->classifier->isTacticFailure($result->diagnostics)) {
+            $result = $this->copyResult(
+                $result,
+                status: VerificationStatus::ProofFailed,
+                message: "Lean could not prove the generated obligation for \"{$property->name}\"; the tactic failed to close the goal and no refuting assignment was produced.",
+            );
+        }
 
         if (! $result->isVerified()) {
             return $result;
         }
 
-        $probe = $this->generator->contradictionProbe($property);
-        $probeResult = $this->runObligation(
-            $property,
-            $probe->module,
-            $probe->source,
-            $probe->declaration,
-            $probe->proposition,
-            $timeoutSeconds,
-            $temporaryBaseDirectory,
-            $leanToolchain,
-            replaceTacticFailureWithProofFailed: false,
+        $satisfiability = (new AssumptionSatisfiabilityChecker($this->verifier, $this->generator, $this->classifier))->check(
+            name: $property->name,
+            bindings: $property->bindings,
+            assumption: $property->assumption,
+            timeoutSeconds: $timeoutSeconds,
+            temporaryBaseDirectory: $temporaryBaseDirectory,
+            leanToolchain: $leanToolchain,
             cacheDirectory: $cacheDirectory,
             cacheEnabled: $cacheEnabled,
             policy: $policy,
         );
 
-        if ($probeResult->isVerified()) {
-            return new VerificationResult(
+        return match ($satisfiability->status) {
+            AssumptionSatisfiabilityStatus::Contradictory => $this->copyResult(
+                $result,
                 status: VerificationStatus::ContradictoryAssumptions,
-                module: $result->module,
-                declaration: $result->declaration,
-                expectedProposition: $result->expectedProposition,
-                inspection: $result->inspection,
-                diagnostics: $result->diagnostics,
-                message: 'The assumptions are contradictory in the supported linear integer fragment, so the implication holds vacuously and does not specify reachable behavior.',
-            );
-        }
-
-        if ($probeResult->status === VerificationStatus::ElaborationFailed) {
-            return $result;
-        }
-
-        return $probeResult;
+                message: $satisfiability->message,
+            ),
+            AssumptionSatisfiabilityStatus::Satisfiable => $result,
+            AssumptionSatisfiabilityStatus::Unknown => $this->unknownSatisfiabilityResult($result, $satisfiability),
+            AssumptionSatisfiabilityStatus::Failure => $satisfiability->probe ?? $this->copyResult(
+                $result,
+                status: VerificationStatus::SatisfiabilityUnknown,
+                message: $satisfiability->message,
+            ),
+        };
     }
 
     private function runObligation(
@@ -111,10 +119,9 @@ final class PropertyVerifier
         ?float $timeoutSeconds,
         ?string $temporaryBaseDirectory,
         ?string $leanToolchain,
-        bool $replaceTacticFailureWithProofFailed,
-        ?string $cacheDirectory = null,
-        bool $cacheEnabled = true,
-        ?AxiomPolicy $policy = null,
+        ?string $cacheDirectory,
+        bool $cacheEnabled,
+        ?AxiomPolicy $policy,
     ): VerificationResult {
         $temporary = TemporaryDirectory::create($temporaryBaseDirectory, 'pest-formal-property-');
 
@@ -126,7 +133,7 @@ final class PropertyVerifier
                 timeoutSeconds: $timeoutSeconds ?? 120.0,
             );
 
-            $result = $this->verifier->verify(
+            return $this->verifier->verify(
                 project: $project,
                 declaration: $declaration,
                 expectedProposition: $proposition,
@@ -135,24 +142,54 @@ final class PropertyVerifier
                 cacheEnabled: $cacheEnabled,
                 policy: $policy,
             );
-
-            if ($replaceTacticFailureWithProofFailed && $result->status === VerificationStatus::ElaborationFailed) {
-                return new VerificationResult(
-                    status: VerificationStatus::ProofFailed,
-                    module: $module,
-                    declaration: $declaration,
-                    expectedProposition: $proposition,
-                    inspection: $result->inspection,
-                    diagnostics: $result->diagnostics,
-                    disallowedAxioms: $result->disallowedAxioms,
-                    message: "Lean could not prove the generated obligation for \"{$property->name}\"; the tactic failed to close the goal and no refuting assignment was produced.",
-                );
-            }
-
-            return $result;
         } finally {
             $temporary->remove();
         }
+    }
+
+    private function unknownSatisfiabilityResult(
+        VerificationResult $result,
+        AssumptionSatisfiabilityResult $satisfiability,
+    ): VerificationResult {
+        $diagnostics = [...$result->diagnostics];
+
+        if ($satisfiability->probe !== null) {
+            foreach ($satisfiability->probe->diagnostics as $diagnostic) {
+                $diagnostics[] = $diagnostic;
+            }
+        }
+
+        return new VerificationResult(
+            status: VerificationStatus::SatisfiabilityUnknown,
+            module: $result->module,
+            declaration: $result->declaration,
+            expectedProposition: $result->expectedProposition,
+            inspection: $result->inspection,
+            diagnostics: $diagnostics,
+            disallowedAxioms: $result->disallowedAxioms,
+            message: $satisfiability->message,
+            cacheKey: $result->cacheKey,
+            cacheHit: $result->isCacheHit(),
+        );
+    }
+
+    private function copyResult(
+        VerificationResult $result,
+        VerificationStatus $status,
+        string $message,
+    ): VerificationResult {
+        return new VerificationResult(
+            status: $status,
+            module: $result->module,
+            declaration: $result->declaration,
+            expectedProposition: $result->expectedProposition,
+            inspection: $result->inspection,
+            diagnostics: $result->diagnostics,
+            disallowedAxioms: $result->disallowedAxioms,
+            message: $message,
+            cacheKey: $result->cacheKey,
+            cacheHit: $result->isCacheHit(),
+        );
     }
 
     private function writeProject(string $directory, string $module, string $source, ?string $leanToolchain): void
