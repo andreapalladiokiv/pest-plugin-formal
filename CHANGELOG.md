@@ -40,6 +40,14 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Lean failure classification no longer searches the text of Lean diagnostics
+  that belong to the checked source (or generated driver/expected-proposition
+  source), source file paths, command traces or Lake progress lines for
+  environment failure phrases. Variable, enum, case, theorem and file names
+  such as `killed`, `permission_denied` or `file_system` therefore no longer turn
+  `proof_failed` or `verified` property results into `process_failure`, while
+  real environment/I/O failures, killed processes and abnormal exits remain
+  `process_failure` and are not cached (#46).
 - README quickstart now points `prove('Formal.smoke')->in(...)` at the repository root containing `lean-toolchain` and `lakefile.toml` instead of `lean/`, and a real Lean regression test runs the documented README example so its path, module and expected statement cannot drift (#43).
 - Generated Lean enum types/constructors and value-object types/fields now use
   fixed `PestFormalEnum_`/`case_` and `PestFormalValueObject_`/`field_`

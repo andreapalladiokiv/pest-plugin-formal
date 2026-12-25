@@ -210,8 +210,10 @@ The trusted components for proof claims are:
 - The `driver.lean` protocol and `LeanRunner` process invocation, including
   bounded timeouts, process cleanup and fail-closed classification: only
   source-located Lean error diagnostics for the checked project produce cached
-  elaboration/tactic failures; killed processes, I/O/environment errors and
-  unrecognized build output are `process_failure` and recomputed; `.lake` build
+  elaboration/tactic failures; source diagnostic text, identifiers and paths do
+  not count as environment failure evidence; killed processes,
+  I/O/environment errors and unrecognized build output are `process_failure`
+  and recomputed; `.lake` build
   outputs and project locks on the local filesystem.
 - The repository's Lean model definitions and the reviewed theorem manifest
   (`lean/self-verification-manifest.json`) for self-verification.
