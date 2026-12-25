@@ -14,8 +14,6 @@ final class LeanRunner
 {
     private const string MODULE_PATTERN = '/^[A-Za-z_][A-Za-z0-9_\']*(?:\.[A-Za-z_][A-Za-z0-9_\']*)*$/';
 
-    private const string TOOLCHAIN_ERROR_PATTERN = '/no such toolchain|unknown toolchain|toolchain .* not installed|failed to find toolchain|not a valid toolchain/i';
-
     private const string JSON_MARKER = 'PEST_FORMAL_JSON:';
 
     public function __construct(
@@ -168,11 +166,12 @@ final class LeanRunner
 
         if (! $inspect->successful()) {
             $combined = $inspect->combinedOutput();
-            $status = $this->elaborationOrProcessStatus($project->directory, $inspect, $combined);
+            $additionalRoots = [$temporary->path()];
+            $status = $this->elaborationOrProcessStatus($project->directory, $inspect, $combined, $additionalRoots);
             $structuredPayload = is_array($payload) && in_array($payload['status'] ?? null, ['ok', 'missing'], true);
             $structuredDriverError = $structuredPayload
                 && ! $this->classifier->isAbnormalExit($inspect->exitCode)
-                && ! $this->classifier->isEnvironmentFailure($combined);
+                && ! $this->classifier->isEnvironmentFailure($combined, $project->directory, $additionalRoots);
 
             if ($status === LeanRunStatus::MissingToolchain
                 || (! $structuredDriverError
@@ -335,17 +334,21 @@ final class LeanRunner
         }
     }
 
+    /**
+     * @param  list<string>  $additionalRoots
+     */
     private function elaborationOrProcessStatus(
         string $projectDirectory,
         ProcessOutcome $outcome,
         string $output,
+        array $additionalRoots = [],
     ): LeanRunStatus {
-        if (preg_match(self::TOOLCHAIN_ERROR_PATTERN, $output) === 1) {
+        if ($this->classifier->isToolchainFailure($output, $projectDirectory, $additionalRoots)) {
             return LeanRunStatus::MissingToolchain;
         }
 
         if ($this->classifier->isAbnormalExit($outcome->exitCode)
-            || $this->classifier->isEnvironmentFailure($output)) {
+            || $this->classifier->isEnvironmentFailure($output, $projectDirectory, $additionalRoots)) {
             return LeanRunStatus::ProcessFailure;
         }
 
