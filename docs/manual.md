@@ -405,7 +405,10 @@ when a result-independent `Requires -> Ensures` property verifies; that status
 is not a method proof, is not successful and serializes with `passed = false`.
 Postconditions constraining `$result` require an explicit result model
 (`$result === <expression>`), which is unsupported in 1.0 and fails closed;
-`propertyProof()` reports typed property proof evidence only. See
+`propertyProof()` is `@internal` for self-verification reporting-policy samples
+and reports typed property proof evidence only; it is not method-contract
+evidence, so typed property proofs cannot make `ContractReport::isSuccessful()`
+true or `assertPassed()` succeed on their own. See
 [reports.md](reports.md), [evidence.md](evidence.md) and [contracts.md](contracts.md).
 
 ## 6. Feature status: stable, experimental and deferred

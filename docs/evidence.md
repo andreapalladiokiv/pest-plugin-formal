@@ -12,7 +12,7 @@ claim:
 
 | Kind | Meaning | Can it prove a universal contract? |
 | --- | --- | --- |
-| `model_proof` | Lean checked a named obligation over the typed model (`PropertyVerifier` / declared assumptions), mapped to the contract. | Only for typed property proofs (`propertyProof()`) when `status = proven` and no experimental flag is set. Method-contract `modelProof()` evidence is at most `specification_consistent`, is not successful and never claims a PHP method body or result was verified. |
+| `model_proof` | Lean checked a named obligation over the typed model (`PropertyVerifier` / declared assumptions), mapped to the contract. | Only for typed property proofs (`@internal propertyProof()`) when `status = proven` and no experimental flag is set; typed property evidence is not method-contract evidence and never makes `ContractReport::isSuccessful()` true on its own. Method-contract `modelProof()` evidence is at most `specification_consistent`, is not successful and never claims a PHP method body or result was verified. |
 | `translated_obligation` | A prototype source-extracted expression is submitted to the translation boundary. | **No while ADR 0001 says no-go**: reported as `unsupported` with `experimental = true`, even if a hypothetical verifier result is supplied. If a future approved translation is injected explicitly, `proven` additionally requires the extracted source target/file/fingerprint and bindings/types to correspond to the contract (and current source when supplied) and the verified declaration and proposition to match the expected generated obligation. |
 | `sampled_php_check` | Concrete PHP calls on supplied sample inputs pass the `Requires` and `Ensures` clauses. | No: passing samples remain `unknown` evidence and are labelled as not a universal proof. |
 
@@ -46,11 +46,13 @@ method-contract evidence never claims `proven`:
   An underlying Lean failure keeps its fail-closed status (`unknown`,
   `timeout`, `unsupported` or `invalid_specification`) and never becomes
   successful.
-- `propertyProof()` reports a verified typed property obligation only (used by
-  the self-verification reporting policy). It may return `proven` for the
-  property, with `details.claim = typed_property` and
-  `details.methodVerified = false`, and still makes no claim about the PHP
-  method body or return value.
+- `propertyProof()` is `@internal` and reports a verified typed property
+  obligation only (used by the self-verification reporting-policy
+  conformance). It may return `proven` for the property, with
+  `details.claim = typed_property` and `details.methodVerified = false`, and
+  still makes no claim about the PHP method body or return value. It is not
+  method-contract evidence and cannot make a `ContractReport` successful on
+  its own.
 
 The proof-claims audit and adversarial fixtures are in
 [proof-audit.md](proof-audit.md). Arithmetic range/divisor safety reports use the
@@ -96,7 +98,12 @@ report, so Pest output shows the same fields. `ContractReport` keeps items by
 kind (`evidenceOf(...)`) so model evidence, translated obligations and sampled
 PHP checks stay distinguishable in one report. Only `proven` model evidence
 and passing sampled checks satisfy `ContractEvidence::isSuccessful()`;
-`specification_consistent` is a non-proof, non-passing status.
+`specification_consistent` is a non-proof, non-passing status. A `ContractReport`
+is successful only when it has at least one successful method-contract evidence
+item and no failed evidence: typed property proofs (`details.claim =
+typed_property`) and other model-only evidence (`details.modelOnly = true`)
+cannot make a report successful on their own, and `assertPassed()` fails closed
+when only such evidence is present.
 
 ## Changing a method body without editing the contract
 

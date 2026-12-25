@@ -28,6 +28,7 @@ use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
+use PestFormalFixture\Contracts\Broken;
 use PestFormalFixture\Contracts\ProvableSubtractionContract;
 use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Contracts\ThrowingSubtractionContract;
@@ -321,7 +322,45 @@ it('reports a throwing method with a result-independent postcondition as specifi
     expect($typedProperty->details['claim'])->toBe('typed_property');
     expect($typedProperty->details['methodVerified'])->toBeFalse();
     expect($typedProperty->summary)->toContain('property proof only');
+    expect($typedProperty->summary)->toContain('not method-contract evidence');
     expect($typedProperty->summary)->toContain('no claim about the PHP method body');
+
+    $propertyOnlyReport = (new ContractReport($contract))->add($typedProperty);
+    expect($propertyOnlyReport->isSuccessful())->toBeFalse();
+    expect($propertyOnlyReport->firstFailure())->toBeNull();
+    expect(fn () => $propertyOnlyReport->assertPassed())
+        ->toThrow(ContractCheckFailed::class, 'property proof only');
+})->group('lean');
+
+it('does not let typed property proofs make a contract report successful for a throwing method (#47)', function (): void {
+    $contract = (new MethodContractDiscovery)->discover(Broken::class, 'sub');
+    $property = (new PropertyParser)->parse(
+        'reflexive lower bound property',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+        ],
+        fn ($a, $b) => 0 <= $b,
+        fn ($a, $b) => 0 <= $b,
+    );
+    $verification = (new PropertyVerifier)->verify(
+        $property,
+        temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-issue-47'),
+    );
+    expect($verification->isVerified())->toBeTrue($verification->describe());
+
+    $evidence = (new ContractEvidenceReporter)->propertyProof($contract, $property, $verification);
+    expect($evidence->kind)->toBe(ContractEvidenceKind::ModelProof);
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->details['claim'])->toBe('typed_property');
+    expect($evidence->details['methodVerified'])->toBeFalse();
+
+    $report = (new ContractReport($contract))->add($evidence);
+    expect($report->evidence())->toBe([$evidence]);
+    expect($report->isSuccessful())->toBeFalse();
+    expect($report->firstFailure())->toBeNull();
+    expect(fn () => $report->assertPassed())
+        ->toThrow(ContractCheckFailed::class, 'not method-contract evidence');
 })->group('lean');
 
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {

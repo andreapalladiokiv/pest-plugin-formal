@@ -10,6 +10,9 @@ use RuntimeException;
 /**
  * Collects evidence for one method contract and fails with the full contract,
  * method, PHP source location and assumptions when required evidence fails.
+ * A successful report needs at least one successful method-contract evidence
+ * item; typed-property and other model-only evidence cannot make a report
+ * successful on their own.
   * @api
   */
 final class ContractReport
@@ -60,13 +63,19 @@ final class ContractReport
             return false;
         }
 
+        $hasMethodContractEvidence = false;
+
         foreach ($this->evidence as $evidence) {
             if (! $evidence->isSuccessful()) {
                 return false;
             }
+
+            if (self::isMethodContractEvidence($evidence)) {
+                $hasMethodContractEvidence = true;
+            }
         }
 
-        return true;
+        return $hasMethodContractEvidence;
     }
 
     public function firstFailure(): ?ContractEvidence
@@ -91,6 +100,19 @@ final class ContractReport
         if ($failure !== null) {
             throw new ContractCheckFailed($failure);
         }
+
+        if (! $this->isSuccessful()) {
+            throw new ContractCheckFailed($this->evidence[0]);
+        }
+    }
+
+    private static function isMethodContractEvidence(ContractEvidence $evidence): bool
+    {
+        if (($evidence->details['claim'] ?? null) === 'typed_property') {
+            return false;
+        }
+
+        return ($evidence->details['modelOnly'] ?? false) !== true;
     }
 
     public function describe(): string
