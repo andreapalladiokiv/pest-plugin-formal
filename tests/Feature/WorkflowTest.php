@@ -46,7 +46,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'php scripts/check-toolchain.php --project=examples/ledger',
         'rhysd/actionlint/releases/download/v1.7.7',
         '023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757',
-        '$RUNNER_TEMP/actionlint-bin/actionlint .github/workflows/ci.yml',
+        '"$RUNNER_TEMP/actionlint-bin/actionlint" .github/workflows/ci.yml',
         "php: ['8.4', '8.5']",
         'Pest 5.4',
         'Lean v4.37.1',

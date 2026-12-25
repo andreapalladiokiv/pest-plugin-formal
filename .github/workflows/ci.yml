@@ -21,7 +21,7 @@ jobs:
           "$RUNNER_TEMP/actionlint-bin/actionlint" -version
 
       - name: Lint GitHub Actions workflow
-        run: $RUNNER_TEMP/actionlint-bin/actionlint .github/workflows/ci.yml
+        run: '"$RUNNER_TEMP/actionlint-bin/actionlint" .github/workflows/ci.yml'
 
   php-and-lean:
     name: PHP 8.4 + Lean smoke tests
