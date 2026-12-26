@@ -328,8 +328,18 @@ it('reports a throwing method with a result-independent postcondition as specifi
     $propertyOnlyReport = (new ContractReport($contract))->add($typedProperty);
     expect($propertyOnlyReport->isSuccessful())->toBeFalse();
     expect($propertyOnlyReport->firstFailure())->toBeNull();
-    expect(fn () => $propertyOnlyReport->assertPassed())
-        ->toThrow(ContractCheckFailed::class, 'property proof only');
+
+    try {
+        $propertyOnlyReport->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Lean verified typed property');
+    }
 })->group('lean');
 
 it('does not let typed property proofs make a contract report successful for a throwing method (#47)', function (): void {
@@ -359,8 +369,18 @@ it('does not let typed property proofs make a contract report successful for a t
     expect($report->evidence())->toBe([$evidence]);
     expect($report->isSuccessful())->toBeFalse();
     expect($report->firstFailure())->toBeNull();
-    expect(fn () => $report->assertPassed())
-        ->toThrow(ContractCheckFailed::class, 'not method-contract evidence');
+
+    try {
+        $report->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Lean verified typed property');
+    }
 })->group('lean');
 
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {

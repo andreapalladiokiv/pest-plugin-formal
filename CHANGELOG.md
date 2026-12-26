@@ -44,6 +44,15 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `ContractReport::assertPassed()` no longer reports a successful property or
+  model-only evidence item as the failure when a report has no method-contract
+  evidence: an incomplete report now throws `ContractCheckFailed` with
+  `evidence = null` and a message stating that the report has no evidence about
+  the method itself and naming what can provide it (for example
+  `sampledPhpCheck()`). Reports with a real failed evidence item keep the
+  existing failure message and evidence payload, and `firstFailure()` still
+  returns only genuinely failed evidence (`null` for property/model-only
+  reports) (#51).
 - Property satisfiability search now finds simple satisfying assignments instead
   of returning `satisfiability_unknown`: integer variables defined by linear
   equalities are derived from the remaining variables (for example

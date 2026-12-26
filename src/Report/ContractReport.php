@@ -102,8 +102,19 @@ final class ContractReport
         }
 
         if (! $this->isSuccessful()) {
-            throw new ContractCheckFailed($this->evidence[0]);
+            throw new ContractCheckFailed(null, $this->missingMethodEvidenceMessage());
         }
+    }
+
+    private function missingMethodEvidenceMessage(): string
+    {
+        return implode("\n", [
+            "Contract report for {$this->contract->target()} failed: the report has no evidence about the method itself.",
+            'Contract: '.$this->contract->fingerprint(),
+            'Source: '.$this->contract->source->span->format(),
+            'Property-only and model-only evidence (such as typed property proofs or arithmetic safety obligations) cannot make a contract report successful on its own.',
+            'Provide method-contract evidence, for example a passing sampled PHP check via ContractEvidenceReporter::sampledPhpCheck(), or an approved translated method-contract obligation, and ensure no evidence item has failed.',
+        ]);
     }
 
     private static function isMethodContractEvidence(ContractEvidence $evidence): bool
