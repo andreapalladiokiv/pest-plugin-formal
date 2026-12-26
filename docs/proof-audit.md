@@ -270,7 +270,8 @@ The trusted components for proof claims are:
 - The local cache directory is trusted local storage with corruption checks and
   request validation; it is not a cryptographic defense against an attacker who
   can rewrite both cache payloads and checksums.
-- CI runner, checkout and elan installation.
+- CI runner, SHA-pinned checkout/setup actions and the pin-and-checksum-verified
+  elan/toolchain installation in `.github/actions/setup-elan`.
 
 What is not proved: the correctness of the Lean kernel/elaborator/OS, PHP
 runtime or third-party packages; PHP source translation equivalence (ADR 0001

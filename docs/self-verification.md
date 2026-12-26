@@ -122,7 +122,8 @@ independent check.
 - PHP's standard library and process launching in
   `scripts/verify-self-theorems.php`; the independent job runs no Composer
   autoloader and no plugin class.
-- The CI runner, checkout and elan toolchain installation.
+- The CI runner, SHA-pinned checkout action and checksum-verified pinned
+  elan/toolchain installation in `.github/actions/setup-elan`.
 
 ## Sampled PHP conformance (separate from proofs)
 
