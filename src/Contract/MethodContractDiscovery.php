@@ -82,8 +82,9 @@ final class MethodContractDiscovery
             }
         }
 
+        $isConstructor = strcasecmp($source->methodName, '__construct') === 0;
         [$parameters, $parameterBindings] = $this->resolveParameters($located, $mappings, $contractClass);
-        $result = $this->resolveResult($located, $mappings, $contractClass);
+        $result = $this->resolveResult($located, $mappings, $contractClass, $isConstructor);
         $requiresEnvironment = new VariableEnvironment($parameterBindings);
         $ensuresEnvironment = new VariableEnvironment($parameterBindings);
         $requiresContext = new ContractExpressionContext(
@@ -98,6 +99,7 @@ final class MethodContractDiscovery
             classNameResolver: $classNameResolver,
             contractClass: $contractClass,
             contractIsEnum: enum_exists($contractClass),
+            constantClass: $contractClass,
         );
         $ensuresContext = new ContractExpressionContext(
             kind: ContractClauseKind::Ensures,
@@ -111,6 +113,7 @@ final class MethodContractDiscovery
             classNameResolver: $classNameResolver,
             contractClass: $contractClass,
             contractIsEnum: enum_exists($contractClass),
+            constantClass: $contractClass,
         );
 
         $pestClauses = $this->uniqueClauses($this->pestClauses(
@@ -160,6 +163,10 @@ final class MethodContractDiscovery
             $sources[] = ContractSource::Attribute;
         }
 
+        $invariants = $located->methodNode->isStatic()
+            ? []
+            : (new ClassInvariantDiscovery($mappings))->discover($contractClass);
+
         return new MethodContract(
             source: $source,
             parameters: $parameters,
@@ -168,6 +175,8 @@ final class MethodContractDiscovery
             ensures: $ensures,
             sources: $sources,
             methodIsStatic: $located->methodNode->isStatic(),
+            isConstructor: $isConstructor,
+            invariants: $invariants,
         );
     }
 
@@ -233,9 +242,28 @@ final class MethodContractDiscovery
         return [$parameters, $bindings];
     }
 
-    private function resolveResult(LocatedMethod $located, ValueObjectMappingRegistry $mappings, string $contractClass): ContractResult
+    private function resolveResult(LocatedMethod $located, ValueObjectMappingRegistry $mappings, string $contractClass, bool $isConstructor = false): ContractResult
     {
         $methodSpan = $this->nodeSpan($located, $located->methodNode);
+
+        if ($isConstructor) {
+            if ($located->methodNode->returnType !== null) {
+                throw new ParseException($this->nodeSpan($located, $located->methodNode->returnType), 'A constructor cannot declare a return type.');
+            }
+
+            $resolvedClass = class_exists($contractClass)
+                ? (new \ReflectionClass($contractClass))->getName()
+                : $contractClass;
+            $mapping = $mappings->mapping($resolvedClass);
+
+            return new ContractResult(
+                ExpressionType::ValueObject,
+                $methodSpan,
+                null,
+                $mapping !== null ? $mapping->class : $resolvedClass,
+            );
+        }
+
         [$type, $enumClass, $valueObjectClass] = $this->resolveType($located, $located->methodNode->returnType, $methodSpan, 'return value', $mappings, $contractClass);
         $returnType = $located->methodNode->returnType;
         $span = $returnType !== null ? $this->nodeSpan($located, $returnType) : $methodSpan;

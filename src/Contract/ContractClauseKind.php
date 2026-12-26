@@ -11,4 +11,5 @@ enum ContractClauseKind: string
 {
     case Requires = 'requires';
     case Ensures = 'ensures';
+    case Invariant = 'invariant';
 }

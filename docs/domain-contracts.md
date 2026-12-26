@@ -10,9 +10,17 @@ source-located diagnostics in both tools.
 
 A method contract is written with the existing optional `Requires` and
 `Ensures` attributes over ints, bools, finite enums and explicitly mapped
-immutable value objects. The resolver reads the method signature from PHP
-source and validates every clause expression string before any Lean project is
-created.
+immutable value objects, and class invariants use repeatable `#[Invariant]`
+class attributes. The resolver reads the method/class signature from PHP source
+and validates every clause and invariant expression string before any Lean
+project is created. Constructor contracts (`__construct`) are supported even
+though a constructor has no return type; `$this->field` in constructor
+`Ensures` is allowed as after-construction state (including non-readonly
+fields), calls of the constructor are refused, and `$this` in constructor
+`Requires` is refused. Invariants of parent classes and used traits are
+validated too; an invariant on an enum or interface is refused, and invariant
+conditions may read fields (including private fields) and `self::CONSTANT` but
+not parameters or call methods.
 
 The passing Money example is in `fixtures/domain/DomainContracts.php`:
 
@@ -50,6 +58,11 @@ the returned value and `$result->minorUnits` is the field of a parameter named
 
 Validation resolves:
 
+- class invariants (`#[Invariant]`) for the class, its parent classes and used
+  traits through `DomainContractResolver::validateInvariants()` (also included
+  by `validateMethod()`): unknown fields, unsupported field/constant types,
+  method calls, parameters, non-Boolean conditions, and invariant attributes
+  on enums/interfaces are source-located diagnostics;
 - parameter and result names against the exact method signature, including
   field access on a self-call result as in
   `$this->subtractSameCurrency($left, $right)->minorUnits`;
@@ -193,9 +206,10 @@ final class FixtureMappingProvider implements ValueObjectMappingProvider
 }
 ```
 
-The rule analyzes classes with `Requires`/`Ensures` attributes and calls the
-shared `DomainContractResolver`; it reports the exact same diagnostics as the
-Pest adapter with PHPStan's `file` and `line` location and identifier. Mapping
+The rule analyzes classes with `Requires`/`Ensures` attributes (including
+constructors) and class `Invariant` attributes, and calls the shared
+`DomainContractResolver`; it reports the exact same diagnostics as the Pest
+adapter with PHPStan's `file` and `line` location and identifier. Mapping
 classes and enum classes must be autoloadable in the PHPStan process (for the
 repository fixtures they are listed in `bootstrapFiles`).
 

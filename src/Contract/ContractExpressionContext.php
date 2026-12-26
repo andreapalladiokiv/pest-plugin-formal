@@ -29,7 +29,7 @@ final readonly class ContractExpressionContext
         public ContractClauseKind $kind,
         public string $methodName,
         public array $parameters,
-        public ExpressionType $resultType,
+        public ?ExpressionType $resultType,
         public bool $isStatic = false,
         public ?string $resultEnumClass = null,
         public ?string $resultValueObjectClass = null,
@@ -40,6 +40,7 @@ final readonly class ContractExpressionContext
         public bool $contractIsEnum = false,
         public ?string $receiverVariableName = null,
         public bool $thisSyntaxAllowed = true,
+        public ?string $constantClass = null,
     ) {}
 
     /**
@@ -53,8 +54,20 @@ final readonly class ContractExpressionContext
         );
     }
 
+    public function isConstructor(): bool
+    {
+        return strcasecmp($this->methodName, '__construct') === 0;
+    }
+
     public function resultExpression(SourceSpan $span): ResultExpression
     {
+        if ($this->resultType === null) {
+            throw new ParseException(
+                $span,
+                'Invariant condition has no result value; an invariant may read $this->field and class constants only.',
+            );
+        }
+
         return new ResultExpression(
             methodName: $this->methodName,
             arguments: $this->parameterNames(),
@@ -72,6 +85,13 @@ final readonly class ContractExpressionContext
             throw new ParseException(
                 $span,
                 "\$this is not available in static method " . (string) $this->contractClass . "::{$this->methodName}(); static methods have no receiver object.",
+            );
+        }
+
+        if ($this->kind === ContractClauseKind::Requires && $this->isConstructor()) {
+            throw new ParseException(
+                $span,
+                "\$this is not available in Requires of constructor {$this->contractClass}::__construct(): constructor Requires is a condition on the arguments; use parameters only, and state properties of every object in #[Invariant] or Ensures.",
             );
         }
 
@@ -108,6 +128,7 @@ final readonly class ContractExpressionContext
             contractIsEnum: $this->contractIsEnum,
             receiverVariableName: $receiverVariableName,
             thisSyntaxAllowed: false,
+            constantClass: $this->constantClass,
         );
     }
 }

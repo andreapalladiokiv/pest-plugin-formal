@@ -11,6 +11,55 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Attribute-free constructor bound search (#68): when a class/constructor has no
+  `#[Invariant]` or constructor `#[Requires]` attribute and a constructor or
+  factory refuses sampled values, `checkContract()` searches both ends of each
+  integer field's accepted range by halving between an accepted baseline and a
+  refused value (others fields kept at accepted values), then adds the last
+  accepted and first refused values and the accepted-value neighbours to the
+  checked inputs. Halving takes about 63 constructor calls per end from
+  `PHP_INT_MAX`/`PHP_INT_MIN` (bounded at 64 per end and 128 per field plus
+  bounded anchor checks), depends only on the seed and deterministic inputs,
+  and records call counts/boundaries in `details.boundSearch`. The fallback
+  finds only the edges of one continuous range (a constructor accepting only
+  even numbers needs an attribute); bounds stated by `#[Invariant]` or
+  constructor `#[Requires]` are used as they are without exploratory search.
+  The Discount example without `#[Invariant]` now fails `checkContract()` for
+  every seed 0..19; single-field, multi-field, value-object parameter,
+  PHP_INT-bound, call-limit/determinism and attribute no-search regression
+  tests and docs updated.
+- Class invariants (#66): new repeatable `#[Invariant('...')]` class attribute
+  (`Pest\Formal\Contract\Invariant`) and public `ClassInvariant` /
+  `ClassInvariantDiscovery` discovery representation, including inherited
+  parent-class and used-trait invariants with exact source spans. Conditions
+  use contract PHP notation, may read `$this->field` (including private fields)
+  and `self::CONSTANT`, refuse parameters and method calls, and are refused on
+  enums/interfaces. `domainContract()` and the PHPStan rule validate invariant
+  names, fields, constants, types and source spans. `checkContract()` generates
+  receiver, parameter and nested value-object fields satisfying invariants
+  (bounds/literals/neighbours tried), checks returned objects and mutable
+  receivers after the call, and fails when no value satisfies an invariant.
+  `checkContract(Class::class, '__construct')` accepts constructors: values
+  satisfying the invariant must be accepted and violating values refused with
+  an `Exception` (`Error` is a failure), trying both at bounds so e.g.
+  `< 100` in place of `<= 100` is found; promoted parameters or a
+  `ValueObjectMapping` establish the parameter-to-field relation, and where it
+  is unknown only built objects are checked with a visible note. Documentation
+  states that `#[Invariant]` checks nothing in a running application and
+  constructors keep their own checks; README attribute table updated.
+- Constructor contracts (#67): `#[Requires]` and `#[Ensures]` on
+  `__construct` are discovered, domain/PHPStan-validated and accepted by
+  `checkContract(Class::class, '__construct')`; constructor has no return type.
+  Generated objects built through a constructor use only arguments satisfying
+  its `Requires`, with bounds/literals tried; `Requires`-satisfying arguments
+  must be accepted by the constructor check while violating arguments are the
+  caller's duty. Constructor `Ensures` may read `$this->field` as
+  after-construction state, including non-readonly fields (documented
+  decision); constructor calls in conditions and `$this` in constructor
+  `Requires` are refused. When a mapping factory builds an object, constructor
+  attributes are not ignored silently: the check prints a visible note, and
+  unknown parameter-to-field mappings for generated objects fail closed.
+  README explains when to use `Invariant` versus `Requires` on a constructor.
 - Receiver, `self` and `static` contract support (#64): `$this->field` reads
   mapped fields (explicit `ValueObjectMapping`) or reflected class properties
   including private fields in `Requires`/`Ensures`; `$this` in an enum method
