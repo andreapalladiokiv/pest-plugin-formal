@@ -7,7 +7,7 @@ The release candidate supports only the combinations exercised by tests and CI:
 | Component | Supported | Tested |
 | --- | --- | --- |
 | PHP | `^8.4` (PHP 8.4 and 8.5) | PHP 8.4.x and PHP 8.5.x |
-| Pest | `~5.4.0` (Pest 5.4.x) | Pest 5.4.0, with the bundled ParaTest parallel runner |
+| Pest | `^5.4` | Pest 5.4.x and 5.5.x, with the bundled ParaTest parallel runner |
 | Lean | pinned `leanprover/lean4:v4.37.1` from `lean-toolchain` | Lean 4.37.1 via elan |
 | OS/runtime | Linux/POSIX, 64-bit PHP target | Ubuntu CI runners and PHP 8.4/8.5 bookworm containers |
 | Z3 | optional, not required | opt-in only; never required by CI |
@@ -18,11 +18,13 @@ Combinations exercised in the `compatibility-matrix` CI job:
   `--parallel`), quickstart green fixture (normal, filtered, cold-cache
   `--parallel`, installed CLI JSON report) and quickstart red fixture failure.
 - PHP 8.5 + Pest 5.4 + Lean 4.37.1: same clean fixtures and runs.
+- PHP 8.4 and 8.5 + Pest 5.5 + Lean 4.37.1 (`compatibility-pest-5-5` job): the
+  consumer and quickstart fixtures, normally and with `--parallel`.
 - PHP 8.4 full repository suite (including Lean tests, cache concurrency,
   report/CLI tests, contract evidence, conformance and release-candidate tests)
   remains the `php-and-lean` CI job.
 
-Not supported or not tested for 1.0: PHP < 8.4, Pest outside 5.4.x, arbitrary unpinned
+Not supported or not tested for 1.0: PHP < 8.4, Pest outside 5.4.x and 5.5.x, arbitrary unpinned
 Lean toolchains, Windows process handling, Z3 as a required dependency and
 automatic PHP source translation (deferred/no-go, ADR 0001). Report unsupported
 combinations as unsupported; do not approximate them.

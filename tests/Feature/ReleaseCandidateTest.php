@@ -19,7 +19,7 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     expect($composer['support']['issues'] ?? '')->toBe($canonicalRepository . '/issues');
     expect($composer['support']['docs'] ?? '')->toBe($canonicalRepository . '/tree/main/docs');
     expect($composer['require']['php'])->toBe('^8.4');
-    expect($composer['require']['pestphp/pest'])->toBe('~5.4.0');
+    expect($composer['require']['pestphp/pest'])->toBe('^5.4');
     expect($composer['extra']['pest']['plugins'])->toContain(\Pest\Formal\Plugin::class);
     expect($composer['bin'])->toContain('bin/pest-formal');
 

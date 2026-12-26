@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Pest\Formal\Tests\Support\Tools;
 
-it('pins Pest to the tested 5.4.x series across package and fixture manifests', function (): void {
+it('allows Pest 5.4 and later in the package and keeps fixtures on the tested 5.4.x series', function (): void {
     $root = Tools::root();
     $manifests = array_merge(
         [$root . '/composer.json'],
@@ -21,7 +21,8 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
         }
 
         $composer = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
-        expect($composer['require']['pestphp/pest'] ?? null)->toBe('~5.4.0', $manifest);
+        expect($composer['require']['pestphp/pest'] ?? null)
+            ->toBe($manifest === $root . '/composer.json' ? '^5.4' : '~5.4.0', $manifest);
 
         if ($manifest !== $root . '/composer.json') {
             expect($composer['require']['sanchous98/pest-plugin-formal'] ?? null)->toBe('1.0.0', $manifest);
@@ -51,6 +52,22 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
     expect($output)->toContain('Resolved Pest: v5.4.0 (tested 5.4.x)');
     expect($output)->toContain('Toolchain compatibility check passed.');
 });
+
+it('refuses a Pest series other than the one asked for', function (string $series, string $message): void {
+    $check = Tools::run([
+        PHP_BINARY,
+        Tools::root() . '/scripts/check-toolchain.php',
+        '--skip-lean',
+        '--pest=' . $series,
+    ], Tools::root(), 60);
+    $output = $check->getOutput() . $check->getErrorOutput();
+
+    expect($check->getExitCode())->toBe(1, $output);
+    expect($output)->toContain($message);
+})->with([
+    'tested, but not installed here' => ['5.5', 'must be in tested 5.5.x series; found v5.4.0'],
+    'not tested' => ['5.3', '--pest must be one of 5.4, 5.5.'],
+]);
 
 it('verifies resolved Pest 5.4.x and the pinned Lean 4.37.1 pair', function (): void {
     $process = Tools::run([

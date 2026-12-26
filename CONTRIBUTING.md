@@ -25,7 +25,8 @@ accepted under the repository's [MIT license](LICENSE).
 - Workflow `.github/workflows/ci.yml` changes must pass pinned `actionlint`
   1.7.7; see the `workflow-lint` job and local command in
   [docs/quickstart.md](docs/quickstart.md#continuous-integration).
-- Pest 5.4.x (`~5.4.0`) dependencies installed with `composer install`.
+- Pest 5.4.x dependencies installed with `composer install` (the package allows
+  `^5.4`; CI also runs the clean fixtures on Pest 5.5.x).
 - Lean 4.37.1 installed through elan (`lean-toolchain` pins
   `leanprover/lean4:v4.37.1`). Run Lean commands from the repository root.
 - PHPStan 2.4.x (`phpstan/phpstan:^2.4`) with

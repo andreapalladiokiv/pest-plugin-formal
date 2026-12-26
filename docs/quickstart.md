@@ -8,7 +8,7 @@ test per named proof.
 
 - PHP 8.4
 - Composer 2
-- Pest 5.4.x (`~5.4.0`; the tested series)
+- Pest `^5.4` (5.4.x and 5.5.x are tested)
 - Lean 4 through [elan](https://github.com/leanprover/elan). The repository pins
   Lean `v4.37.1` in `lean-toolchain`; run commands from the project directory so
   elan selects the pinned toolchain.

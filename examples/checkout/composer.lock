@@ -2053,7 +2053,7 @@
             },
             "require": {
                 "nikic/php-parser": "^5.6",
-                "pestphp/pest": "~5.4.0",
+                "pestphp/pest": "^5.4",
                 "pestphp/pest-plugin": "^5.0",
                 "php": "^8.4",
                 "symfony/process": "^8.2"

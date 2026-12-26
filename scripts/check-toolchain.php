@@ -3,14 +3,15 @@
 
 declare(strict_types=1);
 
-const EXPECTED_PEST_SERIES = '5.4.';
-const EXPECTED_PEST_CONSTRAINT = '~5.4.0';
+const TESTED_PEST_SERIES = ['5.4', '5.5'];
+const PACKAGE_PEST_CONSTRAINT = '^5.4';
 const EXPECTED_LEAN_TOOLCHAIN = 'leanprover/lean4:v4.37.1';
 const EXPECTED_LEAN_VERSION = '4.37.1';
 
 $root = dirname(__DIR__);
 $project = $root;
 $skipLean = false;
+$pestSeries = TESTED_PEST_SERIES[0];
 
 foreach (array_slice($argv, 1) as $argument) {
     if ($argument === '--skip-lean') {
@@ -30,8 +31,19 @@ foreach (array_slice($argv, 1) as $argument) {
         continue;
     }
 
+    if (str_starts_with($argument, '--pest=')) {
+        $pestSeries = substr($argument, strlen('--pest='));
+
+        if (! in_array($pestSeries, TESTED_PEST_SERIES, true)) {
+            fwrite(STDERR, 'Toolchain check failed: --pest must be one of ' . implode(', ', TESTED_PEST_SERIES) . ".\n");
+            exit(1);
+        }
+
+        continue;
+    }
+
     if ($argument === '--help' || $argument === '-h') {
-        echo "Usage: php scripts/check-toolchain.php [--project=<dir>] [--skip-lean]\n";
+        echo "Usage: php scripts/check-toolchain.php [--project=<dir>] [--pest=<series>] [--skip-lean]\n";
         exit(0);
     }
 
@@ -81,9 +93,14 @@ function runToolCommand(array $command): array
     ];
 }
 
-function pestConstraintRestrictsTo54(string $constraint): bool
+/**
+ * Constraints that keep a fixture or an example on one tested Pest series.
+ *
+ * @return list<string>
+ */
+function projectPestConstraints(): array
 {
-    return in_array($constraint, [EXPECTED_PEST_CONSTRAINT, '5.4.*'], true);
+    return array_map(static fn(string $series): string => "~{$series}.0", TESTED_PEST_SERIES);
 }
 
 $fixtureComposerFiles = glob($root . '/fixtures/*/composer.json');
@@ -104,11 +121,13 @@ foreach ($composerFiles as $composerFile) {
     $composer = json_decode((string) file_get_contents($composerFile), true, 512, JSON_THROW_ON_ERROR);
     $constraint = $composer['require']['pestphp/pest'] ?? null;
 
-    if (! is_string($constraint) || ! pestConstraintRestrictsTo54($constraint)) {
+    $allowed = $composerFile === $root . '/composer.json' ? [PACKAGE_PEST_CONSTRAINT] : projectPestConstraints();
+
+    if (! is_string($constraint) || ! in_array($constraint, $allowed, true)) {
         toolchainFail(sprintf(
-            '%s must require pestphp/pest %s (or 5.4.*); found %s.',
+            '%s must require pestphp/pest %s; found %s.',
             $composerFile,
-            EXPECTED_PEST_CONSTRAINT,
+            implode(' or ', $allowed),
             var_export($constraint, true),
         ));
     }
@@ -136,10 +155,10 @@ if (! is_string($pestVersion)) {
 
 $normalizedPestVersion = ltrim($pestVersion, 'v');
 
-if (! str_starts_with($normalizedPestVersion, EXPECTED_PEST_SERIES)
-    || preg_match('/^5\.4\.\d+(?:\.\d+)?$/', $normalizedPestVersion) !== 1) {
+if (preg_match('/^' . preg_quote($pestSeries, '/') . '\.\d+(?:\.\d+)?$/', $normalizedPestVersion) !== 1) {
     toolchainFail(sprintf(
-        'Resolved pestphp/pest must be in tested 5.4.x series; found %s in %s.',
+        'Resolved pestphp/pest must be in tested %s.x series; found %s in %s.',
+        $pestSeries,
         $pestVersion,
         $installedFile,
     ));
@@ -180,6 +199,6 @@ if (! $skipLean) {
     }
 }
 
-echo 'Resolved Pest: ' . $pestVersion . ' (tested ' . EXPECTED_PEST_SERIES . "x)\n";
+echo 'Resolved Pest: ' . $pestVersion . ' (tested ' . $pestSeries . ".x)\n";
 echo 'Pinned Lean: ' . $toolchain . ($skipLean ? ' (version command skipped)' : ' (verified ' . EXPECTED_LEAN_VERSION . ')') . "\n";
 echo "Toolchain compatibility check passed.\n";

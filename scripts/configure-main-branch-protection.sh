@@ -36,6 +36,8 @@ fi
       "Standalone examples (clean installs, Lean, PHPStan, mutations)",
       "PHP 8.4 / Pest 5.4 / Lean v4.37.1 clean fixtures",
       "PHP 8.5 / Pest 5.4 / Lean v4.37.1 clean fixtures",
+      "PHP 8.4 / Pest 5.5 / Lean v4.37.1 clean fixtures",
+      "PHP 8.5 / Pest 5.5 / Lean v4.37.1 clean fixtures",
       "Validate prepared 1.0.0 from path and real composer dist archive",
       "Validate current 1.0.0 candidate in fresh Composer projects"
     ]
