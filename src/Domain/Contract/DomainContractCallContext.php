@@ -27,5 +27,16 @@ final readonly class DomainContractCallContext
         public bool $isStatic = false,
         public string $contractClass = '',
         public bool $contractIsEnum = false,
+        public ?string $constantClass = null,
     ) {}
+
+    public function isInvariant(): bool
+    {
+        return $this->kind === ContractClauseKind::Invariant;
+    }
+
+    public function isConstructor(): bool
+    {
+        return strcasecmp($this->methodName, '__construct') === 0;
+    }
 }

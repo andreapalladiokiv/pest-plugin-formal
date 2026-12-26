@@ -92,17 +92,32 @@ final class ContractChecker
             throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: the method must be public.");
         }
 
+        $reflectionClass = new ReflectionClass($class);
+
+        if ($reflectionClass->isInterface() || $reflectionClass->isAbstract() || $reflectionClass->isTrait()) {
+            throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: {$class} cannot be instantiated.");
+        }
+
+        if ($contract->isConstructor) {
+            $constructor = $reflectionClass->getConstructor();
+
+            if ($constructor === null) {
+                throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: {$class} has no constructor.");
+            }
+
+            $constructorCall = static function (mixed ...$arguments) use ($class): object {
+                /** @var class-string $class */
+                return new $class(...$arguments);
+            };
+
+            return $this->checkContract($contract, Closure::fromCallable($constructorCall), $seed, $extraInputs);
+        }
+
         if ($reflectionMethod->isStatic()) {
             /** @var callable $callable */
             $callable = [$class, $method];
 
             return $this->checkContract($contract, Closure::fromCallable($callable), $seed, $extraInputs);
-        }
-
-        $reflectionClass = new ReflectionClass($class);
-
-        if ($reflectionClass->isInterface() || $reflectionClass->isAbstract() || $reflectionClass->isTrait()) {
-            throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: {$class} cannot be instantiated.");
         }
 
         $receiverMethod = static function (object $receiver, mixed ...$arguments) use ($method): mixed {
@@ -130,9 +145,16 @@ final class ContractChecker
         array $extraInputs = [],
         ?Closure $receiverMethod = null,
     ): ContractCheckResult {
-        if ($contract->ensures === []) {
+        if (! $contract->isConstructor && $contract->ensures === []) {
             throw new ContractCheckRefused(sprintf(
                 'Contract check for %s refused: the contract has no Ensures clause, so there is nothing to check.',
+                $contract->target(),
+            ));
+        }
+
+        if ($contract->isConstructor && $contract->ensures === [] && $contract->requires === [] && $contract->invariants === []) {
+            throw new ContractCheckRefused(sprintf(
+                'Contract check for %s refused: the constructor has no Ensures/Requires clause and the class has no invariant, so there is nothing to check.',
                 $contract->target(),
             ));
         }

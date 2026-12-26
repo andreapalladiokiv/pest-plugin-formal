@@ -29,7 +29,7 @@ final readonly class ContractReceiver
 
     public static function forContract(MethodContract $contract, ?ValueObjectMappingRegistry $mappings): ?self
     {
-        if ($contract->methodIsStatic) {
+        if ($contract->methodIsStatic || $contract->isConstructor) {
             return null;
         }
 

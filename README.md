@@ -48,8 +48,9 @@ composer require --dev "sanchous98/pest-plugin-formal:dev-main#<commit>"
 - **Properties in PHP.** `forAll()`, `assuming()` and `that()` turn PHP closures
   over integers, Booleans and enums into Lean theorems. Assumptions that nothing
   can satisfy are not accepted as a proof.
-- **Method contracts.** `#[Requires]` and `#[Ensures]`, or `contract()` in a
-  test, state what a method expects and returns; see
+- **Method contracts and class invariants.** `#[Requires]` and `#[Ensures]`,
+  `#[Invariant]` on a class, or `contract()` in a test, state what a method
+  expects, returns and what every object of a class is; see
   [Contracts in attributes](#contracts-in-attributes).
 - **Conformance.** `conform()` replays scenarios of the bundled Lean refund model
   against your PHP code. Other models need a runner of their own, as in
@@ -166,7 +167,8 @@ Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 
 Method contracts can be declared with Pest closures or optional PHP
-`Requires`/`Ensures` attributes and share one source-spanned representation:
+`Requires`/`Ensures`/`Invariant` attributes and share one source-spanned
+representation:
 conditions are ordinary PHP expressions and postconditions name the returned
 value by calling the method itself with its own parameters in order
 (`$this->sub($a, $b)`, or `self::sub($a, $b)` for a static method), Pest
@@ -181,7 +183,14 @@ and use `self`/`static` as types. `$this` in a static method is refused;
 as the class using the trait. `checkContract()` generates inputs and the
 receiver object (enum cases or mapped value objects), calls the real method,
 checks `Ensures` on its result, discards/counts receiver or parameter
-construction refusals and shrinks receiver fields with the input. In
+construction refusals and shrinks receiver fields with the input.
+`#[Invariant]` on a class states what every object of that class is, including
+inherited and used-trait invariants; `checkContract()` generates receiver,
+parameter and nested objects satisfying invariants, checks returned objects,
+and checks mutable receivers again after the call. Constructors can carry
+`#[Requires]`/`#[Ensures]` and be checked with
+`checkContract(Class::class, '__construct')`; an invariant is also checked
+against values the constructor accepts or refuses. In
 `contract()` closures the receiver is passed with `->receiver('subject')` and
 used as `$subject` (never `$this`, which is the test object) with the same
 fingerprint as attributes. See
@@ -253,8 +262,10 @@ final class Subtraction
 }
 ```
 
-**An attribute checks nothing by itself**, neither when the method is called nor
-when Pest runs. A test has to use it:
+**An attribute checks nothing in a running application**, neither when the
+method is called nor when Pest runs; in particular `#[Invariant]` checks
+nothing at runtime, so a constructor keeps its own runtime checks. A test has
+to use the attributes:
 
 ```php
 use Pest\Formal\Contract\MethodContractDiscovery;
@@ -274,6 +285,43 @@ it('subtracts as its contract says', function () {
 });
 ```
 
+Class invariants and constructor contracts state different things:
+
+```php
+use Pest\Formal\Contract\Invariant;
+use Pest\Formal\Contract\Requires;
+
+#[Invariant('0 <= $this->percent && $this->percent <= 100')]
+final readonly class Discount
+{
+    public function __construct(public int $percent)
+    {
+        $percent >= 0 && $percent <= 100 || throw new \InvalidArgumentException('percent');
+    }
+}
+
+final readonly class Interval
+{
+    #[Requires('$from <= $to')]
+    public function __construct(public int $from, public int $to) {}
+}
+```
+
+Use **`#[Invariant]`** for what every object of a class always is (properties
+it keeps, including inherited fields and used-trait invariants); use
+**`#[Requires]` on a constructor** for a condition on arguments that the object
+does not keep (`$from <= $to` above); use **`#[Ensures]` on a constructor** for
+what the constructor guarantees about `$this->field` after construction.
+Constructor `Requires` filters generated objects built through that
+constructor; `#[Invariant]` and constructor contracts are checked by
+`checkContract(Class::class, '__construct')`. When an object is built by a
+`ValueObjectMapping` factory instead of its constructor, constructor
+`Requires`/`Ensures` are not applied and the check prints a visible note (class
+invariants still check the built object). Where a constructor's
+parameter-to-field mapping is unknown, constructor checking falls back to
+checking only that built objects satisfy the invariant and says so in the
+output.
+
 For automatic input generation, register a Pest test with `checkContract()`:
 
 ```php
@@ -282,21 +330,28 @@ use function Pest\Formal\checkContract;
 checkContract(Subtraction::class, 'sub')->seed(1234);
 ```
 
-`checkContract()` generates deterministic inputs that satisfy `Requires`
-(including boundaries such as `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX` and
-bounds/literals named in `Requires` or `Ensures`, for scalar parameters and for
-value-object receiver/parameter/nested fields), calls the real method and
-evaluates `Ensures` on its actual result. Failures show the seed, the smallest
-failing input found, the method result, the failed condition and its source
-location. Exceptions, PHP `Error`s during construction or a result of the
-wrong type (for example a `float` after integer overflow) fail the test; only
-deliberate `Exception` constructor/factory refusals are discarded and counted.
-Fewer than eight checked inputs fail as "Too few inputs" unless the finite
-input domain was exhausted; add inputs with
-`->withInputs([...])`/`->addInput([...])`. A contract without `Ensures` is
-refused. The output reports the number of checked inputs and labels the run as
-sampled test evidence, not a proof, and counts as `sampled_php_check` evidence
-in `ContractReport`.
+`checkContract()` generates deterministic inputs that satisfy `Requires` and
+class invariants (including boundaries such as `0`, `1`, `-1`,
+`PHP_INT_MIN`, `PHP_INT_MAX` and bounds/literals named in `Requires`,
+`Invariant` or `Ensures`, for scalar parameters and for value-object
+receiver/parameter/nested fields), calls the real method and evaluates
+`Ensures` on its actual result. Returned objects and mutable receivers after
+the call are checked against class invariants. `checkContract(Class::class,
+'__construct')` accepts constructors: values satisfying the invariant and
+constructor `Requires` must be accepted, values violating the invariant must be
+rejected with an `Exception`, and `Error`s fail; when the parameter-to-field
+mapping is unknown it checks only built objects and prints a note. Failures
+show the seed, the smallest failing input found, the method result, the failed
+condition and its source location. Exceptions, PHP `Error`s during construction
+or a result of the wrong type (for example a `float` after integer overflow)
+fail the test; only deliberate `Exception` constructor/factory refusals are
+discarded and counted. Fewer than eight checked inputs fail as "Too few inputs"
+unless the finite input domain was exhausted; add inputs with
+`->withInputs([...])`/`->addInput([...])`. A non-constructor contract without
+`Ensures` is refused, as is a constructor with no `Requires`, `Ensures` or
+class invariant. The output reports the number of checked inputs and labels the
+run as sampled test evidence, not a proof, and counts as `sampled_php_check`
+evidence in `ContractReport`.
 
 What can be done with the attributes depends on the method's types:
 
@@ -304,7 +359,9 @@ What can be done with the attributes depends on the method's types:
 | --- | --- | --- |
 | Write conditions as PHP expressions (`$this->m(...)` / `self::m(...)`, no bare calls) | yes | yes |
 | Read the receiver `$this->field` (mapped or reflected, including private fields), enum `$this`/`match ($this)`, `self::Case`/`self::CONSTANT`, final/enum `static::CONSTANT`, and `self`/`static` parameter and return types | yes | yes (explicit mapping where registered, reflection for receiver properties) |
-| Read `$this->field` in `Ensures` | only `readonly` fields; non-readonly is refused until Remember (Later) names the value before the call (`Requires` may read it) | same rule |
+| Read `$this->field` in `Ensures` | only `readonly` fields; non-readonly is refused until Remember (Later) names the value before the call (`Requires` may read it). On a constructor `Ensures`, fields are allowed as after-construction state, including non-readonly fields | same rule |
+| Class invariants `#[Invariant]` (repeatable on a class; conditions read `$this->field` including private fields and `self::CONSTANT`, no parameters or method calls; parent classes and used traits apply; enum/interface refused) | yes; tried in generation and checked on receiver/parameters/returned objects/constructors and mutable receivers after the call | yes, with mapped/reflected fields; nested value objects included |
+| Constructor contracts `#[Requires]`/`#[Ensures]` on `__construct`, checked by `checkContract(Class::class, '__construct')`; constructor `Requires` also constrains generated objects built through the constructor | yes; constructor calls in conditions and `$this` in constructor `Requires` refused; `$this->field` allowed in constructor `Ensures`; factory-built objects print a visible note instead of silently ignoring constructor attributes | yes |
 | Contracts on enum and trait methods | yes; trait `$this`/`self`/`static` resolve as the class using the trait | yes |
 | Check names, fields, enum cases, constants and types in conditions: `domainContract()` or the PHPStan rule | yes | yes |
 | Run the method on samples, generating the receiver object/case and shrinking receiver fields: `sampledPhpCheck()` / `checkContract()` | yes | yes, with an explicit `ValueObjectMapping` for mapped value objects (reflection fields for the receiver) |
@@ -459,7 +516,7 @@ shipped manual is validated separately from path and dist installs by
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
-| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires`, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, deliberate `Exception` constructor/factory refusals (including receiver construction) discarded and counted while PHP construction `Error`s fail, at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
+| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires` and class invariants, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, returned objects and mutable receivers after the call checked against class invariants, constructors checked for accepting invariant/Requires-satisfying values and refusing invariant-violating values (exception refusals counted; construction `Error`s fail), deliberate `Exception` constructor/factory refusals discarded and counted, at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. `#[Invariant]` checks nothing in a running application. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
 | Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 

@@ -20,6 +20,7 @@ final readonly class MethodContract
      * @param  list<ContractClause>  $requires
      * @param  list<ContractClause>  $ensures
      * @param  list<ContractSource>  $sources
+     * @param  list<ClassInvariant>  $invariants
      */
     public function __construct(
         public MethodSource $source,
@@ -29,6 +30,8 @@ final readonly class MethodContract
         public array $ensures,
         public array $sources = [],
         public bool $methodIsStatic = false,
+        public bool $isConstructor = false,
+        public array $invariants = [],
     ) {
         $seen = [];
 
@@ -76,14 +79,21 @@ final readonly class MethodContract
         ));
         $requires = $this->canonicalClauses($this->requires);
         $ensures = $this->canonicalClauses($this->ensures);
+        $invariants = array_map(
+            static fn(ClassInvariant $invariant): string => $invariant->declaringClass . '|' . $invariant->canonical(),
+            $this->invariants,
+        );
+        sort($invariants, SORT_STRING);
 
         return hash('sha256', implode("\n", [
             'pest-formal-contract/v1',
             'method=' . $this->source->className . '::' . $this->source->methodName,
+            'constructor=' . ($this->isConstructor ? 'true' : 'false'),
             'parameters=' . $parameters,
             'result=' . $this->result->describeType(),
             'requires=' . implode(';', $requires),
             'ensures=' . implode(';', $ensures),
+            'invariants=' . implode(';', $invariants),
         ]));
     }
 
@@ -137,6 +147,8 @@ final readonly class MethodContract
             'requires' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->requires),
             'ensures' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->ensures),
             'sources' => array_map(static fn(ContractSource $source): string => $source->value, $this->sources),
+            'constructor' => $this->isConstructor,
+            'invariants' => array_map(static fn(ClassInvariant $invariant): array => $invariant->toArray(), $this->invariants),
         ];
     }
 
@@ -168,6 +180,14 @@ final readonly class MethodContract
         } else {
             foreach ($this->ensures as $clause) {
                 $lines[] = '  - ' . $clause->describe();
+            }
+        }
+
+        if ($this->invariants !== []) {
+            $lines[] = 'Invariants:';
+
+            foreach ($this->invariants as $invariant) {
+                $lines[] = '  - ' . $invariant->describe();
             }
         }
 

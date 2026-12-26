@@ -10,8 +10,11 @@ use Pest\Formal\Contract\ContractClause;
 use Pest\Formal\Contract\ContractFailureDescription;
 use Pest\Formal\Contract\ContractInputDiscarded;
 use Pest\Formal\Contract\ContractInputGenerator;
+use Pest\Formal\Contract\ContractInvariants;
+use Pest\Formal\Contract\ClassInvariant;
 use Pest\Formal\Contract\ContractMemberResolver;
 use Pest\Formal\Contract\ContractMethodCallFailed;
+use Pest\Formal\Contract\ContractParameter;
 use Pest\Formal\Contract\ContractReceiver;
 use Pest\Formal\Contract\ContractSampleNormalizer;
 use Pest\Formal\Contract\ContractValueObjects;
@@ -62,12 +65,19 @@ final class ContractEvidenceReporter
 {
     public const int MINIMUM_CHECKED_SAMPLES = 8;
 
+    private ?ContractInvariants $contractInvariants = null;
+
     public function __construct(
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
         private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator(),
         private readonly ?SourceTranslationAssessment $assessment = null,
         private readonly ?ValueObjectMappingRegistry $mappings = null,
     ) {}
+
+    private function contractInvariants(): ContractInvariants
+    {
+        return $this->contractInvariants ??= new ContractInvariants($this->mappings, $this->semantics);
+    }
 
     /**
      * Reports model-only contract evidence. It never claims that a PHP method
@@ -449,8 +459,24 @@ final class ContractEvidenceReporter
             return $stale;
         }
 
+        if ($contract->isConstructor) {
+            return $this->sampledConstructorCheck($contract, $method, $samples, $assumptions, $seed, $inputCount);
+        }
+
         $receiver = ContractReceiver::forContract($contract, $this->mappings);
         $this->assertEnsuresReceiverFieldsReadonly($contract, $receiver);
+        $notes = $this->constructorAttributeNotes($contract, $receiver);
+        $receiverInvariants = ($receiver !== null && ! $receiver->isEnum)
+            ? $this->contractInvariants()->treeHasInvariants($receiver->class)
+            : false;
+        $resultInvariants = false;
+        $resultClass = null;
+
+        if ($contract->result->type === ExpressionType::ValueObject && $contract->result->valueObjectClass !== null) {
+            $resultClass = $contract->result->valueObjectClass;
+            $resultInvariants = $this->contractInvariants()->treeHasInvariants($resultClass);
+        }
+
         $samples = array_values($samples);
         $totalInputs = $inputCount ?? count($samples);
 
@@ -554,6 +580,50 @@ final class ContractEvidenceReporter
                     ];
 
                     continue;
+                }
+            }
+
+
+            if ($receiverInvariants) {
+                try {
+                    $builtReceiverModel = $this->contractInvariants()->modelForObject($runtimeReceiver, $receiver->class);
+                } catch (Throwable $exception) {
+                    $error = $exception::class . ': ' . $exception->getMessage();
+                    $checked++;
+                    $failed++;
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'invariant',
+                        'phase' => 'receiver_before_call',
+                        'assignments' => $printableAssignments,
+                        ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                        'problem' => 'could not read receiver fields for invariant check: ' . $error,
+                        'error' => $error,
+                        'calls' => [],
+                    ];
+
+                    break;
+                }
+
+                $violation = $this->contractInvariants()->firstViolation($builtReceiverModel, 'receiver');
+
+                if ($violation !== null) {
+                    $checked++;
+                    $failed++;
+                    $invariant = $violation['invariant'];
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'invariant',
+                        'phase' => 'receiver_before_call',
+                        'assignments' => $printableAssignments,
+                        ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                        'clause' => $invariant->format(),
+                        'clauseLocation' => $invariant->span->format(),
+                        'problem' => $violation['problem'] ?? 'receiver violates invariant ' . $invariant->format() . ' on ' . $violation['path'],
+                        'calls' => [],
+                    ];
+
+                    break;
                 }
             }
 
@@ -693,6 +763,72 @@ final class ContractEvidenceReporter
 
             $calls[0]['result'] = ContractSampleNormalizer::printable($modelResult);
             $observedPrintable = ContractSampleNormalizer::printable($modelResult);
+            $failedInvariant = null;
+            $failedInvariantPhase = null;
+
+            if ($resultInvariants && $modelResult instanceof ValueObjectValue) {
+                $violation = $this->contractInvariants()->firstViolation($modelResult, 'result');
+
+                if ($violation !== null) {
+                    $failedInvariant = $violation;
+                    $failedInvariantPhase = 'result';
+                }
+            }
+
+            if ($failedInvariant === null && $receiverInvariants
+                && $this->contractInvariants()->classCanChange($receiver->class)) {
+                try {
+                    $postReceiverModel = $this->contractInvariants()->modelForObject($runtimeReceiver, $receiver->class);
+                    $violation = $this->contractInvariants()->firstViolation($postReceiverModel, 'receiver (after call)');
+
+                    if ($violation !== null) {
+                        $failedInvariant = $violation;
+                        $failedInvariantPhase = 'receiver_after_call';
+                    }
+                } catch (Throwable $exception) {
+                    $checked++;
+                    $failed++;
+                    $error = $exception::class . ': ' . $exception->getMessage();
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'invariant',
+                        'phase' => 'receiver_after_call',
+                        'assignments' => $printableAssignments,
+                        ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                        'result' => $observedPrintable,
+                        'observed' => $observedPrintable,
+                        'problem' => 'could not read receiver fields after the call for invariant check: ' . $error,
+                        'error' => $error,
+                        'calls' => $calls,
+                    ];
+
+                    break;
+                }
+            }
+
+            if ($failedInvariant !== null) {
+                $checked++;
+                $failed++;
+                $invariant = $failedInvariant['invariant'];
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'invariant',
+                    'phase' => $failedInvariantPhase,
+                    'assignments' => $printableAssignments,
+                    ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                    'result' => $observedPrintable,
+                    'observed' => $observedPrintable,
+                    'clause' => $invariant->format(),
+                    'clauseLocation' => $invariant->span->format(),
+                    'problem' => $failedInvariant['problem']
+                        ?? ($failedInvariantPhase === 'result' ? 'returned object violates invariant ' : 'receiver violates invariant after the call ')
+                            . $invariant->format() . ' on ' . $failedInvariant['path'],
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
             $ensuresAssignments = [...$normalized, ResultExpression::ASSIGNMENT_KEY => $modelResult];
             $failedClause = null;
             $discard = null;
@@ -798,6 +934,10 @@ final class ContractEvidenceReporter
 
         if ($discardedEntries !== []) {
             $baseDetails['discarded'] = $discardedEntries;
+        }
+
+        if ($notes !== []) {
+            $baseDetails['notes'] = $notes;
         }
 
         if ($failure !== null) {
@@ -1053,6 +1193,10 @@ final class ContractEvidenceReporter
 
     private function assertEnsuresReceiverFieldsReadonly(MethodContract $contract, ?ContractReceiver $receiver): void
     {
+        if ($contract->isConstructor) {
+            return;
+        }
+
         foreach ($contract->ensures as $clause) {
             $fieldAccesses = [];
             $this->collectThisFieldAccesses($clause->expression, $fieldAccesses);
@@ -2144,4 +2288,693 @@ final class ContractEvidenceReporter
             }
         }
     }
+
+    /**
+     * Sampled check for checkContract(Class::class, '__construct'). Constructor
+     * arguments are generated under constructor Requires; when the mapping from
+     * parameters to fields is known (promoted parameters or explicit mapping)
+     * values satisfying the invariant must be accepted and values violating it
+     * must be refused with an Exception (a PHP Error always fails). When the
+     * mapping is unknown only built objects are checked against the invariant
+     * and the output says so.
+     *
+     * @param  Closure(mixed...): mixed  $method
+     * @param  array<array-key, mixed>  $samples
+     * @param  list<string>  $assumptions
+     */
+    private function sampledConstructorCheck(
+        MethodContract $contract,
+        Closure $method,
+        array $samples,
+        array $assumptions,
+        ?int $seed,
+        ?int $inputCount,
+    ): ContractEvidence {
+        $samples = array_values($samples);
+        $totalInputs = $inputCount ?? count($samples);
+        $class = $contract->source->className;
+        $helper = $this->contractInvariants();
+        $invariants = $contract->invariants;
+
+        if ($invariants === [] && class_exists($class)) {
+            $invariants = $helper->forClass($class);
+        }
+
+        $fieldMap = $helper->constructorFieldMap($class);
+        $mappingKnown = $invariants === [];
+
+        if ($invariants !== []) {
+            $mappingKnown = $fieldMap['known'];
+
+            if ($mappingKnown) {
+                foreach ($fieldMap['fieldToParameter'] as $field => $parameter) {
+                    if (! array_key_exists($parameter, $fieldMap['parameterToField'])) {
+                        $mappingKnown = false;
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        /** @var list<array{invariant: ClassInvariant, expression: Expression}> $rewritten */
+        $rewritten = [];
+
+        if ($mappingKnown) {
+            foreach ($invariants as $invariant) {
+                $known = true;
+                $expression = $helper->rewriteThisFieldsToParameters(
+                    $invariant->expression,
+                    $fieldMap['fieldToParameter'],
+                    $known,
+                );
+
+                if (! $known) {
+                    $mappingKnown = false;
+
+                    break;
+                }
+
+                $rewritten[] = ['invariant' => $invariant, 'expression' => $expression];
+            }
+        }
+
+        $notes = $this->constructorAttributeNotes($contract, null);
+
+        if ($invariants !== [] && ! $mappingKnown) {
+            $notes[] = "Parameter-to-field mapping for invariants on {$class} is unknown; only objects that were built were checked against the invariant.";
+        }
+
+        if ($samples === []) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Too few inputs satisfied the constructor preconditions for %s: checked=0 inputs=%d%s; no sample assignments meeting Requires were available for the sampled PHP check. Add inputs or relax Requires. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
+                failureLocation: $contract->source->span,
+                details: [
+                    'checkedSamples' => 0,
+                    'passedSamples' => 0,
+                    'failedSamples' => 0,
+                    'skippedSamples' => 0,
+                    'discardedSamples' => 0,
+                    'inputCount' => $totalInputs,
+                    ...($seed !== null ? ['seed' => $seed] : []),
+                    ...($notes !== [] ? ['notes' => $notes] : []),
+                ],
+            );
+        }
+
+        $checked = 0;
+        $passed = 0;
+        $failed = 0;
+        $skipped = 0;
+        $discarded = 0;
+        $constructionDiscarded = 0;
+        $refused = 0;
+        $discardedEntries = [];
+        $attemptedKeys = [];
+        $failure = null;
+        $firstAssignments = null;
+        $sawSatisfyingInvariantInput = false;
+        $exhaustiveDomainSize = (new ContractInputGenerator(mappings: $this->mappings))->finiteDomainSize($contract);
+        $printableArguments = static fn(array $arguments): array => array_map(
+            static fn(mixed $value): string => ContractSampleNormalizer::printable($value),
+            $arguments,
+        );
+
+        foreach ($samples as $index => $sample) {
+            if (! is_array($sample)) {
+                throw new InvalidArgumentException("Sample at index {$index} must be an associative array of parameter assignments.");
+            }
+
+            $normalized = ContractSampleNormalizer::normalize($contract, $sample, $this->mappings);
+            $printableAssignments = ContractSampleNormalizer::printableAssignments($normalized);
+            $firstAssignments ??= $printableAssignments;
+
+            if (! $this->clausesHold($contract->requires, $normalized)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $attemptedKeys[json_encode($printableAssignments, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)] = true;
+            $runtimeArguments = [];
+
+            try {
+                foreach ($contract->parameters as $parameter) {
+                    $runtimeArguments[] = $this->runtimeArgument($parameter, $normalized[$parameter->name]);
+                }
+            } catch (Throwable $exception) {
+                if (! $exception instanceof \Exception) {
+                    $error = $exception::class . ': ' . $exception->getMessage();
+                    $checked++;
+                    $failed++;
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'php_error',
+                        'assignments' => $printableAssignments,
+                        'error' => $error,
+                        'problem' => 'constructor argument construction failed with PHP error: ' . $error,
+                        'calls' => [[
+                            'kind' => 'construction',
+                            'call' => $class . '::__construct',
+                            'arguments' => [],
+                            'error' => $error,
+                        ]],
+                    ];
+
+                    break;
+                }
+
+                $discarded++;
+                $constructionDiscarded++;
+                $discardedEntries[] = [
+                    'index' => $index,
+                    'kind' => 'construction',
+                    'assignments' => $printableAssignments,
+                    'call' => $class . '::__construct',
+                    'error' => $exception::class . ': ' . $exception->getMessage(),
+                ];
+
+                continue;
+            }
+
+            $predictedSatisfied = true;
+            $violatedPrediction = null;
+
+            if ($invariants !== [] && $mappingKnown) {
+                foreach ($rewritten as $entry) {
+                    try {
+                        $prediction = $this->semantics->evaluate($entry['expression'], $normalized);
+                    } catch (Throwable $exception) {
+                        $error = $exception::class . ': ' . $exception->getMessage();
+                        $checked++;
+                        $failed++;
+                        $failure = [
+                            'index' => $index,
+                            'kind' => 'invariant',
+                            'phase' => 'constructor_prediction',
+                            'assignments' => $printableAssignments,
+                            'clause' => $entry['invariant']->format(),
+                            'clauseLocation' => $entry['invariant']->span->format(),
+                            'problem' => 'could not evaluate invariant for constructor arguments: ' . $error,
+                            'error' => $error,
+                            'calls' => [],
+                        ];
+
+                        break 2;
+                    }
+
+                    if ($prediction !== true) {
+                        $predictedSatisfied = false;
+                        $violatedPrediction = $entry['invariant'];
+
+                        break;
+                    }
+                }
+
+                if ($predictedSatisfied) {
+                    $sawSatisfyingInvariantInput = true;
+                }
+            }
+
+            $callLabel = $class . '::__construct';
+            $calls = [[
+                'kind' => 'construction',
+                'call' => $callLabel,
+                'arguments' => $printableArguments(array_map(
+                    static fn(ContractParameter $parameter): mixed => $normalized[$parameter->name],
+                    $contract->parameters,
+                )),
+            ]];
+
+            try {
+                $observed = $method(...$runtimeArguments);
+            } catch (Throwable $exception) {
+                if (! $exception instanceof \Exception) {
+                    $error = $exception::class . ': ' . $exception->getMessage();
+                    $checked++;
+                    $failed++;
+                    $calls[0]['error'] = $error;
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'php_error',
+                        'assignments' => $printableAssignments,
+                        'error' => $error,
+                        'problem' => 'constructor threw PHP error: ' . $error,
+                        'calls' => $calls,
+                    ];
+
+                    break;
+                }
+
+                if ($invariants !== [] && $mappingKnown) {
+                    if ($predictedSatisfied) {
+                        $checked++;
+                        $failed++;
+                        $error = $exception::class . ': ' . $exception->getMessage();
+                        $invariant = $rewritten[0]['invariant'];
+                        $calls[0]['error'] = $error;
+                        $failure = [
+                            'index' => $index,
+                            'kind' => 'invariant',
+                            'phase' => 'constructor_should_accept',
+                            'assignments' => $printableAssignments,
+                            'clause' => $invariant->format(),
+                            'clauseLocation' => $invariant->span->format(),
+                            'problem' => 'constructor refused arguments that satisfy invariant ' . $invariant->format() . ': ' . $error,
+                            'error' => $error,
+                            'calls' => $calls,
+                        ];
+
+                        break;
+                    }
+
+                    // Expected refusal of an invariant-violating value.
+                    $refused++;
+                    $checked++;
+                    $passed++;
+
+                    continue;
+                }
+
+                if ($invariants !== []) {
+                    $discarded++;
+                    $constructionDiscarded++;
+                    $discardedEntries[] = [
+                        'index' => $index,
+                        'kind' => 'construction',
+                        'assignments' => $printableAssignments,
+                        'call' => $callLabel,
+                        'error' => $exception::class . ': ' . $exception->getMessage(),
+                    ];
+
+                    continue;
+                }
+
+                $checked++;
+                $failed++;
+                $error = $exception::class . ': ' . $exception->getMessage();
+                $calls[0]['error'] = $error;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $printableAssignments,
+                    'error' => $error,
+                    'problem' => 'constructor refused arguments that satisfy Requires: ' . $error,
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            if (! is_object($observed)) {
+                $checked++;
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $printableAssignments,
+                    'error' => 'constructor did not return an object',
+                    'problem' => 'constructor did not return an object, got ' . get_debug_type($observed),
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            $resultClass = $contract->result->valueObjectClass ?? $class;
+
+            try {
+                $builtModel = $this->runtimeToModelValue(ExpressionType::ValueObject, null, $observed, $resultClass);
+            } catch (Throwable $exception) {
+                $error = $exception::class . ': ' . $exception->getMessage();
+                $checked++;
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $printableAssignments,
+                    'error' => $error,
+                    'problem' => 'could not read constructed object for invariant/Ensures check: ' . $error,
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            if (! $builtModel instanceof ValueObjectValue) {
+                $checked++;
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $printableAssignments,
+                    'error' => 'constructed object did not read as a value object',
+                    'problem' => 'could not read constructed object for invariant/Ensures check',
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            $builtPrintable = ContractSampleNormalizer::printable($builtModel);
+            $calls[0]['result'] = $builtPrintable;
+
+            if ($invariants !== [] && $mappingKnown && ! $predictedSatisfied) {
+                $checked++;
+                $failed++;
+                $invariant = $violatedPrediction;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'invariant',
+                    'phase' => 'constructor_should_refuse',
+                    'assignments' => $printableAssignments,
+                    'result' => $builtPrintable,
+                    'clause' => $invariant->format(),
+                    'clauseLocation' => $invariant->span->format(),
+                    'problem' => 'constructor accepted arguments that violate invariant ' . $invariant->format(),
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            if ($invariants !== [] || $helper->treeHasInvariants($class)) {
+                $violation = $helper->firstViolation($builtModel, 'constructor result');
+
+                if ($violation !== null) {
+                    $checked++;
+                    $failed++;
+                    $invariant = $violation['invariant'];
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'invariant',
+                        'phase' => 'constructor_result',
+                        'assignments' => $printableAssignments,
+                        'result' => $builtPrintable,
+                        'clause' => $invariant->format(),
+                        'clauseLocation' => $invariant->span->format(),
+                        'problem' => $violation['problem']
+                            ?? 'built object violates invariant ' . $invariant->format() . ' on ' . $violation['path'],
+                        'calls' => $calls,
+                    ];
+
+                    break;
+                }
+            }
+
+            $ensuresAssignments = [...$normalized, ThisExpression::ASSIGNMENT_KEY => $builtModel];
+            $failedClause = null;
+            $ensureError = null;
+
+            foreach ($contract->ensures as $clause) {
+                try {
+                    $value = $this->semantics->evaluate($clause->expression, $ensuresAssignments);
+                } catch (Throwable $exception) {
+                    $ensureError = $exception;
+                    $failedClause = $clause;
+
+                    break;
+                }
+
+                if ($value !== true) {
+                    $failedClause = $clause;
+
+                    break;
+                }
+            }
+
+            if ($ensureError !== null) {
+                $error = $ensureError::class . ': ' . $ensureError->getMessage();
+                $checked++;
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'php_error',
+                    'assignments' => $printableAssignments,
+                    'result' => $builtPrintable,
+                    'clause' => $failedClause->format(),
+                    'clauseLocation' => $failedClause->span->format(),
+                    'error' => $error,
+                    'problem' => 'could not evaluate constructor Ensures: ' . $error,
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            if ($failedClause !== null) {
+                $checked++;
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => 'postcondition',
+                    'assignments' => $printableAssignments,
+                    'result' => $builtPrintable,
+                    'clause' => $failedClause->format(),
+                    'clauseLocation' => $failedClause->span->format(),
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
+
+            $checked++;
+            $passed++;
+        }
+
+        $exhaustive = $exhaustiveDomainSize !== null && count($attemptedKeys) >= $exhaustiveDomainSize;
+        $baseDetails = [
+            'checkedSamples' => $checked,
+            'passedSamples' => $passed,
+            'failedSamples' => $failed,
+            'skippedSamples' => $skipped,
+            'discardedSamples' => $discarded,
+            'refusedSamples' => $refused,
+            'inputCount' => $totalInputs,
+            'minimumCheckedSamples' => self::MINIMUM_CHECKED_SAMPLES,
+            'exhaustiveDomain' => $exhaustive,
+            'invariantMapping' => [
+                'known' => $mappingKnown,
+                'note' => ($invariants !== [] && ! $mappingKnown)
+                    ? "Parameter-to-field mapping for invariants on {$class} is unknown; only objects that were built were checked against the invariant."
+                    : null,
+            ],
+            ...($seed !== null ? ['seed' => $seed] : []),
+        ];
+
+        if ($discardedEntries !== []) {
+            $baseDetails['discarded'] = $discardedEntries;
+        }
+
+        if ($notes !== []) {
+            $baseDetails['notes'] = $notes;
+        }
+
+        if ($failure === null && $invariants !== [] && $mappingKnown && ! $sawSatisfyingInvariantInput
+            && $seed !== null && count($samples) === $totalInputs) {
+            $invariant = $invariants[0];
+            $failure = [
+                'index' => 0,
+                'kind' => 'invariant',
+                'phase' => 'constructor_unsatisfiable',
+                'assignments' => $firstAssignments,
+                'clause' => $invariant->format(),
+                'clauseLocation' => $invariant->span->format(),
+                'problem' => 'no generated argument values satisfy invariant ' . $invariant->format() . '; an invariant that no value satisfies fails the check',
+                'calls' => [],
+            ];
+            $failed = max(1, $failed);
+            $baseDetails['failedSamples'] = $failed;
+        }
+
+        if ($failure !== null) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Refuted,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Sampled PHP constructor check refuted the contract for %s on sample index %d (%s): %s; inputs=%d checked=%d passed=%d failed=%d skipped=%d discarded=%d refused=%d%s. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $failure['index'],
+                    $failure['kind'],
+                    ContractFailureDescription::summary($failure),
+                    $totalInputs,
+                    $checked,
+                    $passed,
+                    $failed,
+                    $skipped,
+                    $discarded,
+                    $refused,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: [
+                    ...$baseDetails,
+                    'failure' => $failure,
+                ],
+            );
+        }
+
+        if ($checked === 0) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Too few inputs satisfied the constructor preconditions for %s: checked=0 skipped=%d discarded=%d inputs=%d%s; no sampled PHP evidence was produced. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $skipped,
+                    $discarded,
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $baseDetails,
+            );
+        }
+
+        if ($inputCount !== null && ! $exhaustive && $checked < self::MINIMUM_CHECKED_SAMPLES) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Too few inputs satisfied the constructor preconditions for %s: checked=%d minimum=%d skipped=%d discarded=%d inputs=%d%s; the finite input domain was not exhausted and no sampled PHP evidence was accepted. Add inputs, widen accepted constructor/factory inputs or relax Requires. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $checked,
+                    self::MINIMUM_CHECKED_SAMPLES,
+                    $skipped,
+                    $discarded,
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $baseDetails,
+            );
+        }
+
+        return new ContractEvidence(
+            kind: ContractEvidenceKind::SampledPhpCheck,
+            status: VerificationOutcomeStatus::Unknown,
+            contract: $contract,
+            assumptions: $assumptions,
+            summary: sprintf(
+                'Sampled PHP constructor check passed %d/%d samples for %s%s; inputs=%d skipped=%d discarded=%d refused=%d%s; sampled checks are not a universal proof (this is a test, not a proof).',
+                $passed,
+                $checked,
+                $contract->target(),
+                $discarded > 0 ? ' with discarded inputs' : '',
+                $totalInputs,
+                $skipped,
+                $discarded,
+                $refused,
+                $seed !== null ? ' seed=' . $seed : '',
+            ),
+            experimental: false,
+            details: [
+                ...$baseDetails,
+                'sampledPassed' => true,
+            ],
+        );
+    }
+
+    /**
+     * Visible notes for constructor attributes that cannot apply because a
+     * mapping factory builds objects without calling the constructor.
+     *
+     * @return list<string>
+     */
+    private function constructorAttributeNotes(MethodContract $contract, ?ContractReceiver $receiver): array
+    {
+        $classes = [];
+
+        if ($receiver !== null && ! $receiver->isEnum) {
+            $classes[] = $receiver->class;
+        }
+
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject && $parameter->valueObjectClass !== null) {
+                $classes[] = $parameter->valueObjectClass;
+            }
+        }
+
+        $expanded = [];
+        $queue = $classes;
+
+        while ($queue !== []) {
+            $class = array_shift($queue);
+
+            if (in_array($class, $expanded, true)) {
+                continue;
+            }
+
+            $expanded[] = $class;
+            $mapping = ContractValueObjects::mappingFor($class, $this->mappings);
+
+            if ($mapping === null) {
+                continue;
+            }
+
+            foreach ($mapping->fields as $field) {
+                if ($field->type->kind === \Pest\Formal\Domain\MappedTypeKind::ValueObject && $field->type->className !== null) {
+                    $queue[] = $field->type->className;
+                }
+            }
+        }
+
+        $notes = [];
+
+        foreach ($expanded as $class) {
+            if (! class_exists($class) || enum_exists($class)) {
+                continue;
+            }
+
+            $mapping = ContractValueObjects::mappingFor($class, $this->mappings);
+
+            if ($mapping === null || ! $mapping->hasFactory()) {
+                continue;
+            }
+
+            $constructor = (new \ReflectionClass($class))->getConstructor();
+
+            if ($constructor === null) {
+                continue;
+            }
+
+            $hasConstructorContract = false;
+
+            foreach ($constructor->getAttributes() as $attribute) {
+                $name = ltrim($attribute->getName(), '\\');
+
+                if (strcasecmp($name, \Pest\Formal\Contract\Requires::class) === 0
+                    || strcasecmp($name, \Pest\Formal\Contract\Ensures::class) === 0) {
+                    $hasConstructorContract = true;
+
+                    break;
+                }
+            }
+
+            if ($hasConstructorContract) {
+                $notes[] = "Constructor attributes (Requires/Ensures) on {$class} were not applied: objects of {$class} are built by a mapping factory, not through the constructor; class invariants are still checked on built objects.";
+            }
+        }
+
+        return array_values(array_unique($notes));
+    }
+
 }

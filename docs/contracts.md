@@ -1,9 +1,10 @@
 # Method contracts
 
-Pest Formal can describe preconditions (`Requires`) and postconditions
-(`Ensures`) for a named PHP method. Pest closures and PHP attributes are
-discovered into the same `Pest\Formal\Contract\MethodContract` representation,
-so equivalent declarations produce the same semantic fingerprint.
+Pest Formal can describe preconditions (`Requires`), postconditions
+(`Ensures`) and class invariants (`Invariant`) for a named PHP method or class.
+Pest closures and PHP attributes are discovered into the same source-spanned
+representations (`MethodContract`, `ClassInvariant`), so equivalent declarations
+produce the same semantic fingerprint.
 
 ## Notation
 
@@ -118,6 +119,113 @@ expression as `$this` in attributes and `self::CONSTANT`/`static::CONSTANT`
 resolve the same way, so equivalent attribute and closure contracts keep the
 same fingerprint. Receiver method calls such as `$subject->fee($a + 1)` use
 the same call rules as `$this->fee($a + 1)`.
+
+## Class invariants (`#[Invariant]`)
+
+```php
+use Pest\Formal\Contract\Invariant;
+
+#[Invariant('0 <= $this->percent && $this->percent <= 100')]
+final readonly class Discount
+{
+    public function __construct(public int $percent)
+    {
+        $percent >= 0 && $percent <= 100 || throw new \InvalidArgumentException('percent');
+    }
+
+    #[Ensures('$this->value() === $this->percent')]
+    public function value(): int
+    {
+        return $this->percent > 90 ? 0 : $this->percent;
+    }
+}
+```
+
+`#[Invariant]` goes on a **class** and can be repeated; all its conditions must
+hold. Conditions follow the same PHP expression notation as method contracts:
+they may read `$this->field` (mapped or reflected, including **private** fields)
+and `self::CONSTANT`, with the same receiver/constant/type rules as below.
+Method and function calls are refused, and an invariant has no parameters (a
+parameter name is an unknown variable with a diagnostic saying invariants have
+no parameters). The attribute on an enum or an interface is refused with a
+source-located diagnostic. Invariants of **parent classes** and **used traits**
+apply too, with trait `$this`/`self` resolved as the class using the trait and
+parent invariances checked on the concrete class's fields; an invariant whose
+source cannot be resolved fails closed.
+
+`ClassInvariantDiscovery` returns `ClassInvariant` objects with the declaring
+class/trait, parsed expression, source span and canonical form. `domainContract()`
+and the optional PHPStan rule validate field names, types, constants and source
+spans in invariants through the same `DomainContractResolver` rules as method
+conditions; `DomainContractResolver::validateInvariants()` is also available
+directly, and `validateMethod()` includes class-invariant diagnostics.
+
+**An invariant checks nothing in a running PHP application.** It does not run
+on object creation or method calls; a constructor keeps its own runtime checks.
+In particular, writing `#[Invariant]` does not replace the constructor's
+`InvalidArgumentException` guard (or another guard) in shipped code. It is a
+specification used by Pest:
+
+- `checkContract()` generates the receiver object, parameters and nested
+  value-object fields from values that satisfy the invariants; the invariant's
+  bounds/literals and their neighbours are tried, and small bounded ranges are
+  enumerated. An invariant that no value satisfies leaves no satisfying inputs
+  and fails the check.
+- A returned object of a class with an invariant must satisfy it. If the
+  receiver class can change (a mutable/non-readonly property), its actual
+  fields are read again after the call and must satisfy the invariant too.
+- For `checkContract(Discount::class, '__construct')`, values that satisfy the
+  invariant must be accepted and values that do not must be refused with an
+  `Exception`; a PHP `Error` is a failure, never a refusal. This needs the
+  parameter-to-field relation: promoted constructor parameters or a registered
+  `ValueObjectMapping` supply it. Where it is not known, only this is checked:
+  an object that was built satisfies the invariant, and the output prints a
+  note saying so. Both satisfying and violating values are tried at invariant
+  bounds, so a constructor written with `< 100` instead of `<= 100` is found.
+- An invariant that no value satisfies fails the constructor check as well.
+
+## Constructor contracts
+
+`#[Requires]` and `#[Ensures]` may be placed on `__construct`.
+`checkContract(Class::class, '__construct')` accepts constructors (they have no
+return type; discovery/domain validation/PHPStan/checkContract all support the
+constructor as a contract method). Constructor `Requires` is a condition on
+the arguments; it is not a substitute for the class invariant:
+
+```php
+final readonly class Interval
+{
+    #[Requires('$from <= $to')]
+    public function __construct(public int $from, public int $to) {}
+}
+```
+
+Use `#[Invariant]` for what every object is, and constructor `#[Requires]` for
+what the caller must pass that the object does not keep. Objects generated as
+method receivers, parameters or nested value objects and built through that
+constructor are built only from arguments satisfying its `Requires`; its
+bounds and literals are tried. `checkContract()` accepts `__construct` and
+requires arguments satisfying `Requires` to be accepted; nothing is claimed
+about arguments that violate `Requires`, since `Requires` is the caller's
+duty (they are skipped).
+
+Constructor `#[Ensures]` may read `$this->field` as **after-construction state**.
+For a constructor the normal non-readonly-field ambiguity rule does not apply:
+there is no "before the call" object state, so fields are allowed even when
+not `readonly` (documented decision shared with constructor invariants).
+Calling the constructor in a condition (`$this->__construct(...)` or any other
+call) is refused because a constructor has no result value. `$this` in
+constructor `Requires` is refused because the object does not exist yet; use
+parameters only there.
+
+Where constructor attributes cannot be applied, the check never ignores them
+silently. Most importantly, when a `ValueObjectMapping` builds an object
+through a factory instead of the constructor, constructor `Requires`/`Ensures`
+are not applied and the sampled check output prints a visible `Note:` saying
+so (class invariants still check the built object). If a constructor `Requires`
+cannot be related to generated fields because the parameter-to-field mapping is
+unknown, generated object construction fails closed with an error instead of
+silently dropping the condition.
 
 ## Pest declarations
 
@@ -259,9 +367,14 @@ checkContract(Subtraction::class, 'sub')
     ->addInput(['a' => 0, 'b' => 0]);
 ```
 
-The method must be public, have no required constructor parameters (or be
-static), have a contract with at least one `Ensures` clause (`ContractCheckRefused`
-otherwise), and be free of side effects because it is called many times.
+For a normal method, the method must be public, have no required constructor
+parameters (or be static), and have a contract with at least one `Ensures`
+clause (`ContractCheckRefused` otherwise); it must be free of side effects
+because it is called many times. `checkContract()` also accepts `__construct`
+(public constructor): a constructor check is allowed with constructor
+`Requires`/`Ensures` and/or class invariants, and works with the constructor
+acceptance/refusal rules and unknown-mapping note described under
+[Constructor contracts](#constructor-contracts).
 Generated inputs are deterministic for a seed and include `0`, `1`, `-1`,
 `PHP_INT_MIN`, `PHP_INT_MAX`, integer literals and derived bounds named in
 `Requires` or `Ensures` where `Requires` allows them, seeded pseudo-random
@@ -422,8 +535,10 @@ gives the same generated inputs; failure output always shows the seed.
   method calls, mapped value-object fields or `$this` receiver
   (`reason = unsupported_receiver_in_condition`) because they have no Lean
   translation. Only integer literal multiplication is translatable to Lean;
-  non-literal products are rejected everywhere. Remember (Later) and class
-  invariants are not part of 1.0.
+  non-literal products are rejected everywhere. Remember (Later) is not part
+  of 1.0. Class invariants and constructor contracts are finite sampled check
+  guides/checks, not runtime enforcement and not Lean-translated; see the
+  constructor unknown-mapping fallback and factory notes above.
 - PHP 64-bit integer semantics are real at runtime: overflow to `float`,
   exceptions and wrong result types are reported as failures even though the
   contract expression model uses unbounded mathematical integers.
