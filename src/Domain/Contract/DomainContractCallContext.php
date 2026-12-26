@@ -16,11 +16,13 @@ final readonly class DomainContractCallContext
 {
     /**
      * @param  list<string>  $parameterNames
+     * @param  list<?ResolvedType>  $parameterTypes
      */
     public function __construct(
         public ContractClauseKind $kind,
         public string $methodName,
         public array $parameterNames,
         public ?ResolvedType $resultType,
+        public array $parameterTypes = [],
     ) {}
 }

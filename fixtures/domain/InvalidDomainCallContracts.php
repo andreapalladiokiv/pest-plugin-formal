@@ -27,9 +27,15 @@ final class InvalidDomainCallContracts
         return $a - $b;
     }
 
-    #[Ensures('otherArguments($b, $a) === $a - $b')]
-    public function otherArguments(int $a, int $b): int
+    #[Ensures('otherArguments($b, $a) === $b')]
+    public function otherArguments(bool $a, int $b): int
     {
-        return $a - $b;
+        return $b;
+    }
+
+    #[Ensures('wrongArity($a) === $a')]
+    public function wrongArity(int $a, int $b): int
+    {
+        return $a + $b;
     }
 }

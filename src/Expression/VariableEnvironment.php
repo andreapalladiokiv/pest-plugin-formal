@@ -112,6 +112,18 @@ final class VariableEnvironment
             return $expression->type;
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            foreach ($expression->arguments as $argument) {
+                $this->check($argument);
+            }
+
+            if ($expression->type === ExpressionType::Enum && $expression->enumClass !== null && ! enum_exists($expression->enumClass)) {
+                throw new ExpressionTypeException("Unknown enum class: {$expression->enumClass}.");
+            }
+
+            return $expression->type;
+        }
+
         if ($expression instanceof EnumCaseReference) {
             if (! enum_exists($expression->enumClass)) {
                 throw new ExpressionTypeException("Unknown enum class: {$expression->enumClass}.");

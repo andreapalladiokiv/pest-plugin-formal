@@ -67,7 +67,32 @@ It is explicit arithmetic-expression safety evidence, not a method-contract
 postcondition proof.
 Sampled checks evaluate preconditions and postconditions with
 `DeclaredSemantics` (unbounded mathematical integers, never PHP floating point)
-and execute the real PHP callable separately.
+and execute the real PHP callable separately. Parameters and results may be
+`int`, `bool`, or unit/backed enum cases (strict case identity).
+
+`checkContract()` is the Pest API that assembles input generation,
+`sampledPhpCheck()` and `WitnessMinimizer` into a normal Pest test. It counts as
+`sampled_php_check` evidence in `ContractReport`, reports the seed and number
+of inputs, and never claims a universal proof. A contract without `Ensures`
+is refused (`ContractCheckRefused`); zero inputs meeting `Requires` fails with
+a "Too few inputs" diagnostic rather than passing silently; exceptions and
+wrong result types (such as a `float` after overflow) are failures. A failing
+run is minimized while preserving the same failure and shows the smallest
+failing input, actual result, failed condition and its condition/attribute
+source location (the method declaration remains the evidence failure location).
+
+Conditions in `Ensures` may call the contract method again with other arguments
+(`add($a, $b) === add($b, $a)`, `fee($a) <= fee($a + 1)`, nested
+`normalize(normalize($x)) === normalize($x)`). The canonical self-call still
+denotes the returned value without reinvoking the method; other-argument calls
+run the real PHP callable again. Sampled evidence records every call's
+arguments and result (or error) in `details.failure.calls` / `details.discarded`
+and includes them in failure summaries and `describe()`. If an extra call's
+arguments do not satisfy `Requires`, the whole input is discarded; discarded
+inputs are counted in `details.discardedSamples` and shown as `Discarded:` /
+`Discarded input:` lines. `modelProof()` fails closed as `unsupported` when a
+contract contains such calls, because extra method calls have no translation to
+Lean.
 
 ## Failures map to PHP source
 
@@ -92,7 +117,11 @@ A failing evidence item's message includes:
 - `Assumptions:` the contract preconditions and any extra declared assumptions,
 - `Failure location:` the mapped PHP source span (for sampled failures the
   method declaration, for extraction rejections the exact offending AST node),
-- `Samples:` checked/passed/failed/skipped counters for sampled checks.
+- `Samples:` checked/passed/failed/skipped counters for sampled checks,
+- `Inputs:`, `Discarded:`, `Seed:` and `Calls:` fields for generated/seeded
+  checks, discarded inputs and every canonical/extra method call,
+- `Failed condition location:` the attribute/clause location where a condition
+  failed.
 
 `ContractCheckFailed` is an assertion failure whose message is the failed
 evidence report, so Pest output shows the same fields. When a report contains
@@ -130,3 +159,12 @@ successful property or model-only item as the failure.
 Neither path reports a successful proof. Unvalidated source translation always
 remains experimental; see [source-extraction.md](source-extraction.md) and
 [ADR 0001](adr/0001-php-source-translation.md).
+
+## Limits of sampled checks
+
+- The method must be free of side effects: it is called many times, including
+  again for extra calls inside `Ensures` conditions.
+- A contract that repeats the method's body repeats its mistakes; conditions
+  simpler than the code find more.
+- Finite sampled evidence is a test, not a proof. Proving the method's body is
+  out of scope (ADR 0001); `modelProof()` refuses extra-call conditions.

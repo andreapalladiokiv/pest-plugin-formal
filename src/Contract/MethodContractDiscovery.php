@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Contract;
 
+use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\SymbolicExpressionParser;
 use Pest\Formal\Expression\Expression;
@@ -15,6 +16,7 @@ use Pest\Formal\Source\LocatedMethod;
 use Pest\Formal\Source\SourceMethodLocator;
 use PhpParser\Node\Attribute;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
 use PhpParser\Node\Scalar;
 
 /**
@@ -52,12 +54,14 @@ final class MethodContractDiscovery
             methodName: $source->methodName,
             parameters: $parameterBindings,
             resultType: $result->type,
+            resultEnumClass: $result->enumClass,
         );
         $ensuresContext = new ContractExpressionContext(
             kind: ContractClauseKind::Ensures,
             methodName: $source->methodName,
             parameters: $parameterBindings,
             resultType: $result->type,
+            resultEnumClass: $result->enumClass,
         );
 
         $pestClauses = $this->uniqueClauses($this->pestClauses(
@@ -137,9 +141,9 @@ final class MethodContractDiscovery
                 throw new ParseException($paramSpan, "Contract parameter \${$name} must not be a reference, variadic or have a default value.");
             }
 
-            $type = $this->resolveType($located, $param->type, $paramSpan, "parameter \${$name}");
-            $parameters[] = new ContractParameter($name, $type, $paramSpan);
-            $bindings[] = new VariableBinding($name, $type, $paramSpan);
+            [$type, $enumClass] = $this->resolveType($located, $param->type, $paramSpan, "parameter \${$name}");
+            $parameters[] = new ContractParameter($name, $type, $paramSpan, $enumClass);
+            $bindings[] = new VariableBinding($name, $type, $paramSpan, $enumClass);
         }
 
         return [$parameters, $bindings];
@@ -148,27 +152,52 @@ final class MethodContractDiscovery
     private function resolveResult(LocatedMethod $located): ContractResult
     {
         $methodSpan = $this->nodeSpan($located, $located->methodNode);
-        $type = $this->resolveType($located, $located->methodNode->returnType, $methodSpan, 'return value');
+        [$type, $enumClass] = $this->resolveType($located, $located->methodNode->returnType, $methodSpan, 'return value');
         $returnType = $located->methodNode->returnType;
         $span = $returnType !== null ? $this->nodeSpan($located, $returnType) : $methodSpan;
 
-        return new ContractResult($type, $span);
+        return new ContractResult($type, $span, $enumClass);
     }
 
-    private function resolveType(LocatedMethod $located, mixed $typeNode, SourceSpan $fallbackSpan, string $subject): ExpressionType
+    /**
+     * @return array{ExpressionType, ?string}
+     */
+    private function resolveType(LocatedMethod $located, mixed $typeNode, SourceSpan $fallbackSpan, string $subject): array
     {
-        if (! $typeNode instanceof Identifier) {
-            throw new ParseException($fallbackSpan, "Contract {$subject} must have a declared int or bool type; union, nullable, missing and other types are not supported.");
+        if ($typeNode instanceof Identifier) {
+            return match ($typeNode->toString()) {
+                'int' => [ExpressionType::Integer, null],
+                'bool' => [ExpressionType::Boolean, null],
+                default => throw new ParseException(
+                    $this->nodeSpan($located, $typeNode),
+                    "Unsupported contract {$subject} type {$typeNode->toString()}; only int, bool and finite enum types are supported (value objects are not supported yet).",
+                ),
+            };
         }
 
-        return match ($typeNode->toString()) {
-            'int' => ExpressionType::Integer,
-            'bool' => ExpressionType::Boolean,
-            default => throw new ParseException(
+        if ($typeNode instanceof Name) {
+            $resolved = ltrim($typeNode->toString(), '\\');
+
+            if (enum_exists($resolved)) {
+                $enum = FiniteEnum::fromClass($resolved);
+
+                return [ExpressionType::Enum, $enum->class];
+            }
+
+            if (class_exists($resolved)) {
+                throw new ParseException(
+                    $this->nodeSpan($located, $typeNode),
+                    "Unsupported contract {$subject} type {$resolved}; value-object contract types are not supported yet (only int, bool and finite enum types are supported).",
+                );
+            }
+
+            throw new ParseException(
                 $this->nodeSpan($located, $typeNode),
-                "Unsupported contract {$subject} type {$typeNode->toString()}; only int and bool are supported.",
-            ),
-        };
+                "Unsupported contract {$subject} type {$resolved}; only int, bool and finite enum types are supported.",
+            );
+        }
+
+        throw new ParseException($fallbackSpan, "Contract {$subject} must have a declared int, bool or finite enum type; union, nullable, missing and other types are not supported.");
     }
 
     /**

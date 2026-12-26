@@ -84,6 +84,11 @@ it('marks stable public API entry points with @api and keeps cache internals int
         \Pest\Formal\Integration\PHPStan\DomainContractRule::class,
         \Pest\Formal\Source\PhpTargetPlatform::class,
         \Pest\Formal\Contract\ConflictingContractDeclaration::class,
+        \Pest\Formal\Contract\ContractCheckDefinition::class,
+        \Pest\Formal\Contract\ContractChecker::class,
+        \Pest\Formal\Contract\ContractCheckRefused::class,
+        \Pest\Formal\Contract\ContractCheckResult::class,
+        \Pest\Formal\Contract\ContractInputGenerator::class,
         \Pest\Formal\Contract\ContractClause::class,
         \Pest\Formal\Contract\ContractClauseKind::class,
         \Pest\Formal\Contract\ContractExpressionParser::class,
@@ -95,6 +100,7 @@ it('marks stable public API entry points with @api and keeps cache internals int
         \Pest\Formal\Contract\MethodContract::class,
         \Pest\Formal\Contract\MethodContractDiscovery::class,
         \Pest\Formal\Contract\PendingContract::class,
+        \Pest\Formal\Contract\PendingContractCheck::class,
         \Pest\Formal\Contract\Requires::class,
     ];
 
@@ -104,7 +110,7 @@ it('marks stable public API entry points with @api and keeps cache internals int
         expect(is_string($doc) && str_contains($doc, '@api'))->toBeTrue("Missing @api on {$class}");
     }
 
-    foreach (['prove', 'integer', 'boolean', 'finiteEnum', 'contract', 'domainContract', 'conform', 'counterexample'] as $function) {
+    foreach (['prove', 'integer', 'boolean', 'finiteEnum', 'contract', 'checkContract', 'domainContract', 'conform', 'counterexample'] as $function) {
         $reflection = new ReflectionFunction('Pest\\Formal\\' . $function);
         $doc = $reflection->getDocComment();
         expect(is_string($doc) && str_contains($doc, '@api'))->toBeTrue("Missing @api on function {$function}");

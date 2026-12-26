@@ -16,17 +16,38 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   (`#[Ensures('sub($a, $b) === $a - $b')]`); the call denotes the result
   symbolically and does not invoke the method again. Only the contract method
   may be called (other names such as `count` are refused with a diagnostic
-  naming both the called name and the method), calls in `Requires` and calls
-  with other arguments are refused with clear diagnostics, and `$result` is no
-  longer reserved: a method may have a parameter `$result`, which `$result` in
-  conditions refers to. Pest `Ensures` closures take the result as their first
-  parameter under any name the method does not use (`fn ($r, $a, $b) =>
-  $r === $a - $b`) and reject unknown names; attribute and closure contracts
-  canonicalize to the same fingerprint. Domain contracts use the same notation
-  including field access on call results
+  naming both the called name and the method), calls in `Requires` are refused,
+  and `$result` is no longer reserved: a method may have a parameter `$result`,
+  which `$result` in conditions refers to. Pest `Ensures` closures take the
+  result as their first parameter under any name the method does not use
+  (`fn ($r, $a, $b) => $r === $a - $b`) and reject unknown names; attribute and
+  closure contracts canonicalize to the same fingerprint. Domain contracts use
+  the same notation including field access on call results
   (`subtractSameCurrency($left, $right)->minorUnits`), and model-proof
   result-dependent postconditions continue to fail closed as `unsupported`.
-  (Issue #62, Part 1)
+  `Ensures` may call the method with other arguments (`add($a, $b) ===
+  add($b, $a)`, nested `normalize(normalize($x)) === normalize($x)`,
+  `fee($a) <= fee($a + 1)`); those calls run the method again in sampled PHP
+  checks, show arguments/result of every canonical and extra call on failure,
+  discard inputs whose call arguments violate `Requires` (counted and shown),
+  are validated with arity/type checks by domain contracts, and are refused by
+  `modelProof()` (no Lean translation). (Issue #62, Part 1 and 2)
+- Added `checkContract(Class::class, 'method')` public Pest API: it registers a
+  Pest test that generates deterministic seeded inputs meeting `Requires`
+  (including `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds from
+  `Requires` and `SatisfyingAssignmentSearch` assignments), calls the real PHP
+  method and checks `Ensures` on the actual result as sampled `ContractEvidence`
+  (never a proof), shrinks the failing input with `WitnessMinimizer` while
+  preserving the failure, and shows the seed, minimized failing input, result,
+  failed condition/location and every call's arguments/result. Supports `int`,
+  `bool` and unit/backed enum parameters/results with strict case validation
+  (value objects are separate, #63), chainable `->seed()` / `->withSeed()` /
+  `->withInputs()` / `->inputs()` / `->addInput()` / `->input()` options and
+  named `seed:`/`inputs:` arguments; exceptions, wrong result types (e.g.
+  `float` after overflow), too few inputs satisfying `Requires` and contracts
+  without `Ensures` fail/refuse clearly. Added `ContractChecker`,
+  `ContractCheckDefinition`, `PendingContractCheck`, `ContractCheckResult`,
+  `ContractCheckRefused` and `ContractInputGenerator`. (Issue #62, Part 2)
 - Added Laravel Pint (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
   preset in `pint.json`, `composer format` and `composer lint` scripts, a PHP
   8.4 `static-analysis` CI style-check step, and README/CONTRIBUTING/quickstart

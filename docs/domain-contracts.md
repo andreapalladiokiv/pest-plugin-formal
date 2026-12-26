@@ -33,7 +33,12 @@ final class MoneyLedger
 parameters in order; `Requires` cannot call it because there is no result yet.
 Only the contract method itself may be called (other names, including PHP
 functions such as `count`, are refused with a diagnostic naming both the called
-name and the method), and calls with other arguments are refused until Part 2.
+name and the method). `Ensures` may also call the method with other arguments
+(for example `sum($a, $b) === sum($b, $a)` or `fee($a) <= fee($a + 1)`); the
+resolver validates the call's argument count and each argument's type against
+the method signature and reports missing/extra arguments or mismatched types
+with source locations. These other-argument calls have no Lean translation, so
+`modelProof()` refuses them; use `checkContract()`/sampled PHP checks.
 `$result` is not reserved: a parameter named `$result` is an ordinary method
 parameter, so `subtractSameCurrency($left, $right)->minorUnits` is the field of
 the returned value and `$result->minorUnits` is the field of a parameter named

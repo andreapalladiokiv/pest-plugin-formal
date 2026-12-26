@@ -82,11 +82,13 @@ final class DomainContractResolver
         $diagnostics = [];
         $parameters = [];
         $variables = [];
+        $orderedParameterTypes = [];
 
         foreach ($methodNode->getParams() as $param) {
             $paramSpan = $this->locator->nodeSpan($located, $param);
 
             if (! $param->var instanceof Variable || ! is_string($param->var->name)) {
+                $orderedParameterTypes[] = null;
                 $diagnostics[] = new DomainDiagnostic(
                     'unsupported_signature',
                     'Only simple named parameters are supported by domain contracts.',
@@ -107,6 +109,7 @@ final class DomainContractResolver
             }
 
             if ($param->type === null) {
+                $orderedParameterTypes[] = null;
                 $diagnostics[] = new DomainDiagnostic(
                     'unsupported_type',
                     "Parameter \${$name} must have an explicit int, bool, finite enum or mapped value-object type.",
@@ -117,6 +120,7 @@ final class DomainContractResolver
             }
 
             $type = $this->resolveTypeNode($located, $param->type, $paramSpan, "parameter \${$name}", $diagnostics);
+            $orderedParameterTypes[] = $type;
 
             if ($type !== null) {
                 $parameters[$name] = $type;
@@ -202,6 +206,7 @@ final class DomainContractResolver
                     methodName: $methodNode->name->toString(),
                     parameterNames: $parameterNames,
                     resultType: $resultType,
+                    parameterTypes: $orderedParameterTypes,
                 );
                 $before = count($diagnostics);
                 $type = $this->resolveExpression(
@@ -596,7 +601,7 @@ final class DomainContractResolver
         }
 
         if ($expression instanceof Expr\CallLike) {
-            return $this->resolveCall($expression, $callContext, $span, $diagnostics);
+            return $this->resolveCall($expression, $variables, $located, $baseOffset, $prefixLength, $callContext, $span, $diagnostics);
         }
 
         if ($expression instanceof Expr\Clone_) {
@@ -893,10 +898,15 @@ final class DomainContractResolver
     }
 
     /**
+     * @param  array<string, ResolvedType>  $variables
      * @param  list<DomainDiagnostic>  $diagnostics
      */
     private function resolveCall(
         Expr\CallLike $expression,
+        array $variables,
+        LocatedClass $located,
+        int $baseOffset,
+        int $prefixLength,
         DomainContractCallContext $callContext,
         SourceSpan $span,
         array &$diagnostics,
@@ -912,6 +922,86 @@ final class DomainContractResolver
             $diagnostics[] = new DomainDiagnostic('unsupported_call', $problem, $span);
 
             return null;
+        }
+
+        if (ContractCallNotation::isCanonicalResultCall($expression, $callContext->methodName, $callContext->parameterNames)) {
+            return $callContext->resultType;
+        }
+
+        $rawArguments = $expression->getRawArgs();
+        $expectedCount = count($callContext->parameterNames);
+
+        if (count($rawArguments) !== $expectedCount || count($callContext->parameterTypes) !== $expectedCount) {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_call',
+                sprintf(
+                    'Contract Ensures for %s calls %s() with %d argument(s), but %s() expects %d.',
+                    $callContext->methodName,
+                    $callContext->methodName,
+                    count($rawArguments),
+                    $callContext->methodName,
+                    $expectedCount,
+                ),
+                $span,
+            );
+
+            return null;
+        }
+
+        foreach ($rawArguments as $index => $argument) {
+            if (! $argument instanceof \PhpParser\Node\Arg
+                || $argument->name !== null
+                || $argument->byRef
+                || $argument->unpack) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_call',
+                    sprintf(
+                        'Contract Ensures for %s may only call %s() with positional plain arguments.',
+                        $callContext->methodName,
+                        $callContext->methodName,
+                    ),
+                    $span,
+                );
+
+                return null;
+            }
+
+            $argumentSpan = $this->expressionSpan($argument->value, $located, $baseOffset, $prefixLength);
+            $argumentType = $this->resolveExpression(
+                $argument->value,
+                $variables,
+                $located,
+                $baseOffset,
+                $prefixLength,
+                $diagnostics,
+                $callContext,
+            );
+
+            if ($argumentType === null) {
+                return null;
+            }
+
+            $expected = $callContext->parameterTypes[$index] ?? null;
+
+            if ($expected === null) {
+                return null;
+            }
+
+            if (! $argumentType->equals($expected)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_call',
+                    sprintf(
+                        'Argument %d of %s() call must have type %s; got %s (incompatible operand types).',
+                        $index + 1,
+                        $callContext->methodName,
+                        $expected->describe(),
+                        $argumentType->describe(),
+                    ),
+                    $argumentSpan,
+                );
+
+                return null;
+            }
         }
 
         return $callContext->resultType;

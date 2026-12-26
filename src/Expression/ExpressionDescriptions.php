@@ -25,6 +25,10 @@ final class ExpressionDescriptions
             return $expression->enumClass;
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            return $expression->enumClass;
+        }
+
         if ($expression instanceof MatchExpression) {
             return $expression->enumClass();
         }
@@ -73,6 +77,18 @@ final class ExpressionDescriptions
         if ($expression instanceof ResultExpression) {
             if ($expression->enumClass !== null) {
                 $classes[] = $expression->enumClass;
+            }
+
+            return;
+        }
+
+        if ($expression instanceof MethodCallExpression) {
+            if ($expression->enumClass !== null) {
+                $classes[] = $expression->enumClass;
+            }
+
+            foreach ($expression->arguments as $argument) {
+                self::walk($argument, $classes);
             }
 
             return;

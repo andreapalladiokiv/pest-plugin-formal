@@ -55,29 +55,30 @@ final class ContractCallNotation
 
         if (! self::isOwnBareCall($call, $methodName)) {
             return sprintf(
-                'Contract Ensures for %s cannot call %s(): the contract calls %s, the method is %s. Only %s() with its own parameters in order may be called to denote the returned value.',
+                'Contract Ensures for %s cannot call %s(): the contract calls %s, the method is %s. Only %s() may be called; %s() with its own parameters in order denotes the returned value, and %s() with other arguments invokes the method again for sampled checks.',
                 $methodName,
                 $calledName,
                 $calledName,
                 $methodName,
                 $methodName,
-            );
-        }
-
-        if (! self::hasOwnParametersInOrder($call, $parameterNames)) {
-            $expected = $parameterNames === []
-                ? 'no arguments'
-                : 'its own parameters ($' . implode(', $', $parameterNames) . ') in order';
-
-            return sprintf(
-                'Contract Ensures for %s may only call %s() with %s; calls with other arguments are not supported yet.',
                 $methodName,
                 $methodName,
-                $expected,
             );
         }
 
         return null;
+    }
+
+    /**
+     * Whether the call is the canonical result notation: the contract method
+     * itself called with its own parameters in their declared order.
+     *
+     * @param  list<string>  $parameterNames
+     */
+    public static function isCanonicalResultCall(Expr\CallLike $call, string $methodName, array $parameterNames): bool
+    {
+        return self::isOwnBareCall($call, $methodName)
+            && self::hasOwnParametersInOrder($call, $parameterNames);
     }
 
     private static function isOwnBareCall(Expr\CallLike $call, string $methodName): bool

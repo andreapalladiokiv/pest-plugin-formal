@@ -424,13 +424,50 @@ evidence, so typed property proofs cannot make `ContractReport::isSuccessful()`
 true or `assertPassed()` succeed on their own. See
 [reports.md](reports.md), [evidence.md](evidence.md) and [contracts.md](contracts.md).
 
+### Contract checks with `checkContract()`
+
+For a method with `int`, `bool` or finite enum parameters/result and attribute
+(or Pest-declared) `Requires`/`Ensures`, `checkContract()` registers a normal
+Pest test that generates seeded inputs meeting `Requires`, calls the real PHP
+method and checks `Ensures` on its actual result:
+
+```php
+use function Pest\Formal\checkContract;
+
+checkContract(Subtraction::class, 'sub')
+    ->seed(42)
+    ->withInputs([['a' => 10, 'b' => 3]])
+    ->addInput(['a' => 0, 'b' => 0]);
+```
+
+`checkContract()` also accepts named `seed:` and `inputs:` arguments. Generated
+inputs are deterministic for a seed and include `0`, `1`, `-1`, `PHP_INT_MIN`,
+`PHP_INT_MAX`, literals/bounds named in `Requires`, seeded combinations and
+bounded-search assignments. A contract without `Ensures` is refused, and too
+few inputs satisfying `Requires` fail the test instead of passing silently. On
+failure the output shows the seed, the minimized smallest failing input
+preserving the failure, the actual result, the failed condition with its
+attribute source location, and every canonical/extra method call's arguments
+and result. Passing output shows the number of inputs and explicitly states
+that this is a test with sampled test evidence, not a proof; it counts as
+`sampled_php_check` in `ContractReport`. Conditions may call the method with
+other arguments (`add($a, $b) === add($b, $a)`,
+`normalize(normalize($x)) === normalize($x)`, `fee($a) <= fee($a + 1)`); those
+calls run again and inputs whose call arguments violate `Requires` are
+discarded/counted. `modelProof()` refuses extra-call conditions.
+
+Limits: the method must be free of side effects because it is called many
+times; a contract that repeats the body repeats its mistakes, and conditions
+simpler than the code find more; proving the method body is out of scope
+(ADR 0001). See [contracts.md](contracts.md) and [evidence.md](evidence.md).
+
 ## 6. Feature status: stable, experimental and deferred
 
 **Stable for 1.0** (covered by semantic-versioning compatibility):
 
 - Pest DSL (`prove`, `integer`, `boolean`, `finiteEnum`, `forAll`, `assuming`,
-  `that`, `satisfiedBy`), contracts/attributes, `domainContract`, `conform`,
-  `counterexample`;
+  `that`, `satisfiedBy`), contracts/attributes, `contract`, `checkContract`,
+  `domainContract`, `conform`, `counterexample`;
 - Lean runner/verifier with explicit `AxiomPolicy`, typed property proofs,
   bounded timeouts and diagnostics;
 - content-addressed proof cache (internal implementation, documented env/options);

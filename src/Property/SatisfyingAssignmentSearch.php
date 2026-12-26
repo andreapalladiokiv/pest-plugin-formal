@@ -94,18 +94,48 @@ final readonly class SatisfyingAssignmentSearch
      */
     public function find(PropertySpecification $property, int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS): ?array
     {
+        $results = $this->search($property, $maxAssignments, 1);
+
+        return $results[0] ?? null;
+    }
+
+    /**
+     * Deterministically finds up to `$limit` distinct assignments satisfying
+     * the property assumptions, using the same bounded search order as find().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findAll(
+        PropertySpecification $property,
+        int $limit = 32,
+        int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS,
+    ): array {
+        if ($limit < 1) {
+            return [];
+        }
+
+        return $this->search($property, $maxAssignments, $limit);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function search(PropertySpecification $property, int $maxAssignments, int $limit): array
+    {
         $supplied = $property->satisfyingAssignment;
 
         if ($supplied !== null) {
-            return $this->validateSuppliedAssignment($property) === null ? $supplied : null;
+            return $this->validateSuppliedAssignment($property) === null ? [$supplied] : [];
         }
 
         if ($maxAssignments <= 0) {
-            return null;
+            return [];
         }
 
         if ($property->bindings === []) {
-            return $this->checkEmptyBindings($property);
+            $empty = $this->checkEmptyBindings($property);
+
+            return $empty === null ? [] : [$empty];
         }
 
         $literals = [];
@@ -114,7 +144,7 @@ final readonly class SatisfyingAssignmentSearch
         $bounds = $this->propagateBounds($property->bindings, $constraints);
 
         if ($bounds['inconsistent']) {
-            return null;
+            return [];
         }
 
         $definitions = $this->deriveDefinitions($property->assumption, $property->bindings);
@@ -141,7 +171,7 @@ final readonly class SatisfyingAssignmentSearch
             );
 
             if ($values === []) {
-                return null;
+                return [];
             }
 
             $candidates[$binding->name] = $values;
@@ -156,9 +186,12 @@ final readonly class SatisfyingAssignmentSearch
         });
 
         $examined = 0;
+        $results = [];
 
         if ($order === []) {
-            return $this->evaluateTuple($property, [], [], [], $definitions, $constraints, $examined);
+            $found = $this->evaluateTuple($property, [], [], [], $definitions, $constraints, $examined);
+
+            return $found === null ? [] : [$found];
         }
 
         $counts = [];
@@ -174,7 +207,7 @@ final readonly class SatisfyingAssignmentSearch
 
         for ($level = 0; $level < $maxLevel; $level++) {
             if ($examined >= $maxAssignments) {
-                return null;
+                return $results;
             }
 
             $indices = [];
@@ -193,7 +226,11 @@ final readonly class SatisfyingAssignmentSearch
             $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
             if ($found !== null) {
-                return $found;
+                $results[] = $found;
+
+                if (count($results) >= $limit) {
+                    return $results;
+                }
             }
         }
 
@@ -202,7 +239,7 @@ final readonly class SatisfyingAssignmentSearch
         foreach ($order as $name) {
             for ($index = 1, $count = count($candidates[$name]); $index < $count; $index++) {
                 if ($examined >= $maxAssignments) {
-                    return null;
+                    return $results;
                 }
 
                 $indices = $baseline;
@@ -217,7 +254,11 @@ final readonly class SatisfyingAssignmentSearch
                 $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
-                    return $found;
+                    $results[] = $found;
+
+                    if (count($results) >= $limit) {
+                        return $results;
+                    }
                 }
             }
         }
@@ -234,12 +275,12 @@ final readonly class SatisfyingAssignmentSearch
 
         for ($sum = 0; $sum <= $suffixMax[0]; $sum++) {
             if ($examined >= $maxAssignments) {
-                return null;
+                return $results;
             }
 
             foreach ($this->diagonalTuples($order, $counts, $suffixMax, 0, $sum, []) as $indices) {
                 if ($examined >= $maxAssignments) {
-                    return null;
+                    return $results;
                 }
 
                 $key = $this->tupleKey($order, $indices);
@@ -252,12 +293,16 @@ final readonly class SatisfyingAssignmentSearch
                 $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
-                    return $found;
+                    $results[] = $found;
+
+                    if (count($results) >= $limit) {
+                        return $results;
+                    }
                 }
             }
         }
 
-        return null;
+        return $results;
     }
 
     /**

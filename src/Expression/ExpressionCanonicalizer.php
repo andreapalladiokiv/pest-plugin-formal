@@ -41,6 +41,16 @@ final class ExpressionCanonicalizer
             return self::resultMarker($expression->type, $expression->enumClass);
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            $arguments = array_map(
+                static fn(Expression $argument): string => self::canonical($argument, $variableAliases),
+                $expression->arguments,
+            );
+
+            return 'call:' . $expression->methodName . '(' . implode(',', $arguments) . '):' . $expression->type->value
+                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '');
+        }
+
         if ($expression instanceof EnumCaseReference) {
             return 'enum:' . $expression->enumClass . '::' . $expression->caseName;
         }

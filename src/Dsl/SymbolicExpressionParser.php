@@ -20,12 +20,14 @@ use Pest\Formal\Expression\ExpressionTypeException;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchArm;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\MethodCallExpression;
 use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\UnknownVariableException;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
+use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\BinaryOp;
@@ -472,7 +474,18 @@ final class SymbolicExpressionParser
                 throw new ParseException($span, $problem);
             }
 
-            return $context->resultExpression($span);
+            if (ContractCallNotation::isCanonicalResultCall($node, $context->methodName, $context->parameterNames())) {
+                return $context->resultExpression($span);
+            }
+
+            return $this->parseMethodCall(
+                $node,
+                $environment,
+                $spanResolver,
+                $span,
+                $context,
+                $resultVariableName,
+            );
         }
 
         if ($node instanceof Expr\Clone_) {
@@ -484,6 +497,108 @@ final class SymbolicExpressionParser
         }
 
         throw new ParseException($span, 'Unsupported PHP expression ' . get_class($node) . ' in symbolic property.');
+    }
+
+    /**
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    private function parseMethodCall(
+        Expr\CallLike $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+        ContractExpressionContext $context,
+        ?string $resultVariableName,
+    ): MethodCallExpression {
+        if (! $node instanceof Expr\FuncCall) {
+            throw new ParseException($span, ContractCallNotation::diagnose($node, $context->kind, $context->methodName, $context->parameterNames()) ?? 'Unsupported contract method call.');
+        }
+
+        $rawArgs = $node->getRawArgs();
+        $parameters = $context->parameters;
+        $expectedCount = count($parameters);
+
+        if (count($rawArgs) !== $expectedCount) {
+            throw new ParseException(
+                $span,
+                sprintf(
+                    'Contract Ensures for %s calls %s() with %d argument(s), but %s() expects %d (%s).',
+                    $context->methodName,
+                    $context->methodName,
+                    count($rawArgs),
+                    $context->methodName,
+                    $expectedCount,
+                    $expectedCount === 0
+                        ? 'no arguments'
+                        : '$' . implode(', $', $context->parameterNames()),
+                ),
+            );
+        }
+
+        $arguments = [];
+
+        foreach ($rawArgs as $index => $argument) {
+            $parameter = $parameters[$index];
+
+            if (! $argument instanceof Arg
+                || $argument->name !== null
+                || $argument->byRef
+                || $argument->unpack) {
+                throw new ParseException(
+                    $spanResolver($argument),
+                    sprintf(
+                        'Contract Ensures for %s may only call %s() with positional plain arguments.',
+                        $context->methodName,
+                        $context->methodName,
+                    ),
+                );
+            }
+
+            $argumentSpan = $spanResolver($argument->value);
+            $parsed = $this->parseExpressionNode(
+                $argument->value,
+                $environment,
+                $spanResolver,
+                $context,
+                $resultVariableName,
+            );
+
+            if (! $this->argumentMatchesParameter($parsed, $parameter)) {
+                throw new ParseException(
+                    $argumentSpan,
+                    sprintf(
+                        'Argument %d of %s() call must have type %s; got %s.',
+                        $index + 1,
+                        $context->methodName,
+                        $parameter->describeType(),
+                        ExpressionDescriptions::describe($parsed),
+                    ),
+                );
+            }
+
+            $arguments[] = $parsed;
+        }
+
+        return new MethodCallExpression(
+            methodName: $context->methodName,
+            arguments: $arguments,
+            type: $context->resultType,
+            enumClass: $context->resultEnumClass,
+            span: $span,
+        );
+    }
+
+    private function argumentMatchesParameter(Expression $expression, VariableBinding $parameter): bool
+    {
+        if ($expression->type() !== $parameter->type) {
+            return false;
+        }
+
+        if ($parameter->type !== ExpressionType::Enum) {
+            return true;
+        }
+
+        return ExpressionDescriptions::enumClass($expression) === $parameter->enumClass;
     }
 
     private function parseEnumCase(ClassConstFetch $node, SourceSpan $span): Expression

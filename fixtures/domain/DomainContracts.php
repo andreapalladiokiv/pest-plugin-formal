@@ -53,3 +53,14 @@ final class ResultParameterMoneyLedger
         return new Money($result->minorUnits - $right->minorUnits, $result->currency);
     }
 }
+
+
+final class ExtraArgumentDomainContract
+{
+    #[Requires('0 <= $a')]
+    #[Ensures('sum($a, $b) === sum($b, $a)')]
+    public function sum(int $a, int $b): int
+    {
+        return $a + $b;
+    }
+}

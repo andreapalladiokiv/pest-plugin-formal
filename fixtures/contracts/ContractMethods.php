@@ -177,3 +177,21 @@ final class Broken
         throw new \LogicException('nope');
     }
 }
+
+final class NestedCallContract
+{
+    #[Ensures('normalize(normalize($x)) === normalize($x)')]
+    public function normalize(int $x): int
+    {
+        return $x < 0 ? -$x : $x;
+    }
+}
+
+final class WrongArgumentTypeContract
+{
+    #[Ensures('sub($a, $a) === $a')]
+    public function sub(int $a, bool $b): int
+    {
+        return $a;
+    }
+}

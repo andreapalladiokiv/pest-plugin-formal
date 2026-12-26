@@ -29,10 +29,15 @@ use PestFormalFixture\Contracts\NoAttributes;
 use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Contracts\UnknownAttributeReference;
 use PestFormalFixture\Contracts\UnsupportedType;
+use PestFormalFixture\Contracts\NestedCallContract;
+use PestFormalFixture\Contracts\WrongArgumentTypeContract;
+use PestFormalFixture\Contracts\EnumToggle;
+use PestFormalFixture\Contracts\Mode;
 
 use function Pest\Formal\contract;
 
 require_once __DIR__ . '/../../fixtures/contracts/ContractMethods.php';
+require_once __DIR__ . '/../../fixtures/contracts/CheckContractMethods.php';
 
 beforeEach(function (): void {
     ContractRegistry::resetDefault();
@@ -224,7 +229,7 @@ it('rejects invalid contract references and unsupported method types with source
         expect($exception->span?->startLine)->toBeGreaterThan(0);
     }
 })->with([
-    [UnsupportedType::class, 'name', 'only int and bool are supported'],
+    [UnsupportedType::class, 'name', 'only int, bool and finite enum types are supported'],
     [UnknownAttributeReference::class, 'sub', 'Unknown variable $missing'],
 ]);
 
@@ -296,7 +301,7 @@ it('refuses unknown or method-parameter closure names instead of treating them a
     ['requires-unknown', 'Unknown parameter $extra'],
 ]);
 
-it('refuses calls in Requires and Ensures with foreign names or other arguments', function (string $class, string $method, string $message): void {
+it('refuses calls in Requires and Ensures with foreign names or malformed argument lists', function (string $class, string $method, string $message): void {
     try {
         (new MethodContractDiscovery())->discover($class, $method);
         $this->fail('Expected a parse exception.');
@@ -309,9 +314,55 @@ it('refuses calls in Requires and Ensures with foreign names or other arguments'
     'rename diagnostic gives both names' => [ForeignCallContract::class, 'subtract', 'the contract calls sub, the method is subtract'],
     'PHP function call refused' => [CountCallContract::class, 'sub', 'cannot call count()'],
     'requires call refused' => [RequiresCallContract::class, 'sub', 'there is no result yet'],
-    'reordered arguments refused' => [OtherArgumentsContract::class, 'sub', 'calls with other arguments are not supported yet'],
-    'missing argument refused' => [MissingArgumentCallContract::class, 'sub', 'calls with other arguments are not supported yet'],
+    'missing argument refused' => [MissingArgumentCallContract::class, 'sub', 'with 1 argument(s), but sub() expects 2'],
+    'wrong argument type refused' => [WrongArgumentTypeContract::class, 'sub', 'Argument 2 of sub() call must have type boolean; got integer'],
 ]);
+
+it('accepts other-argument Ensures calls, nested calls and closure equivalence', function (): void {
+    $reordered = (new MethodContractDiscovery())->discover(OtherArgumentsContract::class, 'sub');
+    $expression = $reordered->ensures[0]->expression;
+
+    expect($reordered->ensures[0]->format())->toBe('(sub($b, $a) === ($a - $b))');
+    expect($expression)->toBeInstanceOf(BinaryExpression::class);
+    expect($expression instanceof BinaryExpression ? $expression->left : null)
+        ->toBeInstanceOf(\Pest\Formal\Expression\MethodCallExpression::class);
+
+    $nested = (new MethodContractDiscovery())->discover(NestedCallContract::class, 'normalize');
+    $nestedExpression = $nested->ensures[0]->expression;
+    expect($nested->ensures[0]->format())->toBe('(normalize(normalize($x)) === normalize($x))');
+    expect($nestedExpression)->toBeInstanceOf(BinaryExpression::class);
+    $outer = $nestedExpression instanceof BinaryExpression ? $nestedExpression->left : null;
+    $right = $nestedExpression instanceof BinaryExpression ? $nestedExpression->right : null;
+    expect($outer)->toBeInstanceOf(\Pest\Formal\Expression\MethodCallExpression::class);
+    expect($outer instanceof \Pest\Formal\Expression\MethodCallExpression ? $outer->arguments[0] : null)
+        ->toBeInstanceOf(ResultExpression::class);
+    expect($right)->toBeInstanceOf(ResultExpression::class);
+
+    ContractRegistry::resetDefault();
+    $closure = contract(NestedCallContract::class, 'normalize')
+        ->ensures(fn($r, $x) => normalize(normalize($x)) === $r)
+        ->discover();
+    expect($closure->fingerprint())->toBe($nested->fingerprint());
+    expect($closure->ensures[0]->canonical())->toBe($nested->ensures[0]->canonical());
+});
+
+it('discovers enum parameter and result types with strict case identity', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(EnumToggle::class, 'toggle');
+
+    expect($contract->parameters[0]->type)->toBe(ExpressionType::Enum);
+    expect($contract->parameters[0]->enumClass)->toBe(Mode::class);
+    expect($contract->result->type)->toBe(ExpressionType::Enum);
+    expect($contract->result->enumClass)->toBe(Mode::class);
+    expect($contract->ensures[0]->format())->toBe('(toggle($mode) !== $mode)');
+    expect($contract->fingerprint())->toMatch('/^[0-9a-f]{64}$/');
+
+    ContractRegistry::resetDefault();
+    $closure = contract(EnumToggle::class, 'toggle')
+        ->ensures(fn($r, $mode) => $r !== $mode)
+        ->discover();
+    expect($closure->fingerprint())->toBe($contract->fingerprint());
+    expect($closure->ensures[0]->format())->toBe('(toggle($mode) !== $mode)');
+});
 
 it('refuses a method call inside a Requires closure with the same clear diagnostic', function (): void {
     ContractRegistry::resetDefault();

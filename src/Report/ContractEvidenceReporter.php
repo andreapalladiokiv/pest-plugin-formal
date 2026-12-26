@@ -7,6 +7,10 @@ namespace Pest\Formal\Report;
 use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Contract\ContractClause;
+use Pest\Formal\Contract\ContractFailureDescription;
+use Pest\Formal\Contract\ContractInputDiscarded;
+use Pest\Formal\Contract\ContractMethodCallFailed;
+use Pest\Formal\Contract\ContractSampleNormalizer;
 use Pest\Formal\Arithmetic\ArithmeticSafetyObligation;
 use Pest\Formal\Arithmetic\ArithmeticSafetyObligationGenerator;
 use Pest\Formal\Arithmetic\ArithmeticSafetyReport;
@@ -24,11 +28,13 @@ use Pest\Formal\Expression\EnumCaseReference;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchArm;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\MethodCallExpression;
 use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Obligation\GeneratedObligation;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Domain\EnumValue;
 use Pest\Formal\Semantics\DeclaredSemantics;
 use Pest\Formal\Source\MethodExtraction;
 use Pest\Formal\Source\MethodSource;
@@ -126,6 +132,38 @@ final class ContractEvidenceReporter
 
         if ($stale !== null) {
             return $stale;
+        }
+
+        $extraCalls = $this->extraMethodCalls($contract);
+
+        if ($extraCalls !== []) {
+            $firstCall = $extraCalls[0];
+
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::ModelProof,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Model proof refused for %s: condition calls %s with other arguments, which has no translation to Lean. Extra method calls are supported only by checkContract() and sampledPhpCheck() as sampled PHP evidence, not by modelProof().',
+                    $contract->target(),
+                    $firstCall->formatDeclaration(),
+                ),
+                failureLocation: $firstCall->span() ?? $contract->source->span,
+                experimental: false,
+                details: [
+                    'property' => $property->name,
+                    'claim' => $propertyProofOnly ? 'typed_property' : 'specification_consistency',
+                    'methodVerified' => false,
+                    'resultModel' => 'unsupported',
+                    'reason' => 'unsupported_method_call_in_condition',
+                    'translatable' => false,
+                    'extraMethodCalls' => array_map(
+                        static fn(MethodCallExpression $call): string => $call->formatDeclaration(),
+                        $extraCalls,
+                    ),
+                ],
+            );
         }
 
         $obligation = $this->obligations->generate($property);
@@ -325,7 +363,10 @@ final class ContractEvidenceReporter
 
     /**
      * Runs concrete PHP samples against a method contract. Passing samples are
-     * sampled evidence only, never a universal proof.
+     * sampled evidence only, never a universal proof. Extra method calls in
+     * Ensures are invoked through `$method`; call arguments that do not meet
+     * Requires discard that input and are counted. An exception or a result of
+     * the wrong type is a failure.
      *
      * @param  Closure(mixed...): mixed  $method
      * @param  array<array-key, mixed>  $samples
@@ -337,6 +378,8 @@ final class ContractEvidenceReporter
         array $samples,
         array $extraAssumptions = [],
         ?MethodSource $currentSource = null,
+        ?int $seed = null,
+        ?int $inputCount = null,
     ): ContractEvidence {
         $assumptions = $this->assumptions($contract, $extraAssumptions);
         $stale = $this->staleSourceEvidence(ContractEvidenceKind::SampledPhpCheck, $contract, $assumptions, $currentSource, false);
@@ -346,6 +389,7 @@ final class ContractEvidenceReporter
         }
 
         $samples = array_values($samples);
+        $totalInputs = $inputCount ?? count($samples);
 
         if ($samples === []) {
             return new ContractEvidence(
@@ -353,13 +397,21 @@ final class ContractEvidenceReporter
                 status: VerificationOutcomeStatus::Unsupported,
                 contract: $contract,
                 assumptions: $assumptions,
-                summary: 'No sample assignments were provided for the sampled PHP check.',
+                summary: sprintf(
+                    'Too few inputs satisfied the contract preconditions for %s: checked=0 inputs=%d%s; no sample assignments meeting Requires were available for the sampled PHP check. Add inputs or relax Requires. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
                 failureLocation: $contract->source->span,
                 details: [
                     'checkedSamples' => 0,
                     'passedSamples' => 0,
                     'failedSamples' => 0,
                     'skippedSamples' => 0,
+                    'discardedSamples' => 0,
+                    'inputCount' => $totalInputs,
+                    ...($seed !== null ? ['seed' => $seed] : []),
                 ],
             );
         }
@@ -368,6 +420,8 @@ final class ContractEvidenceReporter
         $passed = 0;
         $failed = 0;
         $skipped = 0;
+        $discarded = 0;
+        $discardedEntries = [];
         $failure = null;
 
         foreach ($samples as $index => $sample) {
@@ -375,7 +429,7 @@ final class ContractEvidenceReporter
                 throw new InvalidArgumentException("Sample at index {$index} must be an associative array of parameter assignments.");
             }
 
-            $normalized = $this->normalizeSample($contract, $sample);
+            $normalized = ContractSampleNormalizer::normalize($contract, $sample);
 
             if (! $this->clausesHold($contract->requires, $normalized)) {
                 $skipped++;
@@ -383,60 +437,161 @@ final class ContractEvidenceReporter
                 continue;
             }
 
-            $checked++;
             $arguments = [];
 
             foreach ($contract->parameters as $parameter) {
                 $arguments[] = $normalized[$parameter->name];
             }
 
+            $canonicalCall = (new ResultExpression(
+                $contract->source->methodName,
+                array_map(static fn($parameter): string => $parameter->name, $contract->parameters),
+                $contract->result->type,
+                $contract->result->enumClass,
+            ))->formatDeclaration();
+            $calls = [[
+                'kind' => 'result',
+                'call' => $canonicalCall,
+                'arguments' => array_map(
+                    static fn(mixed $value): string => ContractSampleNormalizer::printable($value),
+                    $arguments,
+                ),
+            ]];
+
             try {
                 $observed = $method(...$arguments);
             } catch (Throwable $exception) {
+                $checked++;
                 $failed++;
+                $error = $exception::class . ': ' . $exception->getMessage();
+                $calls[0]['error'] = $error;
                 $failure = [
                     'index' => $index,
                     'kind' => 'php_error',
-                    'assignments' => $normalized,
-                    'error' => $exception::class . ': ' . $exception->getMessage(),
+                    'assignments' => ContractSampleNormalizer::printableAssignments($normalized),
+                    'error' => $error,
+                    'calls' => $calls,
                 ];
 
                 break;
             }
 
+            $calls[0]['result'] = ContractSampleNormalizer::printable($observed);
             $resultProblem = $this->resultTypeProblem($contract, $observed);
 
             if ($resultProblem !== null) {
+                $checked++;
                 $failed++;
                 $failure = [
                     'index' => $index,
                     'kind' => 'return_type',
-                    'assignments' => $normalized,
-                    'observed' => $this->printableValue($observed),
+                    'assignments' => ContractSampleNormalizer::printableAssignments($normalized),
+                    'observed' => ContractSampleNormalizer::printable($observed),
+                    'result' => ContractSampleNormalizer::printable($observed),
                     'problem' => $resultProblem,
+                    'calls' => $calls,
                 ];
 
                 break;
             }
 
             $ensuresAssignments = [...$normalized, ResultExpression::ASSIGNMENT_KEY => $observed];
-            $failedClause = $this->firstFalseClause($contract->ensures, $ensuresAssignments);
+            $failedClause = null;
+            $discard = null;
+            $callFailure = null;
+
+            foreach ($contract->ensures as $clause) {
+                $failedClause = $clause;
+
+                try {
+                    $value = $this->evaluateConditionWithCalls(
+                        $clause->expression,
+                        $ensuresAssignments,
+                        $contract,
+                        $method,
+                        $calls,
+                    );
+                } catch (ContractInputDiscarded $exception) {
+                    $discard = $exception;
+
+                    break;
+                } catch (ContractMethodCallFailed $exception) {
+                    $callFailure = $exception;
+
+                    break;
+                }
+
+                if ($value !== true) {
+                    break;
+                }
+
+                $failedClause = null;
+            }
+
+            if ($discard !== null) {
+                $discarded++;
+                $discardedEntries[] = [
+                    'index' => $index,
+                    'assignments' => ContractSampleNormalizer::printableAssignments($normalized),
+                    'call' => $discard->call,
+                    'arguments' => $discard->arguments,
+                    'violatedRequire' => $discard->violatedRequire,
+                    'requireLocation' => $discard->requireSpan->format(),
+                ];
+
+                continue;
+            }
+
+            $checked++;
+
+            if ($callFailure !== null) {
+                $failed++;
+                $failure = [
+                    'index' => $index,
+                    'kind' => $callFailure->failureKind === 'return_type' ? 'return_type' : 'php_error',
+                    'assignments' => ContractSampleNormalizer::printableAssignments($normalized),
+                    'result' => ContractSampleNormalizer::printable($observed),
+                    'observed' => ContractSampleNormalizer::printable($observed),
+                    'problem' => $callFailure->getMessage(),
+                    'error' => $callFailure->getMessage(),
+                    'clause' => $failedClause->format(),
+                    'clauseLocation' => $failedClause->span->format(),
+                    'calls' => $calls,
+                ];
+
+                break;
+            }
 
             if ($failedClause !== null) {
                 $failed++;
                 $failure = [
                     'index' => $index,
                     'kind' => 'postcondition',
-                    'assignments' => $normalized,
-                    'result' => $this->printableValue($observed),
+                    'assignments' => ContractSampleNormalizer::printableAssignments($normalized),
+                    'result' => ContractSampleNormalizer::printable($observed),
                     'clause' => $failedClause->format(),
                     'clauseLocation' => $failedClause->span->format(),
+                    'calls' => $calls,
                 ];
 
                 break;
             }
 
             $passed++;
+        }
+
+        $baseDetails = [
+            'checkedSamples' => $checked,
+            'passedSamples' => $passed,
+            'failedSamples' => $failed,
+            'skippedSamples' => $skipped,
+            'discardedSamples' => $discarded,
+            'inputCount' => $totalInputs,
+            ...($seed !== null ? ['seed' => $seed] : []),
+        ];
+
+        if ($discardedEntries !== []) {
+            $baseDetails['discarded'] = $discardedEntries;
         }
 
         if ($failure !== null) {
@@ -446,19 +601,23 @@ final class ContractEvidenceReporter
                 contract: $contract,
                 assumptions: $assumptions,
                 summary: sprintf(
-                    'Sampled PHP check refuted the contract for %s on sample index %d (%s): %s.',
+                    'Sampled PHP check refuted the contract for %s on sample index %d (%s): %s; inputs=%d checked=%d passed=%d failed=%d skipped=%d discarded=%d%s. This is a test with sampled evidence, not a proof.',
                     $contract->target(),
                     $failure['index'],
                     $failure['kind'],
-                    $this->failureSummary($failure),
+                    ContractFailureDescription::summary($failure),
+                    $totalInputs,
+                    $checked,
+                    $passed,
+                    $failed,
+                    $skipped,
+                    $discarded,
+                    $seed !== null ? ' seed=' . $seed : '',
                 ),
                 failureLocation: $contract->source->span,
                 experimental: false,
                 details: [
-                    'checkedSamples' => $checked,
-                    'passedSamples' => $passed,
-                    'failedSamples' => $failed,
-                    'skippedSamples' => $skipped,
+                    ...$baseDetails,
                     'failure' => $failure,
                 ],
             );
@@ -470,15 +629,17 @@ final class ContractEvidenceReporter
                 status: VerificationOutcomeStatus::Unsupported,
                 contract: $contract,
                 assumptions: $assumptions,
-                summary: 'No sample satisfied the contract preconditions; no sampled PHP evidence was produced.',
+                summary: sprintf(
+                    'Too few inputs satisfied the contract preconditions for %s: checked=0 skipped=%d discarded=%d inputs=%d%s; no sampled PHP evidence was produced. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $skipped,
+                    $discarded,
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
                 failureLocation: $contract->source->span,
                 experimental: false,
-                details: [
-                    'checkedSamples' => 0,
-                    'passedSamples' => 0,
-                    'failedSamples' => 0,
-                    'skippedSamples' => $skipped,
-                ],
+                details: $baseDetails,
             );
         }
 
@@ -488,20 +649,200 @@ final class ContractEvidenceReporter
             contract: $contract,
             assumptions: $assumptions,
             summary: sprintf(
-                'Sampled PHP check passed %d/%d samples for %s; sampled checks are not a universal proof.',
+                'Sampled PHP check passed %d/%d samples for %s%s; inputs=%d skipped=%d discarded=%d%s; sampled checks are not a universal proof (this is a test, not a proof).',
                 $passed,
                 $checked,
                 $contract->target(),
+                $discarded > 0 ? ' with discarded extra-call inputs' : '',
+                $totalInputs,
+                $skipped,
+                $discarded,
+                $seed !== null ? ' seed=' . $seed : '',
             ),
             experimental: false,
             details: [
-                'checkedSamples' => $checked,
-                'passedSamples' => $passed,
-                'failedSamples' => 0,
-                'skippedSamples' => $skipped,
+                ...$baseDetails,
                 'sampledPassed' => true,
             ],
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $ensuresAssignments
+     * @param  list<array<string, mixed>>  $calls
+     */
+    private function evaluateConditionWithCalls(
+        Expression $expression,
+        array $ensuresAssignments,
+        MethodContract $contract,
+        Closure $method,
+        array &$calls,
+    ): mixed {
+        $invoke = function (MethodCallExpression $call, array $arguments) use ($contract, $method, &$calls): BigInteger|bool|EnumValue {
+            $callAssignments = [];
+
+            foreach ($contract->parameters as $index => $parameter) {
+                $callAssignments[$parameter->name] = $arguments[$index];
+            }
+
+            $violatedRequire = $this->firstFalseClause($contract->requires, $callAssignments);
+
+            if ($violatedRequire !== null) {
+                throw new ContractInputDiscarded(
+                    $call->formatDeclaration(),
+                    ContractSampleNormalizer::printableValues($arguments),
+                    $violatedRequire->format(),
+                    $violatedRequire->span,
+                );
+            }
+
+            $printableArguments = ContractSampleNormalizer::printableValues($arguments);
+            $runtimeArguments = [];
+
+            try {
+                foreach ($contract->parameters as $index => $parameter) {
+                    $runtimeArguments[] = $this->runtimeArgument($parameter, $arguments[$index]);
+                }
+            } catch (Throwable $exception) {
+                $error = $exception::class . ': ' . $exception->getMessage();
+                $calls[] = [
+                    'kind' => 'extra',
+                    'call' => $call->formatDeclaration(),
+                    'arguments' => $printableArguments,
+                    'error' => $error,
+                ];
+
+                throw new ContractMethodCallFailed(
+                    'php_error',
+                    sprintf('extra method call %s could not receive arguments: %s', $call->formatDeclaration(), $error),
+                );
+            }
+
+            try {
+                $rawResult = $method(...$runtimeArguments);
+            } catch (Throwable $exception) {
+                $error = $exception::class . ': ' . $exception->getMessage();
+                $calls[] = [
+                    'kind' => 'extra',
+                    'call' => $call->formatDeclaration(),
+                    'arguments' => $printableArguments,
+                    'error' => $error,
+                ];
+
+                throw new ContractMethodCallFailed(
+                    'php_error',
+                    sprintf('extra method call %s threw %s', $call->formatDeclaration(), $error),
+                );
+            }
+
+            $problem = $this->callResultTypeProblem($call->type, $call->enumClass, $rawResult);
+
+            if ($problem !== null) {
+                $calls[] = [
+                    'kind' => 'extra',
+                    'call' => $call->formatDeclaration(),
+                    'arguments' => $printableArguments,
+                    'result' => ContractSampleNormalizer::printable($rawResult),
+                ];
+
+                throw new ContractMethodCallFailed(
+                    'return_type',
+                    sprintf('extra method call %s %s', $call->formatDeclaration(), $problem),
+                );
+            }
+
+            $calls[] = [
+                'kind' => 'extra',
+                'call' => $call->formatDeclaration(),
+                'arguments' => $printableArguments,
+                'result' => ContractSampleNormalizer::printable($rawResult),
+            ];
+
+            return $this->runtimeToModelValue($call->type, $call->enumClass, $rawResult);
+        };
+
+        return $this->semantics->evaluate($expression, $ensuresAssignments, $invoke);
+    }
+
+    private function runtimeArgument(
+        \Pest\Formal\Contract\ContractParameter $parameter,
+        BigInteger|bool|EnumValue $value,
+    ): int|bool|\UnitEnum {
+        if ($parameter->type === ExpressionType::Integer) {
+            if (! $value instanceof BigInteger) {
+                throw new InvalidArgumentException("Call argument for \${$parameter->name} is not an integer.");
+            }
+
+            return $value->toInt($parameter->name);
+        }
+
+        if ($parameter->type === ExpressionType::Boolean) {
+            if (! is_bool($value)) {
+                throw new InvalidArgumentException("Call argument for \${$parameter->name} is not a bool.");
+            }
+
+            return $value;
+        }
+
+        if (! $value instanceof EnumValue || $value->enumClass !== $parameter->enumClass) {
+            throw new InvalidArgumentException("Call argument for \${$parameter->name} is not an enum case of " . $parameter->enumClass . '.');
+        }
+
+        $class = $parameter->enumClass;
+
+        foreach ($class::cases() as $case) {
+            if ($case->name === $value->caseName) {
+                return $case;
+            }
+        }
+
+        throw new InvalidArgumentException("Call argument for \${$parameter->name} names unknown enum case {$value->describe()}.");
+    }
+
+    private function runtimeToModelValue(
+        ExpressionType $type,
+        ?string $enumClass,
+        mixed $raw,
+    ): BigInteger|bool|EnumValue {
+        if ($type === ExpressionType::Integer) {
+            if (! is_int($raw)) {
+                throw new InvalidArgumentException('Expected int runtime value.');
+            }
+
+            return BigInteger::fromInt($raw);
+        }
+
+        if ($type === ExpressionType::Boolean) {
+            if (! is_bool($raw)) {
+                throw new InvalidArgumentException('Expected bool runtime value.');
+            }
+
+            return $raw;
+        }
+
+        if (! $raw instanceof \UnitEnum || $raw::class !== $enumClass) {
+            throw new InvalidArgumentException("Expected enum case of {$enumClass}.");
+        }
+
+        return new EnumValue($raw::class, $raw->name);
+    }
+
+    private function callResultTypeProblem(ExpressionType $type, ?string $enumClass, mixed $observed): ?string
+    {
+        if ($type === ExpressionType::Integer && ! is_int($observed)) {
+            return 'expected an int result, observed ' . get_debug_type($observed);
+        }
+
+        if ($type === ExpressionType::Boolean && ! is_bool($observed)) {
+            return 'expected a bool result, observed ' . get_debug_type($observed);
+        }
+
+        if ($type === ExpressionType::Enum
+            && (! $observed instanceof \UnitEnum || $observed::class !== $enumClass)) {
+            return 'expected an enum case of ' . (string) $enumClass . ', observed ' . get_debug_type($observed);
+        }
+
+        return null;
     }
 
     /**
@@ -855,7 +1196,7 @@ final class ContractEvidenceReporter
         $contractParameters = [];
 
         foreach ($contract->parameters as $parameter) {
-            $contractParameters[$parameter->name] = $parameter->type;
+            $contractParameters[$parameter->name] = $parameter;
         }
 
         $bindings = [];
@@ -865,8 +1206,15 @@ final class ContractEvidenceReporter
             $bindings[$binding->name] = $binding;
 
             if (isset($contractParameters[$binding->name])) {
-                if ($binding->type !== $contractParameters[$binding->name]) {
-                    return "property binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$contractParameters[$binding->name]->value}";
+                $parameter = $contractParameters[$binding->name];
+
+                if ($binding->type !== $parameter->type) {
+                    return "property binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$parameter->type->value}";
+                }
+
+                if ($binding->type === ExpressionType::Enum && $binding->enumClass !== $parameter->enumClass) {
+                    return "property binding \${$binding->name} has enum type " . (string) $binding->enumClass
+                        . ', contract parameter has enum type ' . (string) $parameter->enumClass;
                 }
 
                 continue;
@@ -891,6 +1239,14 @@ final class ContractEvidenceReporter
             return "property result binding has type {$resultBinding->type->value}, contract result has type {$contract->result->type->value} (binding \${$resultBinding->name})";
         }
 
+        if ($resultBinding !== null
+            && $resultBinding->type === ExpressionType::Enum
+            && $resultBinding->enumClass !== $contract->result->enumClass) {
+            return "property result binding has enum type " . (string) $resultBinding->enumClass
+                . ', contract result has enum type ' . (string) $contract->result->enumClass
+                . " (binding \${$resultBinding->name})";
+        }
+
         foreach ($contract->parameters as $parameter) {
             if (! isset($bindings[$parameter->name])) {
                 return "property is missing contract parameter \${$parameter->name}";
@@ -898,6 +1254,12 @@ final class ContractEvidenceReporter
 
             if ($bindings[$parameter->name]->type !== $parameter->type) {
                 return "property binding \${$parameter->name} has type {$bindings[$parameter->name]->type->value}, contract parameter has type {$parameter->type->value}";
+            }
+
+            if ($parameter->type === ExpressionType::Enum
+                && $bindings[$parameter->name]->enumClass !== $parameter->enumClass) {
+                return "property binding \${$parameter->name} has enum type " . (string) $bindings[$parameter->name]->enumClass
+                    . ', contract parameter has enum type ' . (string) $parameter->enumClass;
             }
         }
 
@@ -907,7 +1269,7 @@ final class ContractEvidenceReporter
 
         $aliases = $resultBinding === null
             ? []
-            : [$resultBinding->name => \Pest\Formal\Expression\ExpressionCanonicalizer::resultMarker($contract->result->type)];
+            : [$resultBinding->name => \Pest\Formal\Expression\ExpressionCanonicalizer::resultMarker($contract->result->type, $contract->result->enumClass)];
 
         $ensuresConjuncts = [];
 
@@ -965,6 +1327,16 @@ final class ContractEvidenceReporter
     {
         if ($expression instanceof ResultExpression) {
             return true;
+        }
+
+        if ($expression instanceof MethodCallExpression) {
+            foreach ($expression->arguments as $argument) {
+                if ($this->expressionReferencesResult($argument)) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         if ($expression instanceof BinaryExpression) {
@@ -1056,6 +1428,12 @@ final class ContractEvidenceReporter
             return $expression;
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            throw new InvalidArgumentException(
+                "Extra method call {$expression->formatDeclaration()} in a contract condition has no translation to Lean.",
+            );
+        }
+
         if ($expression instanceof BinaryExpression) {
             return new BinaryExpression(
                 operator: $expression->operator,
@@ -1135,69 +1513,6 @@ final class ContractEvidenceReporter
     }
 
     /**
-     * @param  array<array-key, mixed>  $sample
-     * @return array<string, int|bool>
-     */
-    private function normalizeSample(MethodContract $contract, array $sample): array
-    {
-        $known = [];
-
-        foreach ($contract->parameters as $parameter) {
-            $known[$parameter->name] = true;
-
-            if (! array_key_exists($parameter->name, $sample)) {
-                throw new InvalidArgumentException("Sample is missing assignment for parameter \${$parameter->name}.");
-            }
-
-            $value = $sample[$parameter->name];
-
-            if ($parameter->type === ExpressionType::Integer) {
-                if (is_int($value)) {
-                    continue;
-                }
-
-                if (is_string($value)) {
-                    try {
-                        BigInteger::fromDecimal($value)->toInt($parameter->name);
-                    } catch (InvalidArgumentException $exception) {
-                        throw new InvalidArgumentException("Sample parameter \${$parameter->name}: " . $exception->getMessage(), 0, $exception);
-                    }
-
-                    continue;
-                }
-
-                throw new InvalidArgumentException("Sample parameter \${$parameter->name} must be an integer or decimal string.");
-            }
-
-            if (! is_bool($value)) {
-                throw new InvalidArgumentException("Sample parameter \${$parameter->name} must be a bool.");
-            }
-        }
-
-        foreach (array_keys($sample) as $name) {
-            if (! isset($known[$name])) {
-                throw new InvalidArgumentException("Sample contains unknown parameter: {$name}");
-            }
-        }
-
-        $normalized = [];
-
-        foreach ($contract->parameters as $parameter) {
-            $value = $sample[$parameter->name];
-
-            if ($parameter->type === ExpressionType::Integer) {
-                $normalized[$parameter->name] = is_string($value)
-                    ? BigInteger::fromDecimal($value)->toInt($parameter->name)
-                    : $value;
-            } else {
-                $normalized[$parameter->name] = $value;
-            }
-        }
-
-        return $normalized;
-    }
-
-    /**
      * @param  list<ContractClause>  $clauses
      * @param  array<string, mixed>  $assignments
      */
@@ -1233,41 +1548,51 @@ final class ContractEvidenceReporter
 
     private function resultTypeProblem(MethodContract $contract, mixed $observed): ?string
     {
-        if ($contract->result->type === ExpressionType::Integer && ! is_int($observed)) {
-            return 'expected an int result, observed ' . get_debug_type($observed);
-        }
-
-        if ($contract->result->type === ExpressionType::Boolean && ! is_bool($observed)) {
-            return 'expected a bool result, observed ' . get_debug_type($observed);
-        }
-
-        return null;
-    }
-
-    private function printableValue(mixed $value): string
-    {
-        if (is_int($value) || is_bool($value) || is_string($value)) {
-            return var_export($value, true);
-        }
-
-        return get_debug_type($value);
+        return $this->callResultTypeProblem($contract->result->type, $contract->result->enumClass, $observed);
     }
 
     /**
-     * @param  array<string, mixed>  $failure
+     * @return list<MethodCallExpression>
      */
-    private function failureSummary(array $failure): string
+    private function extraMethodCalls(MethodContract $contract): array
     {
-        return match ($failure['kind'] ?? null) {
-            'php_error' => (string) ($failure['error'] ?? 'PHP error'),
-            'return_type' => (string) ($failure['problem'] ?? 'invalid return type'),
-            'postcondition' => sprintf(
-                'postcondition %s failed for result %s with assignments %s',
-                (string) ($failure['clause'] ?? ''),
-                (string) ($failure['result'] ?? ''),
-                json_encode($failure['assignments'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            ),
-            default => 'unknown sample failure',
-        };
+        $calls = [];
+
+        foreach ($contract->clauses() as $clause) {
+            $this->collectExtraMethodCalls($clause->expression, $calls);
+        }
+
+        return $calls;
+    }
+
+    /**
+     * @param  list<MethodCallExpression>  $calls
+     */
+    private function collectExtraMethodCalls(Expression $expression, array &$calls): void
+    {
+        if ($expression instanceof MethodCallExpression) {
+            $calls[] = $expression;
+
+            foreach ($expression->arguments as $argument) {
+                $this->collectExtraMethodCalls($argument, $calls);
+            }
+
+            return;
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            $this->collectExtraMethodCalls($expression->left, $calls);
+            $this->collectExtraMethodCalls($expression->right, $calls);
+
+            return;
+        }
+
+        if ($expression instanceof MatchExpression) {
+            $this->collectExtraMethodCalls($expression->subject, $calls);
+
+            foreach ($expression->arms as $arm) {
+                $this->collectExtraMethodCalls($arm->result, $calls);
+            }
+        }
     }
 }

@@ -21,7 +21,9 @@ The parameter names must match the exact method signature. In an `Ensures`
 closure the first parameter is the result, under any name the method does not
 use (`$r` above); an unknown name after it is still rejected instead of being
 taken for the result. `Requires` closures only take method parameters and keep
-the existing syntax.
+the existing syntax. Other-argument method calls are accepted in `Ensures`
+closures too (for example `fn ($r, $a, $b) => $r === sub($b, $a)`), and
+canonicalize to the same expression/fingerprint as the attribute notation.
 
 ## PHP attributes (optional)
 
@@ -47,8 +49,28 @@ contract method itself may be called: a PHP function such as `count` or another
 method is refused, and the diagnostic names both the called name and the
 method (so a renamed method is easy to spot: the contract calls `sub`, the
 method is `subtract`). A call in `Requires` is refused because there is no
-result yet. Calls in `Ensures` with other arguments are refused with a clear
-message until Part 2 supports them; they are never ignored.
+result yet.
+
+Conditions may also call the method with other arguments, which states rules
+that do not repeat the body:
+
+```php
+#[Ensures('add($a, $b) === add($b, $a)')]
+#[Ensures('normalize(normalize($x)) === normalize($x)')]
+#[Ensures('fee($a) <= fee($a + 1)')]
+```
+
+Such a call is parsed in `Ensures`, resolves in domain contracts with
+argument arity/type validation, and invokes the real PHP method again when a
+sampled check runs. The canonical self-call (`normalize($x)` inside the nested
+example, or `fee($a)` on the left) still denotes the returned value and is not
+invoked again; the outer `normalize(result)` and `fee($a + 1)` are extra calls.
+A failure reports the arguments and result (or error) of every call, canonical
+and extra. If arguments of an extra call do not satisfy `Requires` (for example
+`fee($a + 1)` when `Requires` bounds `$a <= 5`), that input is discarded rather
+than failing; discarded inputs are counted and shown. `modelProof()` refuses
+contracts with extra-call conditions because they have no translation to Lean;
+use `checkContract()` / `sampledPhpCheck()` sampled evidence instead.
 
 `$result` is no longer reserved. A method may have a parameter named `$result`,
 and `$result` in a condition means only that parameter; the returned value is
@@ -67,9 +89,10 @@ final class Copy
 ```
 
 Attributes are optional; no attribute is required to use the model-only path. `MethodContractDiscovery` resolves the exact source
-method through `nikic/php-parser`, validates the `int`/`bool` parameter and
-return types, and maps every parameter, result call and clause expression
-back to a `file:line:column` source span. Attribute condition strings must be
+method through `nikic/php-parser`, validates the `int`, `bool` and finite enum
+(unit or backed) parameter and return types with strict enum case identity,
+and maps every parameter, result call and clause expression back to a
+`file:line:column` source span. Value-object contract types are separate (#63). Attribute condition strings must be
 plain string literals; escapes and interpolation are rejected rather than
 approximated.
 
@@ -87,6 +110,68 @@ source span.
 The standalone [`examples/ledger/`](../examples/ledger/) project combines
 attribute contracts over mapped value objects with a Pest `contract()` helper
 on integer transfer limits.
+
+## Checking a contract with `checkContract()`
+
+`checkContract()` registers a Pest test that calls the real PHP method on
+generated inputs, checks `Ensures` on the actual result, and reports sampled
+evidence:
+
+```php
+use function Pest\Formal\checkContract;
+
+checkContract(Subtraction::class, 'sub')
+    ->seed(42)
+    ->withInputs([['a' => 10, 'b' => 3]])
+    ->addInput(['a' => 0, 'b' => 0]);
+```
+
+The method must be public, have no required constructor parameters (or be
+static), have a contract with at least one `Ensures` clause (`ContractCheckRefused`
+otherwise), and be free of side effects because it is called many times.
+Generated inputs are deterministic for a seed and include `0`, `1`, `-1`,
+`PHP_INT_MIN`, `PHP_INT_MAX`, integer literals and derived bounds named in
+`Requires` where `Requires` allows them, seeded pseudo-random combinations, and
+inputs from `SatisfyingAssignmentSearch` (including linear equalities and
+propagated bounds). `Requires` filters every generated candidate. User inputs
+are strictly normalized (ints, bools, unit/backed enum cases; enum backing
+scalars are not coerced) and added to the run. Too few inputs satisfying
+`Requires` (zero checked inputs) fails the test instead of passing silently;
+add inputs or relax `Requires`.
+
+A failing run prints the seed, number of inputs/discarded inputs, the smallest
+failing input found by `WitnessMinimizer` while preserving the same failure,
+the actual method result, the failed condition and its attribute/file-line
+source location, and every canonical/extra call with arguments and result or
+error. An exception or a result of the wrong type (for example a `float` after
+PHP integer overflow) is a failure. Passing output reports the number of inputs
+and explicitly says this is a test with sampled evidence, not a proof; it counts
+as `sampled_php_check` in `ContractReport`.
+
+Options are available both as chainable methods and named `checkContract()`
+arguments:
+
+```php
+checkContract(Subtraction::class, 'sub', seed: 42, inputs: [['a' => 10, 'b' => 3]]);
+```
+
+`ContractCheckDefinition` and `ContractChecker` provide the same options
+programmatically (`->seed()`, `->withSeed()`, `->withInputs()`, `->inputs()`,
+`->addInput()`, `->input()`, `->check()`, `->assertPassed()`). The same seed
+gives the same generated inputs; failure output always shows the seed.
+
+### Limits
+
+- The method must be free of side effects: it is called many times (including
+  once per extra call in earlier conditions).
+- A contract that repeats the method's body repeats its mistakes. Conditions
+  simpler than the code find more.
+- `checkContract()` is a finite test, not a proof. Proving the method's body is
+  out of scope (ADR 0001), and `modelProof()` refuses conditions with extra
+  method calls because they have no Lean translation.
+- PHP 64-bit integer semantics are real at runtime: overflow to `float`,
+  exceptions and wrong result types are reported as failures even though the
+  contract expression model uses unbounded mathematical integers.
 
 ## Model-only path
 

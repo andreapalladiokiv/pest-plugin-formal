@@ -30,6 +30,10 @@ final class ExpressionFormatter
             return $expression->formatDeclaration();
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            return $expression->formatDeclaration();
+        }
+
         if ($expression instanceof EnumCaseReference) {
             return '\\' . $expression->enumClass . '::' . $expression->caseName;
         }

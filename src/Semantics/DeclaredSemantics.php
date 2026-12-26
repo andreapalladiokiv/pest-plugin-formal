@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Semantics;
 
+use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Domain\EnumValue;
 use Pest\Formal\Dsl\PropertySpecification;
@@ -16,6 +17,7 @@ use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\MethodCallExpression;
 use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableReference;
@@ -33,6 +35,13 @@ final readonly class DeclaredSemantics
     public const string NAME = 'pest-formal.unbounded-integers';
 
     public const int VERSION = 1;
+
+    /**
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue>): (BigInteger|bool|EnumValue))|null  $methodCall
+     */
+    public function __construct(
+        private ?Closure $methodCall = null,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $assignments
@@ -89,7 +98,11 @@ final readonly class DeclaredSemantics
     /**
      * @param  array<string, mixed>  $assignments
      */
-    public function evaluate(Expression $expression, array $assignments): BigInteger|bool|EnumValue
+    /**
+     * @param  array<string, mixed>  $assignments
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue>): (BigInteger|bool|EnumValue))|null  $methodCall
+     */
+    public function evaluate(Expression $expression, array $assignments, ?Closure $methodCall = null): BigInteger|bool|EnumValue
     {
         $normalized = [];
 
@@ -111,13 +124,14 @@ final readonly class DeclaredSemantics
             }
         }
 
-        return $this->evaluateExpression($expression, $normalized);
+        return $this->evaluateExpression($expression, $normalized, $methodCall ?? $this->methodCall);
     }
 
     /**
      * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue>): (BigInteger|bool|EnumValue))|null  $methodCall
      */
-    private function evaluateExpression(Expression $expression, array $environment): BigInteger|bool|EnumValue
+    private function evaluateExpression(Expression $expression, array $environment, ?Closure $methodCall): BigInteger|bool|EnumValue
     {
         if ($expression instanceof IntegerLiteral) {
             return BigInteger::fromInt($expression->value);
@@ -154,8 +168,32 @@ final readonly class DeclaredSemantics
             );
         }
 
+        if ($expression instanceof MethodCallExpression) {
+            $arguments = [];
+
+            foreach ($expression->arguments as $argument) {
+                $arguments[] = $this->evaluateExpression($argument, $environment, $methodCall);
+            }
+
+            if ($methodCall === null) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException(
+                    "{$location}Contract method call {$expression->formatDeclaration()} cannot be evaluated without a method-call evaluator. Extra method calls have no direct translation to Lean or pure declared semantics; use checkContract() or sampledPhpCheck() for sampled PHP checks.",
+                );
+            }
+
+            $value = $methodCall($expression, $arguments);
+
+            return $this->typedValue(
+                $value,
+                $expression->type,
+                $expression->enumClass,
+                "Contract call {$expression->formatDeclaration()}",
+            );
+        }
+
         if ($expression instanceof MatchExpression) {
-            $subject = $this->evaluateExpression($expression->subject, $environment);
+            $subject = $this->evaluateExpression($expression->subject, $environment, $methodCall);
 
             if (! $subject instanceof EnumValue) {
                 throw new InvalidArgumentException('Match requires a finite enum subject.');
@@ -174,7 +212,7 @@ final readonly class DeclaredSemantics
             foreach ($expression->arms as $arm) {
                 foreach ($arm->cases as $case) {
                     if ($case->caseName === $subject->caseName) {
-                        return $this->evaluateExpression($arm->result, $environment);
+                        return $this->evaluateExpression($arm->result, $environment, $methodCall);
                     }
                 }
             }
@@ -185,7 +223,7 @@ final readonly class DeclaredSemantics
         }
 
         if ($expression instanceof BinaryExpression) {
-            return $this->evaluateBinary($expression, $environment);
+            return $this->evaluateBinary($expression, $environment, $methodCall);
         }
 
         throw new InvalidArgumentException('Unsupported expression class: ' . $expression::class);
@@ -228,11 +266,15 @@ final readonly class DeclaredSemantics
     /**
      * @param  array<string, BigInteger|bool|EnumValue>  $environment
      */
-    private function evaluateBinary(BinaryExpression $expression, array $environment): BigInteger|bool
+    /**
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue>): (BigInteger|bool|EnumValue))|null  $methodCall
+     */
+    private function evaluateBinary(BinaryExpression $expression, array $environment, ?Closure $methodCall): BigInteger|bool
     {
         if ($expression->operator === BinaryOperator::And) {
-            $left = $this->evaluateExpression($expression->left, $environment);
-            $right = $this->evaluateExpression($expression->right, $environment);
+            $left = $this->evaluateExpression($expression->left, $environment, $methodCall);
+            $right = $this->evaluateExpression($expression->right, $environment, $methodCall);
 
             if (! is_bool($left) || ! is_bool($right)) {
                 throw new InvalidArgumentException('Conjunction requires Boolean operands.');
@@ -241,8 +283,8 @@ final readonly class DeclaredSemantics
             return $left && $right;
         }
 
-        $left = $this->evaluateExpression($expression->left, $environment);
-        $right = $this->evaluateExpression($expression->right, $environment);
+        $left = $this->evaluateExpression($expression->left, $environment, $methodCall);
+        $right = $this->evaluateExpression($expression->right, $environment, $methodCall);
 
         if ($left instanceof EnumValue || $right instanceof EnumValue) {
             if (! $left instanceof EnumValue || ! $right instanceof EnumValue) {
@@ -290,9 +332,13 @@ final readonly class DeclaredSemantics
     /**
      * @param  array<string, BigInteger|bool|EnumValue>  $environment
      */
-    private function evaluateBoolean(Expression $expression, array $environment): bool
+    /**
+     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue>): (BigInteger|bool|EnumValue))|null  $methodCall
+     */
+    private function evaluateBoolean(Expression $expression, array $environment, ?Closure $methodCall = null): bool
     {
-        $value = $this->evaluateExpression($expression, $environment);
+        $value = $this->evaluateExpression($expression, $environment, $methodCall);
 
         if (! is_bool($value)) {
             throw new InvalidArgumentException('Expected a Boolean expression during semantics replay.');

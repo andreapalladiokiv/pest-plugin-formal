@@ -70,7 +70,7 @@ final readonly class MethodContract
     public function fingerprint(): string
     {
         $parameters = implode(',', array_map(
-            static fn(ContractParameter $parameter): string => $parameter->name . ':' . $parameter->type->value,
+            static fn(ContractParameter $parameter): string => $parameter->name . ':' . $parameter->describeType(),
             $this->parameters,
         ));
         $requires = $this->canonicalClauses($this->requires);
@@ -80,7 +80,7 @@ final readonly class MethodContract
             'pest-formal-contract/v1',
             'method=' . $this->source->className . '::' . $this->source->methodName,
             'parameters=' . $parameters,
-            'result=' . $this->result->type->value,
+            'result=' . $this->result->describeType(),
             'requires=' . implode(';', $requires),
             'ensures=' . implode(';', $ensures),
         ]));
@@ -121,12 +121,14 @@ final readonly class MethodContract
                 static fn(ContractParameter $parameter): array => [
                     'name' => $parameter->name,
                     'type' => $parameter->type->value,
+                    'enumClass' => $parameter->enumClass,
                     'location' => $parameter->span->describe(),
                 ],
                 $this->parameters,
             ),
             'result' => [
                 'type' => $this->result->type->value,
+                'enumClass' => $this->result->enumClass,
                 'location' => $this->result->span->describe(),
             ],
             'requires' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->requires),

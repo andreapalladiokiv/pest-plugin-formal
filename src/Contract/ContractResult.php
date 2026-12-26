@@ -18,10 +18,18 @@ final readonly class ContractResult
     public function __construct(
         public ExpressionType $type,
         public SourceSpan $span,
+        public ?string $enumClass = null,
     ) {}
+
+    public function describeType(): string
+    {
+        return $this->type === ExpressionType::Enum
+            ? 'enum ' . (string) $this->enumClass
+            : $this->type->value;
+    }
 
     public function describe(): string
     {
-        return sprintf('%s (%s)', $this->type->value, $this->span->format());
+        return sprintf('%s (%s)', $this->describeType(), $this->span->format());
     }
 }

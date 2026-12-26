@@ -83,7 +83,20 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   postconditions now name the returned value by calling the contract method
   with its own parameters in order (for example `sub($a, $b) === $a - $b`);
   `$result` is no longer reserved and Pest closures take the result as their
-  first parameter under any unused name (#62).
+  first parameter under any unused name. `Ensures` may also call the method
+  with other arguments, which run again as sampled PHP calls, report every
+  call's arguments/result, discard inputs whose call arguments violate
+  `Requires`, and are refused by `modelProof()` (no Lean translation).
+  Added `checkContract()`: a registered Pest test over deterministic seeded
+  inputs meeting `Requires` for `int`, `bool` and enum parameters/results
+  (strict enum case validation; value objects are #63), with user-added inputs,
+  seed configuration, minimized failing inputs via `WitnessMinimizer`, clear
+  failures for exceptions/wrong result types/too few inputs/missing `Ensures`,
+  condition source locations and explicit "test, not proof" sampled evidence
+  (`checkContract()` counts as `sampled_php_check` in `ContractReport`). Limits:
+  methods must be side-effect free because they are called many times; a contract
+  repeating the body repeats its mistakes; conditions simpler than the code find
+  more; proving the body remains out of scope (ADR 0001) (#62).
 - Fixed the README quickstart `prove('Formal.smoke')` example to pass the
   repository root containing `lean-toolchain` and `lakefile.toml`
   (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test

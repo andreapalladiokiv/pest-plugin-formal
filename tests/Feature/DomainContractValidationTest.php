@@ -305,13 +305,18 @@ it('validates field access on self-call results and a parameter named result thr
     expect($passtest['exit'])->toBe(0, $passtest['output']);
 });
 
-it('refuses foreign calls, resulted calls in Requires and other arguments in domain contracts', function (): void {
+it('accepts other-argument Ensures calls and refuses wrong types, arity, foreign calls and Requires calls in domain contracts', function (): void {
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $valid = $validator->validate(\PestFormalFixture\Domain\ExtraArgumentDomainContract::class, 'sum');
+    expect($valid->isValid())->toBeTrue($valid->describe());
+    expect($valid->clauseCount)->toBe(2);
+
     $cases = [
         ['subtract', 'sub', 'the contract calls sub, the method is subtract', 12],
         ['countCall', 'count', 'the contract calls count, the method is countCall', 18],
         ['requiresCall', 'countCall', 'there is no result yet', 24],
-        ['otherArguments', 'otherArguments', 'calls with other arguments are not supported yet', 30],
+        ['otherArguments', 'otherArguments', 'must have type boolean', 30],
+        ['wrongArity', 'wrongArity', 'with 1 argument(s)', 36],
     ];
 
     foreach ($cases as [$method, $called, $needle, $line]) {
@@ -332,14 +337,14 @@ it('refuses foreign calls, resulted calls in Requires and other arguments in dom
 it('reports the same domain call diagnostics through the optional PHPStan rule', function (): void {
     $phpstan = runDomainPhpstan('phpstan-invalid-calls.neon');
     expect($phpstan['exit'])->toBe(1, $phpstan['output']);
-    expect($phpstan['json']['totals']['file_errors'])->toBe(4);
+    expect($phpstan['json']['totals']['file_errors'])->toBe(5);
 
     $file = Tools::root() . '/fixtures/domain/InvalidDomainCallContracts.php';
     $messages = $phpstan['json']['files'][$file]['messages'];
-    expect($messages)->toHaveCount(4);
+    expect($messages)->toHaveCount(5);
 
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
-    $methods = ['subtract', 'countCall', 'requiresCall', 'otherArguments'];
+    $methods = ['subtract', 'countCall', 'requiresCall', 'otherArguments', 'wrongArity'];
 
     foreach ($methods as $index => $method) {
         $diagnostic = $validator->validate(\PestFormalFixture\Domain\InvalidDomainCallContracts::class, $method)->diagnostics[0];

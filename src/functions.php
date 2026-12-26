@@ -6,8 +6,10 @@ namespace Pest\Formal;
 
 use Closure;
 use Pest\Formal\Conformance\ConformanceFailed;
+use Pest\Formal\Contract\ContractCheckDefinition;
 use Pest\Formal\Contract\ContractRegistry;
 use Pest\Formal\Contract\PendingContract;
+use Pest\Formal\Contract\PendingContractCheck;
 use Pest\Formal\Counterexample\CounterexampleReplay;
 use Pest\Formal\Counterexample\CounterexampleReplayFailed;
 use Pest\Formal\Counterexample\MinimizationBudget;
@@ -69,6 +71,44 @@ if (! function_exists(__NAMESPACE__ . '\contract')) {
     function contract(string $class, string $method): PendingContract
     {
         return new PendingContract($class, $method, ContractRegistry::default());
+    }
+}
+
+if (! function_exists(__NAMESPACE__ . '\checkContract')) {
+    /**
+     * Registers a Pest test that generates deterministic inputs meeting the
+     * contract Requires, calls the real PHP method and checks Ensures on its
+     * actual result. This is sampled test evidence, not a proof. Configure the
+     * seed and add user inputs with ->seed(int) and ->withInputs([...]) or
+     * ->addInput([...]).
+     *
+     * @param  array<array-key, mixed>  $inputs
+     * @api
+     */
+    function checkContract(
+        string $class,
+        string $method,
+        ?int $seed = null,
+        array $inputs = [],
+    ): PendingContractCheck {
+        $definition = new ContractCheckDefinition($class, $method);
+
+        if ($seed !== null) {
+            $definition->seed($seed);
+        }
+
+        if ($inputs !== []) {
+            $definition->withInputs($inputs);
+        }
+
+        $test = \test("Contract check {$class}::{$method}", function () use ($definition): void {
+            $result = $definition->check();
+            fwrite(STDOUT, $result->describe() . PHP_EOL);
+            $result->assertPassed();
+            \PHPUnit\Framework\Assert::assertTrue($result->isSuccessful());
+        });
+
+        return new PendingContractCheck(pestFormalTestCall($test), $definition);
     }
 }
 
