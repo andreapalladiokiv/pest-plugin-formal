@@ -29,8 +29,33 @@ final class ExpressionDescriptions
             return $expression->enumClass;
         }
 
+        if ($expression instanceof FieldAccessExpression) {
+            return $expression->enumClass;
+        }
+
         if ($expression instanceof MatchExpression) {
             return $expression->enumClass();
+        }
+
+        return null;
+    }
+
+    public static function valueObjectClass(Expression $expression): ?string
+    {
+        if ($expression instanceof VariableReference) {
+            return $expression->valueObjectClass;
+        }
+
+        if ($expression instanceof ResultExpression) {
+            return $expression->valueObjectClass;
+        }
+
+        if ($expression instanceof MethodCallExpression) {
+            return $expression->valueObjectClass;
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            return $expression->valueObjectClass;
         }
 
         return null;
@@ -44,6 +69,12 @@ final class ExpressionDescriptions
             $class = self::enumClass($expression);
 
             return $class !== null ? "enum {$class}" : 'enum';
+        }
+
+        if ($type === ExpressionType::ValueObject) {
+            $class = self::valueObjectClass($expression);
+
+            return $class !== null ? "value object {$class}" : 'value object';
         }
 
         return $type->value;
@@ -90,6 +121,16 @@ final class ExpressionDescriptions
             foreach ($expression->arguments as $argument) {
                 self::walk($argument, $classes);
             }
+
+            return;
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            if ($expression->enumClass !== null) {
+                $classes[] = $expression->enumClass;
+            }
+
+            self::walk($expression->object, $classes);
 
             return;
         }

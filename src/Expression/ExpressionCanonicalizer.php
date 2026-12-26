@@ -34,11 +34,19 @@ final class ExpressionCanonicalizer
             }
 
             return 'var:' . $expression->name . ':' . $expression->type->value
-                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '');
+                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '')
+                . ($expression->valueObjectClass !== null ? ':' . $expression->valueObjectClass : '');
         }
 
         if ($expression instanceof ResultExpression) {
-            return self::resultMarker($expression->type, $expression->enumClass);
+            return self::resultMarker($expression->type, $expression->enumClass, $expression->valueObjectClass);
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            return 'field:' . self::canonical($expression->object, $variableAliases) . '->' . $expression->fieldName
+                . ':' . $expression->type->value
+                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '')
+                . ($expression->valueObjectClass !== null ? ':' . $expression->valueObjectClass : '');
         }
 
         if ($expression instanceof MethodCallExpression) {
@@ -48,7 +56,8 @@ final class ExpressionCanonicalizer
             );
 
             return 'call:' . $expression->methodName . '(' . implode(',', $arguments) . '):' . $expression->type->value
-                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '');
+                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '')
+                . ($expression->valueObjectClass !== null ? ':' . $expression->valueObjectClass : '');
         }
 
         if ($expression instanceof EnumCaseReference) {
@@ -74,8 +83,10 @@ final class ExpressionCanonicalizer
         throw new InvalidArgumentException('Unsupported expression class for canonicalization: ' . $expression::class);
     }
 
-    public static function resultMarker(ExpressionType $type, ?string $enumClass = null): string
+    public static function resultMarker(ExpressionType $type, ?string $enumClass = null, ?string $valueObjectClass = null): string
     {
-        return 'result:' . $type->value . ($enumClass !== null ? ':' . $enumClass : '');
+        return 'result:' . $type->value
+            . ($enumClass !== null ? ':' . $enumClass : '')
+            . ($valueObjectClass !== null ? ':' . $valueObjectClass : '');
     }
 }

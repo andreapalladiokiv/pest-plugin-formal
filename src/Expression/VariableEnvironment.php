@@ -50,11 +50,16 @@ final class VariableEnvironment
         return $this->binding($name)->enumClass;
     }
 
+    public function valueObjectClassOf(string $name): ?string
+    {
+        return $this->binding($name)->valueObjectClass;
+    }
+
     public function reference(string $name, ?SourceSpan $span = null): VariableReference
     {
         $binding = $this->binding($name);
 
-        return new VariableReference($name, $binding->type, $span, $binding->enumClass);
+        return new VariableReference($name, $binding->type, $span, $binding->enumClass, $binding->valueObjectClass);
     }
 
     /**
@@ -101,6 +106,18 @@ final class VariableEnvironment
                 ));
             }
 
+            if ($declared->type === ExpressionType::ValueObject
+                && strcasecmp((string) $declared->valueObjectClass, (string) $expression->valueObjectClass) !== 0) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new ExpressionTypeException(sprintf(
+                    '%sVariable %s has value-object type %s, not %s.',
+                    $location,
+                    $expression->name,
+                    (string) $declared->valueObjectClass,
+                    (string) $expression->valueObjectClass,
+                ));
+            }
+
             return $declared->type;
         }
 
@@ -115,6 +132,22 @@ final class VariableEnvironment
         if ($expression instanceof MethodCallExpression) {
             foreach ($expression->arguments as $argument) {
                 $this->check($argument);
+            }
+
+            if ($expression->type === ExpressionType::Enum && $expression->enumClass !== null && ! enum_exists($expression->enumClass)) {
+                throw new ExpressionTypeException("Unknown enum class: {$expression->enumClass}.");
+            }
+
+            return $expression->type;
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            $baseType = $this->check($expression->object);
+
+            if ($baseType !== ExpressionType::ValueObject) {
+                throw new ExpressionTypeException(
+                    "Field access ->{$expression->fieldName} requires a value object, got {$baseType->value}.",
+                );
             }
 
             if ($expression->type === ExpressionType::Enum && $expression->enumClass !== null && ! enum_exists($expression->enumClass)) {

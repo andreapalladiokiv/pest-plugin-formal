@@ -88,15 +88,23 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   call's arguments/result, discard inputs whose call arguments violate
   `Requires`, and are refused by `modelProof()` (no Lean translation).
   Added `checkContract()`: a registered Pest test over deterministic seeded
-  inputs meeting `Requires` for `int`, `bool` and enum parameters/results
-  (strict enum case validation; value objects are #63), with user-added inputs,
+  inputs meeting `Requires` for `int`, `bool`, enum and explicitly mapped
+  value-object parameters/results (strict enum case validation; nested value
+  objects, constructor/factory and accessor-method mappings, constructor/
+  factory-refused discarded inputs counted/shown, recursive field-wise
+  shrinking, modelProof fail-closed for value-object conditions), with
+  user-added inputs (mapped objects or field arrays),
   seed configuration, minimized failing inputs via `WitnessMinimizer`, clear
   failures for exceptions/wrong result types/too few inputs/missing `Ensures`,
   condition source locations and explicit "test, not proof" sampled evidence
   (`checkContract()` counts as `sampled_php_check` in `ContractReport`). Limits:
   methods must be side-effect free because they are called many times; a contract
   repeating the body repeats its mistakes; conditions simpler than the code find
-  more; proving the body remains out of scope (ADR 0001) (#62).
+  more; proving the body remains out of scope (ADR 0001) (#62, #63).
+  Constant literal multiplication (`fee($x) * 100 <= $x * 5`) is supported
+  consistently across parser, semantics, domain contracts, sampled checks and
+  Lean `omega`, while variable-times-variable products are rejected
+  fail-closed.
 - Fixed the README quickstart `prove('Formal.smoke')` example to pass the
   repository root containing `lean-toolchain` and `lakefile.toml`
   (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test

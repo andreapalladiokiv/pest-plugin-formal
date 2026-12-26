@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
+use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Expression\SourceSpan;
 
@@ -23,6 +24,8 @@ final readonly class ValueObjectMapping
         public string $file,
         public SourceSpan $span,
         public array $fields,
+        public ?string $factoryMethod = null,
+        public ?Closure $factoryClosure = null,
     ) {}
 
     public static function define(string $class, ?ClassSourceLocator $locator = null): ValueObjectMappingBuilder
@@ -39,9 +42,16 @@ final readonly class ValueObjectMapping
     /**
      * @param  list<ValueObjectField>  $fields
      */
-    public static function fromValidated(string $class, string $shortName, string $file, SourceSpan $span, array $fields): self
-    {
-        return new self($class, $shortName, $file, $span, $fields);
+    public static function fromValidated(
+        string $class,
+        string $shortName,
+        string $file,
+        SourceSpan $span,
+        array $fields,
+        ?string $factoryMethod = null,
+        ?Closure $factoryClosure = null,
+    ): self {
+        return new self($class, $shortName, $file, $span, $fields, $factoryMethod, $factoryClosure);
     }
 
     /**
@@ -79,6 +89,11 @@ final readonly class ValueObjectMapping
         return $this->field($fieldName)->property;
     }
 
+    public function hasFactory(): bool
+    {
+        return $this->factoryMethod !== null || $this->factoryClosure !== null;
+    }
+
     public function leanTypeName(): string
     {
         return self::leanTypeNameForShortName($this->shortName);
@@ -102,8 +117,14 @@ final readonly class ValueObjectMapping
 
     public function describe(): string
     {
-        $fields = implode(', ', array_map(static fn(ValueObjectField $field): string => $field->name . ': ' . $field->type->describe(), $this->fields));
+        $fields = implode(', ', array_map(static fn(ValueObjectField $field): string => $field->describe(), $this->fields));
 
-        return "value object {$this->class} [{$fields}] at {$this->span->format()}";
+        $construction = match (true) {
+            $this->factoryClosure !== null => " via closure factory",
+            $this->factoryMethod !== null => " via factory {$this->class}::{$this->factoryMethod}()",
+            default => " via constructor",
+        };
+
+        return "value object {$this->class} [{$fields}] at {$this->span->format()}{$construction}";
     }
 }

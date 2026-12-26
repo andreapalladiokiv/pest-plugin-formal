@@ -11,6 +11,32 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Value-object contract support for `checkContract()` (#63): methods taking and
+  returning explicitly mapped immutable value objects can now be checked by
+  running the real PHP method, with conditions reading mapped fields of
+  parameters and results (including nested value objects, enum fields and
+  `subtract($left, $right)->minorUnits` result-call field notation). Objects
+  are built from generated field values through the constructor or a mapping
+  factory (`ValueObjectMappingBuilder::factory(string|Closure)`); mappings can
+  name accessor methods per field (`field(..., accessor: 'getter')`,
+  `integer/boolean/enum/valueObject(..., accessor: ...)`) so classes with
+  private fields/getters work without a wrapper. Constructor/factory-refused
+  combinations discard the input (counted in `discardedSamples` and shown as
+  readable `constructor/factory refused` entries), failing inputs shrink field
+  by field recursively for nested value objects, and user inputs may be mapped
+  objects or associative field arrays. `ContractChecker`,
+  `MethodContractDiscovery`, `ContractInputGenerator` and
+  `ContractEvidenceReporter` accept an optional `ValueObjectMappingRegistry`;
+  `checkContract()`/`ContractCheckDefinition`/`PendingContractCheck` expose
+  `mapping()`/`mappings()` and named `mappings:`. `modelProof()` fails closed
+  for value-object conditions. Constant literal multiplication (`fee($x) * 100
+  <= $x * 5`) is supported consistently by the parser, `DeclaredSemantics`,
+  domain contract resolver, bounded search, `checkContract()` and Lean
+  obligations (`omega` linear arithmetic), while variable-times-variable
+  products are rejected fail-closed; README, contracts, domain-contracts,
+  domain-types, evidence, manual, API stability, proof audit, troubleshooting
+  and release notes document what running the method checks and what it does
+  not.
 - Method contract postconditions now name the returned value by calling the
   contract method itself with its own parameters in order
   (`#[Ensures('sub($a, $b) === $a - $b')]`); the call denotes the result
@@ -40,8 +66,8 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   (never a proof), shrinks the failing input with `WitnessMinimizer` while
   preserving the failure, and shows the seed, minimized failing input, result,
   failed condition/location and every call's arguments/result. Supports `int`,
-  `bool` and unit/backed enum parameters/results with strict case validation
-  (value objects are separate, #63), chainable `->seed()` / `->withSeed()` /
+  `bool`, unit/backed enum and mapped value-object parameters/results with
+  strict case validation, chainable `->seed()` / `->withSeed()` /
   `->withInputs()` / `->inputs()` / `->addInput()` / `->input()` options and
   named `seed:`/`inputs:` arguments; exceptions, wrong result types (e.g.
   `float` after overflow), too few inputs satisfying `Requires` and contracts

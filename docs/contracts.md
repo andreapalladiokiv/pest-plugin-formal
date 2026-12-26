@@ -89,12 +89,14 @@ final class Copy
 ```
 
 Attributes are optional; no attribute is required to use the model-only path. `MethodContractDiscovery` resolves the exact source
-method through `nikic/php-parser`, validates the `int`, `bool` and finite enum
-(unit or backed) parameter and return types with strict enum case identity,
-and maps every parameter, result call and clause expression back to a
-`file:line:column` source span. Value-object contract types are separate (#63). Attribute condition strings must be
-plain string literals; escapes and interpolation are rejected rather than
-approximated.
+method through `nikic/php-parser`, validates the `int`, `bool`, finite enum
+(unit or backed) and explicitly mapped immutable value-object parameter and
+return types with strict enum case identity, and maps every parameter, result
+call and clause expression back to a `file:line:column` source span.
+Value-object types require an explicit `ValueObjectMapping` registry passed to
+`MethodContractDiscovery`, `ContractChecker`/`checkContract()` or
+`ContractInputGenerator`. Attribute condition strings must be plain string
+literals; escapes and interpolation are rejected rather than approximated.
 
 If a method has both Pest and attribute declarations, they must be equivalent.
 Identical duplicate clauses within one source are collapsed while keeping the
@@ -132,12 +134,87 @@ otherwise), and be free of side effects because it is called many times.
 Generated inputs are deterministic for a seed and include `0`, `1`, `-1`,
 `PHP_INT_MIN`, `PHP_INT_MAX`, integer literals and derived bounds named in
 `Requires` where `Requires` allows them, seeded pseudo-random combinations, and
-inputs from `SatisfyingAssignmentSearch` (including linear equalities and
-propagated bounds). `Requires` filters every generated candidate. User inputs
-are strictly normalized (ints, bools, unit/backed enum cases; enum backing
-scalars are not coerced) and added to the run. Too few inputs satisfying
-`Requires` (zero checked inputs) fails the test instead of passing silently;
-add inputs or relax `Requires`.
+inputs from `SatisfyingAssignmentSearch` (including linear equalities,
+constant literal multiplication and propagated bounds). `Requires` filters
+every generated candidate. User inputs are strictly normalized (ints, bools,
+unit/backed enum cases; enum backing scalars are not coerced) and added to the
+run. Too few inputs satisfying `Requires` (zero checked inputs) fails the test
+instead of passing silently; add inputs or relax `Requires`.
+
+### Value-object contracts
+
+Methods that take or return explicitly mapped immutable value objects are
+checked by running the real method, just like scalar/enum contracts:
+
+```php
+final class MoneyCalculator
+{
+    #[Requires('$left->currency === $right->currency')]
+    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    public function subtract(Money $left, Money $right): Money
+    {
+        return new Money($left->minorUnits - $right->minorUnits, $left->currency);
+    }
+}
+```
+
+Register the mapping with the checker (`new ContractChecker(mappings: $registry)`,
+`checkContract(..., mappings: $registry)` or chain `->mapping($mapping)`
+/ `->mappings($registry)` on `checkContract()`/`ContractCheckDefinition`).
+Pest closure declarations pass mappings via `contract(..., mappings: $registry)`
+or `->mappings($registry)` / `->mapping($mapping)` on `PendingContract`.
+Conditions read mapped fields of parameters and of the method result
+(`subtract($left, $right)->minorUnits`, nested `$outer->inner->value`, enum
+fields and enum-case constants). Generated inputs recursively generate field
+values, satisfy `Requires`, and construct objects through the mapped
+constructor by default. A mapping can instead name a public static factory
+method (`->factory('of')`) or a closure factory (`->factory(fn (...) => ...)`),
+and each field can name a public accessor method to read hidden/private fields
+without a wrapper:
+
+```php
+ValueObjectMapping::define(HiddenMoney::class)
+    ->field('minorUnits', MappedType::integer(), property: 'amount', accessor: 'amount')
+    ->field('currency', MappedType::enum(Currency::class), accessor: 'currency')
+    ->factory('of')
+    ->build($registry);
+```
+
+User inputs through `withInputs()`/`addInput()` may be runtime object instances
+of the mapped class or associative arrays of mapped field values (nested arrays
+and enum cases for nested value objects/enum fields); enum backing scalars are
+never coerced. If a constructor or factory refuses a generated combination of
+field values (for example a negative amount), that input is discarded rather
+than failed: discarded inputs are counted (`discardedSamples`) and listed in
+the output with the readable fields and refusal error. A failing input is
+shrunk field by field (recursively for nested value objects) while preserving
+the same failure; the minimized input, result and calls are shown readably with
+structural fields, not object identity hashes.
+
+What is checked and what is not: `checkContract()` checks the real method's
+returned object and field values for every concrete input it runs, including
+conditions over mapped fields and extra method calls. It does **not** prove the
+method body, does not run ungenerated inputs, does not translate value-object
+conditions to Lean (`modelProof()` fails closed as `unsupported` with
+`reason = unsupported_value_object_in_condition`), and does not fix a contract
+that simply repeats the method's body. The method must be side-effect free
+because it is called many times (including extra calls).
+
+### Multiplication by a constant (decision)
+
+Conditions sometimes need a percentage or tolerance rule such as
+`fee($x) * 100 <= $x * 5`. Pest Formal **supports multiplication only when at
+least one operand is an integer literal constant** (`$x * 100`, `100 * $x`,
+`-2 * $x`). This rule is shared by the symbolic parser (properties, Pest
+closures and attributes, including value-object fields), `DeclaredSemantics`,
+domain contracts/`DomainContractResolver`, `SatisfyingAssignmentSearch` and
+`checkContract()`. `LeanObligationGenerator` emits the literal multiplication
+so Lean's `omega` handles it as linear arithmetic; value-object conditions
+still fail closed in `modelProof()` because mapped value objects have no Lean
+model translation. Variable-times-variable products (`$a * $b`), division,
+modulo and floating-point constants are rejected fail-closed at parse/validation
+time with a clear diagnostic and source location, so sampled checks and Lean
+never disagree about which conditions are supported.
 
 A failing run prints the seed, number of inputs/discarded inputs, the smallest
 failing input found by `WitnessMinimizer` while preserving the same failure,
@@ -168,7 +245,9 @@ gives the same generated inputs; failure output always shows the seed.
   simpler than the code find more.
 - `checkContract()` is a finite test, not a proof. Proving the method's body is
   out of scope (ADR 0001), and `modelProof()` refuses conditions with extra
-  method calls because they have no Lean translation.
+  method calls or mapped value-object fields because they have no Lean
+  translation. Only integer literal multiplication is translatable to Lean;
+  non-literal products are rejected everywhere.
 - PHP 64-bit integer semantics are real at runtime: overflow to `float`,
   exceptions and wrong result types are reported as failures even though the
   contract expression model uses unbounded mathematical integers.

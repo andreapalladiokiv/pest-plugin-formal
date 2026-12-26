@@ -11,6 +11,7 @@ enum BinaryOperator: string
 {
     case Add = '+';
     case Subtract = '-';
+    case Multiply = '*';
     case LessThan = '<';
     case LessOrEqual = '<=';
     case GreaterThan = '>';
@@ -26,6 +27,7 @@ enum BinaryOperator: string
     {
         return match ($this) {
             self::Add, self::Subtract => 30,
+            self::Multiply => 40,
             self::LessThan, self::LessOrEqual, self::GreaterThan, self::GreaterOrEqual, self::Equal, self::NotEqual => 20,
             self::And => 10,
         };
@@ -34,7 +36,7 @@ enum BinaryOperator: string
     public function accepts(ExpressionType $left, ExpressionType $right): bool
     {
         return match ($this) {
-            self::Add, self::Subtract => $left === ExpressionType::Integer && $right === ExpressionType::Integer,
+            self::Add, self::Subtract, self::Multiply => $left === ExpressionType::Integer && $right === ExpressionType::Integer,
             self::LessThan, self::LessOrEqual, self::GreaterThan, self::GreaterOrEqual => $left === ExpressionType::Integer && $right === ExpressionType::Integer,
             self::Equal, self::NotEqual => ($left === ExpressionType::Integer && $right === ExpressionType::Integer)
                 || ($left === ExpressionType::Enum && $right === ExpressionType::Enum),
@@ -45,7 +47,7 @@ enum BinaryOperator: string
     public function resultType(): ExpressionType
     {
         return match ($this) {
-            self::Add, self::Subtract => ExpressionType::Integer,
+            self::Add, self::Subtract, self::Multiply => ExpressionType::Integer,
             default => ExpressionType::Boolean,
         };
     }

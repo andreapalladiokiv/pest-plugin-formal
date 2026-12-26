@@ -426,10 +426,11 @@ true or `assertPassed()` succeed on their own. See
 
 ### Contract checks with `checkContract()`
 
-For a method with `int`, `bool` or finite enum parameters/result and attribute
-(or Pest-declared) `Requires`/`Ensures`, `checkContract()` registers a normal
-Pest test that generates seeded inputs meeting `Requires`, calls the real PHP
-method and checks `Ensures` on its actual result:
+For a method with `int`, `bool`, finite enum or explicitly mapped immutable
+value-object parameters/result and attribute (or Pest-declared)
+`Requires`/`Ensures`, `checkContract()` registers a normal Pest test that
+generates seeded inputs meeting `Requires`, calls the real PHP method and
+checks `Ensures` on its actual result:
 
 ```php
 use function Pest\Formal\checkContract;
@@ -440,21 +441,42 @@ checkContract(Subtraction::class, 'sub')
     ->addInput(['a' => 0, 'b' => 0]);
 ```
 
-`checkContract()` also accepts named `seed:` and `inputs:` arguments. Generated
-inputs are deterministic for a seed and include `0`, `1`, `-1`, `PHP_INT_MIN`,
-`PHP_INT_MAX`, literals/bounds named in `Requires`, seeded combinations and
-bounded-search assignments. A contract without `Ensures` is refused, and too
-few inputs satisfying `Requires` fail the test instead of passing silently. On
-failure the output shows the seed, the minimized smallest failing input
-preserving the failure, the actual result, the failed condition with its
-attribute source location, and every canonical/extra method call's arguments
-and result. Passing output shows the number of inputs and explicitly states
-that this is a test with sampled test evidence, not a proof; it counts as
-`sampled_php_check` in `ContractReport`. Conditions may call the method with
-other arguments (`add($a, $b) === add($b, $a)`,
+`checkContract()` also accepts named `seed:`, `inputs:` and `mappings:`
+arguments. Generated inputs are deterministic for a seed and include `0`, `1`,
+`-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires`,
+seeded combinations and bounded-search assignments. A contract without
+`Ensures` is refused, and too few inputs satisfying `Requires` fail the test
+instead of passing silently. On failure the output shows the seed, the
+minimized smallest failing input preserving the failure, the actual result, the
+failed condition with its attribute source location, and every canonical/extra
+method call's arguments and result. Passing output shows the number of inputs
+and explicitly states that this is a test with sampled test evidence, not a
+proof; it counts as `sampled_php_check` in `ContractReport`. Conditions may
+call the method with other arguments (`add($a, $b) === add($b, $a)`,
 `normalize(normalize($x)) === normalize($x)`, `fee($a) <= fee($a + 1)`); those
 calls run again and inputs whose call arguments violate `Requires` are
 discarded/counted. `modelProof()` refuses extra-call conditions.
+
+For mapped immutable value objects (for example the `Money`/`Currency` example
+in [domain-types.md](domain-types.md)), pass a `ValueObjectMappingRegistry`
+(`checkContract(MoneyCalculator::class, 'subtract', mappings: $registry)` or
+`new ContractChecker(mappings: $registry)`). Conditions read mapped fields of
+parameters and results (`$left->minorUnits`,
+`subtract($left, $right)->minorUnits`), including nested value objects and enum
+fields. Objects are built from generated field values through the mapped
+constructor, a named static factory (`->factory('of')`) or a closure factory;
+a field may name an accessor method (`accessor: 'amount'`) to read private
+fields without a wrapper. If a constructor/factory refuses a generated
+combination, that input is discarded (counted and shown). Failing inputs are
+shrunk field by field, recursively for nested value objects, and shown
+readably. User inputs may be mapped objects or associative arrays of field
+values. `checkContract()` runs only the checked concrete calls: it does not
+prove the body, does not cover ungenerated inputs, and value-object conditions
+fail closed in `modelProof()` (no Lean translation). Conditions may multiply by
+an integer literal constant (`fee($x) * 100 <= $x * 5`); variable-times-variable
+multiplication is rejected everywhere. See
+[contracts.md](contracts.md#value-object-contracts) and
+[domain-contracts.md](domain-contracts.md#what-running-the-method-checks-and-what-it-does-not).
 
 Limits: the method must be free of side effects because it is called many
 times; a contract that repeats the body repeats its mistakes, and conditions

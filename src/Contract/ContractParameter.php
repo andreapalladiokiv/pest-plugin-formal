@@ -17,13 +17,20 @@ final readonly class ContractParameter
         public ExpressionType $type,
         public SourceSpan $span,
         public ?string $enumClass = null,
+        public ?string $valueObjectClass = null,
     ) {}
 
     public function describeType(): string
     {
-        return $this->type === ExpressionType::Enum
-            ? 'enum ' . (string) $this->enumClass
-            : $this->type->value;
+        if ($this->type === ExpressionType::Enum) {
+            return 'enum ' . (string) $this->enumClass;
+        }
+
+        if ($this->type === ExpressionType::ValueObject) {
+            return 'value object ' . (string) $this->valueObjectClass;
+        }
+
+        return $this->type->value;
     }
 
     public function describe(): string

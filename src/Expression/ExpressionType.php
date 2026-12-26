@@ -12,4 +12,5 @@ enum ExpressionType: string
     case Integer = 'integer';
     case Boolean = 'boolean';
     case Enum = 'enum';
+    case ValueObject = 'value_object';
 }

@@ -34,6 +34,23 @@ final readonly class ValueObjectSemantics
         return ValueObjectValue::fromObject($value, $this->registry);
     }
 
+    /**
+     * Builds a runtime PHP object from a structural value through the mapping
+     * factory or constructor, recursively for nested value objects.
+     */
+    public function toObject(ValueObjectValue $value): object
+    {
+        return $value->toObject($this->registry);
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    public function object(ValueObjectMapping $mapping, array $fields): object
+    {
+        return $this->value($mapping, $fields)->toObject($this->registry);
+    }
+
     public function equals(object $left, object $right): bool
     {
         $leftValue = $this->fromObject($left);

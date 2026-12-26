@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Contract;
 
+use Pest\Formal\Domain\ValueObjectMapping;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
+
 /**
  * Chainable configuration and programmatic entry point for checkContract().
  * `seed()` controls deterministic input generation and `withInputs()` /
@@ -20,11 +23,33 @@ final class ContractCheckDefinition
     /** @var list<array<array-key, mixed>> */
     private array $extraInputs = [];
 
+    private ?ContractChecker $checker;
+
+    private ValueObjectMappingRegistry $mappings;
+
     public function __construct(
         private readonly string $class,
         private readonly string $method,
-        private readonly ContractChecker $checker = new ContractChecker(),
-    ) {}
+        ?ContractChecker $checker = null,
+        ?ValueObjectMappingRegistry $mappings = null,
+    ) {
+        $this->checker = $checker;
+        $this->mappings = $mappings ?? new ValueObjectMappingRegistry();
+    }
+
+    public function mapping(ValueObjectMapping $mapping): self
+    {
+        $this->mappings->register($mapping);
+
+        return $this;
+    }
+
+    public function mappings(ValueObjectMappingRegistry $mappings): self
+    {
+        $this->mappings = $mappings;
+
+        return $this;
+    }
 
     public function seed(int $seed): self
     {
@@ -103,7 +128,9 @@ final class ContractCheckDefinition
 
     public function check(): ContractCheckResult
     {
-        return $this->checker->check($this->class, $this->method, $this->seed, $this->extraInputs);
+        $checker = $this->checker ?? new ContractChecker(mappings: $this->mappings);
+
+        return $checker->check($this->class, $this->method, $this->seed, $this->extraInputs);
     }
 
     public function assertPassed(): ContractCheckResult

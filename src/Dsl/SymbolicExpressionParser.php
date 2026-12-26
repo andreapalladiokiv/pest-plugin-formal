@@ -14,6 +14,7 @@ use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\FieldAccessExpression;
 use Pest\Formal\Expression\ExpressionDescriptions;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ExpressionTypeException;
@@ -153,7 +154,13 @@ final class SymbolicExpressionParser
             }
 
             $resultParamName = $candidate;
-            $binding = new VariableBinding($candidate, $context->resultType, $paramSpan, $context->resultEnumClass);
+            $binding = new VariableBinding(
+                $candidate,
+                $context->resultType,
+                $paramSpan,
+                $context->resultEnumClass,
+                $context->resultValueObjectClass,
+            );
             $bindings[] = $binding;
             $envBindings[] = $binding;
             $seen[$candidate] = true;
@@ -173,7 +180,7 @@ final class SymbolicExpressionParser
 
             $seen[$name] = true;
             $declared = $parameters->binding($name);
-            $binding = new VariableBinding($name, $declared->type, $paramSpan, $declared->enumClass);
+            $binding = new VariableBinding($name, $declared->type, $paramSpan, $declared->enumClass, $declared->valueObjectClass);
             $bindings[] = $binding;
             $envBindings[] = $binding;
         }
@@ -426,7 +433,7 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof ClassConstFetch) {
-            return $this->parseEnumCase($node, $span);
+            return $this->parseEnumCase($node, $span, $context);
         }
 
         if ($node instanceof MatchExpressionNode) {
@@ -463,6 +470,10 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Mutations and assignments are not supported in symbolic properties.');
         }
 
+        if ($node instanceof Expr\PropertyFetch) {
+            return $this->parseFieldAccess($node, $environment, $spanResolver, $span, $context, $resultVariableName);
+        }
+
         if ($node instanceof Expr\CallLike) {
             if ($context === null) {
                 throw new ParseException($span, 'Function, method and constructor calls are not supported in symbolic properties.');
@@ -497,6 +508,90 @@ final class SymbolicExpressionParser
         }
 
         throw new ParseException($span, 'Unsupported PHP expression ' . get_class($node) . ' in symbolic property.');
+    }
+
+    /**
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    private function parseFieldAccess(
+        Expr\PropertyFetch $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+        ?ContractExpressionContext $context,
+        ?string $resultVariableName,
+    ): FieldAccessExpression {
+        if (! $node->name instanceof Node\Identifier) {
+            throw new ParseException($span, 'Dynamic field access is not supported in contract conditions.');
+        }
+
+        if ($context === null || $context->mappings === null) {
+            throw new ParseException($span, 'Field access on value objects requires an explicit ValueObjectMapping registry.');
+        }
+
+        $fieldName = $node->name->toString();
+        $objectSpan = $spanResolver($node->var);
+        $object = $this->parseExpressionNode(
+            $node->var,
+            $environment,
+            $spanResolver,
+            $context,
+            $resultVariableName,
+        );
+
+        if ($object->type() !== ExpressionType::ValueObject) {
+            throw new ParseException(
+                $objectSpan,
+                sprintf(
+                    'Field access ->%s requires a mapped value object; got %s.',
+                    $fieldName,
+                    ExpressionDescriptions::describe($object),
+                ),
+            );
+        }
+
+        $class = ExpressionDescriptions::valueObjectClass($object);
+
+        if ($class === null) {
+            throw new ParseException($objectSpan, 'Field access requires a value object with a mapped class.');
+        }
+
+        $mapping = $context->mappings->mapping($class);
+
+        if ($mapping === null) {
+            throw new ParseException(
+                $objectSpan,
+                "Value-object type {$class} is not explicitly mapped; register a ValueObjectMapping before parsing conditions.",
+            );
+        }
+
+        if (! $mapping->hasField($fieldName)) {
+            throw new ParseException(
+                $span,
+                "Unknown field {$fieldName} on value object {$mapping->class}; mapped fields: "
+                . implode(', ', $mapping->fieldNames()) . '.',
+            );
+        }
+
+        $field = $mapping->field($fieldName);
+
+        return new FieldAccessExpression(
+            object: $object,
+            fieldName: $fieldName,
+            type: match ($field->type->kind) {
+                \Pest\Formal\Domain\MappedTypeKind::Integer => ExpressionType::Integer,
+                \Pest\Formal\Domain\MappedTypeKind::Boolean => ExpressionType::Boolean,
+                \Pest\Formal\Domain\MappedTypeKind::Enum => ExpressionType::Enum,
+                \Pest\Formal\Domain\MappedTypeKind::ValueObject => ExpressionType::ValueObject,
+            },
+            enumClass: $field->type->className !== null && $field->type->kind === \Pest\Formal\Domain\MappedTypeKind::Enum
+                ? $field->type->className
+                : null,
+            valueObjectClass: $field->type->className !== null && $field->type->kind === \Pest\Formal\Domain\MappedTypeKind::ValueObject
+                ? $field->type->className
+                : null,
+            span: $span,
+        );
     }
 
     /**
@@ -585,6 +680,7 @@ final class SymbolicExpressionParser
             type: $context->resultType,
             enumClass: $context->resultEnumClass,
             span: $span,
+            valueObjectClass: $context->resultValueObjectClass,
         );
     }
 
@@ -594,14 +690,22 @@ final class SymbolicExpressionParser
             return false;
         }
 
-        if ($parameter->type !== ExpressionType::Enum) {
-            return true;
+        if ($parameter->type === ExpressionType::Enum) {
+            return ExpressionDescriptions::enumClass($expression) === $parameter->enumClass;
         }
 
-        return ExpressionDescriptions::enumClass($expression) === $parameter->enumClass;
+        if ($parameter->type === ExpressionType::ValueObject) {
+            $actual = ExpressionDescriptions::valueObjectClass($expression);
+
+            return $actual !== null
+                && $parameter->valueObjectClass !== null
+                && strcasecmp($actual, $parameter->valueObjectClass) === 0;
+        }
+
+        return true;
     }
 
-    private function parseEnumCase(ClassConstFetch $node, SourceSpan $span): Expression
+    private function parseEnumCase(ClassConstFetch $node, SourceSpan $span, ?ContractExpressionContext $context = null): Expression
     {
         if (! $node->class instanceof Node\Name) {
             throw new ParseException($span, 'Enum case references require a named finite enum class.');
@@ -611,7 +715,13 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Dynamic enum case references are not supported.');
         }
 
-        $class = ltrim($node->class->toString(), '\\');
+        $class = $node->class->toString();
+
+        if ($context !== null && $context->classNameResolver !== null) {
+            $class = ($context->classNameResolver)($class);
+        } else {
+            $class = ltrim($class, '\\');
+        }
         $case = $node->name->toString();
 
         if ($case === 'class') {
@@ -745,6 +855,7 @@ final class SymbolicExpressionParser
         $operator = match (true) {
             $node instanceof BinaryOp\Plus => BinaryOperator::Add,
             $node instanceof BinaryOp\Minus => BinaryOperator::Subtract,
+            $node instanceof BinaryOp\Mul => BinaryOperator::Multiply,
             $node instanceof BinaryOp\Smaller => BinaryOperator::LessThan,
             $node instanceof BinaryOp\SmallerOrEqual => BinaryOperator::LessOrEqual,
             $node instanceof BinaryOp\Greater => BinaryOperator::GreaterThan,
@@ -772,6 +883,15 @@ final class SymbolicExpressionParser
 
         $left = $this->parseExpressionNode($node->left, $environment, $spanResolver, $context, $resultVariableName);
         $right = $this->parseExpressionNode($node->right, $environment, $spanResolver, $context, $resultVariableName);
+
+        if ($operator === BinaryOperator::Multiply
+            && ! $left instanceof IntegerLiteral
+            && ! $right instanceof IntegerLiteral) {
+            throw new ParseException(
+                $span,
+                'Multiplication is supported only when one operand is an integer literal constant; variable-times-variable products are not supported in symbolic conditions.',
+            );
+        }
 
         try {
             return new BinaryExpression($operator, $left, $right, $span);

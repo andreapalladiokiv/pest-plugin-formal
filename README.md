@@ -180,15 +180,23 @@ a reserved name.
 | `Requires` conditions on `int`, `bool` and finite enum parameters | Yes | Calls are refused in `Requires` (there is no result yet). |
 | `Ensures` result call with the method's own parameters in order | Yes | `sub($a, $b)` denotes the returned value and is not invoked again. |
 | `Ensures` call with other arguments (`add($a, $b) === add($b, $a)`, `fee($a) <= fee($a + 1)`, nested `normalize(normalize($x))`) | Yes, sampled PHP checks | The method is invoked again at runtime and every call shows arguments/result on failure. Arguments that fail `Requires` discard the input and are counted. `modelProof()` refuses these conditions (no Lean translation). |
-| `int`, `bool`, unit enum and backed enum parameter/result types | Yes | Enums use strict case identity; value objects are #63. |
-| "`$result` parameter and condition name" | Yes | No reserved variable; the method call names the returned value. |
-| `checkContract(Class::class, 'method')` | Yes | Registers a Pest test that generates seeded inputs meeting `Requires`, invokes the real method, checks `Ensures`, minimizes failures and reports sampled evidence — a test, not a proof. Configure with `->seed(int)`, `->withInputs([...])`, `->addInput([...])`. |
-| Domain contracts / PHPStan rule | Yes (domain validation only) | Same notation, including other-argument calls and mapped value-object fields. |
+| `int`, `bool`, unit enum, backed enum and explicitly mapped immutable value-object parameter/result types | Yes | Enums use strict case identity; value-object fields are read through the explicit `ValueObjectMapping` (including nested value objects and enum fields). Value-object contracts require a registered mapping. |
+| `ValueObjectMapping` constructor/factory and accessor methods | Yes | Objects are built from generated field values through the mapped constructor or a named/closure factory; a mapping may name a public accessor method per field so classes with private fields/getters work without a wrapper. Constructor/factory refusals discard that input and are counted/shown. |
+| `"$result"` parameter and condition name | Yes | No reserved variable; the method call names the returned value. |
+| `checkContract(Class::class, 'method')` | Yes | Registers a Pest test that generates seeded inputs meeting `Requires`, builds mapped value objects, invokes the real method, checks `Ensures`, discards constructor/factory-refused inputs, shrinks failures field by field (recursively for nested objects) and reports sampled evidence — a test, not a proof. Configure with `->seed(int)`, `->withInputs([...])`, `->addInput([...])`, `->mapping(...)` / `->mappings($registry)` or named `mappings:`. |
+| Constant multiplication (`*` by an integer literal) | Yes, sampled checks and Lean | Literal multiplication is evaluated by `DeclaredSemantics`, validated by domain contracts, translated to Lean `omega`-compatible multiplication, and rejected for variable-times-variable products everywhere. Mapped value-object conditions have no Lean translation, so `modelProof()` fails closed for them. |
+| Domain contracts / PHPStan rule | Yes (domain validation only) | Same notation, including other-argument calls, mapped value-object fields, nested field access and constant literal multiplication. Validation does not execute the method. |
 
-`checkContract()` never proves the method body: it is finite sampled evidence,
-counts as `sampled_php_check` in `ContractReport`, says so in its output, and
-requires at least one input satisfying `Requires` (too few fails; add inputs or
-relax `Requires`). A contract without `Ensures` is refused. See
+`checkContract()` runs the real PHP method on generated/user inputs and checks
+mapped fields of parameters and results in `Requires`/`Ensures`. It checks only
+those concrete calls: it never proves the method body, never covers ungenerated
+inputs, has no Lean translation for value-object conditions (`modelProof()`
+refuses them fail-closed), requires at least one checked input satisfying
+`Requires` (too few fails; add inputs/relax `Requires`), discards inputs refused
+by a constructor/factory and counts/shows them, and requires the method to be
+side-effect free. It is finite sampled evidence, counts as
+`sampled_php_check` in `ContractReport`, and says so in its output. A contract
+without `Ensures` is refused. See
 [docs/contracts.md](docs/contracts.md), [docs/evidence.md](docs/evidence.md),
 [docs/domain-contracts.md](docs/domain-contracts.md) and
 [docs/api-stability.md](docs/api-stability.md). The fail-closed straight-line
@@ -382,7 +390,7 @@ shipped manual is validated separately from path and dist installs by
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
-| `checkContract()` | The real PHP method passed every generated/seeded input satisfying `Requires`, checking `Ensures` on its actual result (and any extra method calls), with failures minimized. | Finite sampled test evidence, not a proof; inputs not generated can still fail. The method must be side-effect free because it is called many times. |
+| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires`, with mapped value-object fields of parameters/results checked, constructor/factory-refused inputs discarded and counted, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. Value-object conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
 | Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 

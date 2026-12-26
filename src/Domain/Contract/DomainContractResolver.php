@@ -677,6 +677,31 @@ final class DomainContractResolver
             return ResolvedType::integer();
         }
 
+        if ($expression instanceof BinaryOp\Mul) {
+            if ($left->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer
+                || $right->kind !== \Pest\Formal\Domain\Contract\ResolvedTypeKind::Integer) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'incompatible_operands',
+                    "Operator {$sigil} cannot combine {$left->describe()} and {$right->describe()} (incompatible operand types); multiplication requires integer operands.",
+                    $span,
+                );
+
+                return null;
+            }
+
+            if (! $this->isIntegerLiteralNode($expression->left) && ! $this->isIntegerLiteralNode($expression->right)) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_operator',
+                    'Multiplication is supported only when one operand is an integer literal constant; variable-times-variable products are not supported in domain contracts.',
+                    $span,
+                );
+
+                return null;
+            }
+
+            return ResolvedType::integer();
+        }
+
         if ($expression instanceof BinaryOp\Smaller
             || $expression instanceof BinaryOp\SmallerOrEqual
             || $expression instanceof BinaryOp\Greater
@@ -763,6 +788,16 @@ final class DomainContractResolver
         );
 
         return null;
+    }
+
+    private function isIntegerLiteralNode(Expr $expression): bool
+    {
+        if ($expression instanceof Scalar\Int_) {
+            return true;
+        }
+
+        return ($expression instanceof UnaryMinus || $expression instanceof UnaryPlus)
+            && $expression->expr instanceof Scalar\Int_;
     }
 
     /**

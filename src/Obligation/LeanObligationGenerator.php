@@ -73,6 +73,9 @@ final class LeanObligationGenerator
                 ExpressionType::Integer => 'Int',
                 ExpressionType::Boolean => 'Bool',
                 ExpressionType::Enum => $this->enum($enums, (string) $binding->enumClass)->leanTypeName(),
+                ExpressionType::ValueObject => throw new InvalidArgumentException(
+                    "Value-object parameter \${$binding->name} has no Lean translation in method-contract model proofs; use checkContract() sampled PHP checks instead.",
+                ),
             };
             $binders[] = "({$leanName} : {$type})";
         }
@@ -295,6 +298,22 @@ final class LeanObligationGenerator
             $right = $this->leanInteger($expression->right, $names, $enums);
 
             return "({$left} {$operator} {$right})";
+        }
+
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::Multiply) {
+            $leftLiteral = $expression->left instanceof IntegerLiteral;
+            $rightLiteral = $expression->right instanceof IntegerLiteral;
+
+            if (! $leftLiteral && ! $rightLiteral) {
+                throw new InvalidArgumentException(
+                    'Multiplication in Lean obligations is supported only with an integer literal constant.',
+                );
+            }
+
+            $left = $this->leanInteger($expression->left, $names, $enums);
+            $right = $this->leanInteger($expression->right, $names, $enums);
+
+            return "({$left} * {$right})";
         }
 
         throw new InvalidArgumentException('Expected an integer expression, got ' . get_class($expression) . '.');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
+use Closure;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
@@ -13,6 +14,10 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\TraitUse;
 use ReflectionClass;
+use ReflectionFunction;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionType;
 
 /**
  * Validates an explicit immutable value-object mapping against the exact PHP
@@ -29,8 +34,12 @@ final class ValueObjectMappingValidator
     /**
      * @param  list<FieldMapping>  $mappings
      */
-    public function validate(string $class, array $mappings): ValueObjectMapping
-    {
+    public function validate(
+        string $class,
+        array $mappings,
+        ?string $factoryMethod = null,
+        ?Closure $factoryClosure = null,
+    ): ValueObjectMapping {
         $located = $this->locator->locate($class);
         $classNode = $located->classNode;
 
@@ -225,6 +234,11 @@ final class ValueObjectMappingValidator
 
             $property = $properties[$mapping->property];
             $this->assertTypeMatches($mapping->type, $property['type'], $property['typeSpan'], $mapping->name, $class);
+
+            if ($mapping->accessor !== null) {
+                $this->assertAccessorMatches($reflection, $mapping, $class);
+            }
+
             $mappedProperties[$mapping->property] = true;
             $fields[] = new ValueObjectField(
                 name: $mapping->name,
@@ -233,6 +247,7 @@ final class ValueObjectMappingValidator
                 span: $property['span'],
                 mappingSpan: $mapping->span,
                 declaredPhpType: $property['type']['label'],
+                accessor: $mapping->accessor,
             );
         }
 
@@ -268,13 +283,172 @@ final class ValueObjectMappingValidator
             }
         }
 
+        $this->assertConstruction($reflection, $class, $fields, $factoryMethod, $factoryClosure, $located->span);
+
         return ValueObjectMapping::fromValidated(
             class: $class,
             shortName: $reflection->getShortName(),
             file: $located->file,
             span: $located->span,
             fields: $fields,
+            factoryMethod: $factoryMethod,
+            factoryClosure: $factoryClosure,
         );
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $reflection
+     */
+    private function assertAccessorMatches(ReflectionClass $reflection, FieldMapping $mapping, string $class): void
+    {
+        $accessor = (string) $mapping->accessor;
+
+        if (! $reflection->hasMethod($accessor)) {
+            throw new DomainDefinitionException(
+                $mapping->span,
+                "Mapped field {$mapping->name} on {$class} refers to unknown accessor method {$accessor}().",
+            );
+        }
+
+        $method = $reflection->getMethod($accessor);
+
+        if (! $method->isPublic() || $method->isStatic()) {
+            throw new DomainDefinitionException(
+                $mapping->span,
+                "Accessor method {$accessor}() for mapped field {$mapping->name} on {$class} must be a public instance method.",
+            );
+        }
+
+        if ($method->getNumberOfRequiredParameters() > 0 || $method->isVariadic()) {
+            throw new DomainDefinitionException(
+                $mapping->span,
+                "Accessor method {$accessor}() for mapped field {$mapping->name} on {$class} must take no required parameters.",
+            );
+        }
+
+        if (! $this->reflectionTypeMatches($mapping->type, $method->getReturnType(), $class)) {
+            throw new DomainDefinitionException(
+                $mapping->span,
+                "Accessor method {$accessor}() for mapped field {$mapping->name} on {$class} must declare return type {$mapping->type->describe()}.",
+            );
+        }
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $reflection
+     * @param  list<ValueObjectField>  $fields
+     */
+    private function assertConstruction(
+        ReflectionClass $reflection,
+        string $class,
+        array $fields,
+        ?string $factoryMethod,
+        ?Closure $factoryClosure,
+        SourceSpan $span,
+    ): void {
+        if ($factoryMethod !== null && $factoryClosure !== null) {
+            throw new DomainDefinitionException($span, "Value object {$class} declares both a method and closure factory; choose one.");
+        }
+
+        if ($factoryMethod !== null) {
+            if (! $reflection->hasMethod($factoryMethod)) {
+                throw new DomainDefinitionException($span, "Value object {$class} refers to unknown factory method {$factoryMethod}().");
+            }
+
+            $method = new ReflectionMethod($class, $factoryMethod);
+
+            if (! $method->isPublic() || ! $method->isStatic()) {
+                throw new DomainDefinitionException($span, "Factory method {$class}::{$factoryMethod}() must be public and static.");
+            }
+
+            $this->assertFactoryParameters($method->getParameters(), $fields, $class, "Factory method {$class}::{$factoryMethod}()", $span);
+
+            return;
+        }
+
+        if ($factoryClosure !== null) {
+            $function = new ReflectionFunction($factoryClosure);
+            $this->assertFactoryParameters($function->getParameters(), $fields, $class, "Closure factory for {$class}", $span);
+
+            return;
+        }
+
+        if ($fields === []) {
+            return;
+        }
+
+        $constructor = $reflection->getConstructor();
+
+        if ($constructor === null) {
+            throw new DomainDefinitionException(
+                $span,
+                "Value object {$class} has no constructor; declare a public constructor or a factory in the mapping.",
+            );
+        }
+
+        if (! $constructor->isPublic()) {
+            throw new DomainDefinitionException(
+                $span,
+                "Value object {$class} has a non-public constructor; declare a factory method or closure factory in the mapping.",
+            );
+        }
+    }
+
+    /**
+     * @param  list<\ReflectionParameter>  $parameters
+     * @param  list<ValueObjectField>  $fields
+     */
+    private function assertFactoryParameters(array $parameters, array $fields, string $class, string $label, SourceSpan $span): void
+    {
+        if (count($parameters) !== count($fields)) {
+            throw new DomainDefinitionException(
+                $span,
+                "{$label} for {$class} must accept exactly " . count($fields) . ' mapped field value(s) in mapping order; got ' . count($parameters) . '.',
+            );
+        }
+
+        foreach ($parameters as $index => $parameter) {
+            if ($parameter->isVariadic() || $parameter->isPassedByReference()) {
+                throw new DomainDefinitionException(
+                    $span,
+                    "{$label} for {$class} parameter \${$parameter->getName()} must not be variadic or passed by reference.",
+                );
+            }
+
+            $field = $fields[$index];
+
+            if (! $this->reflectionTypeMatches($field->type, $parameter->getType(), $class)) {
+                throw new DomainDefinitionException(
+                    $field->mappingSpan,
+                    "{$label} for {$class} parameter \${$parameter->getName()} must have type {$field->type->describe()} for mapped field {$field->name}.",
+                );
+            }
+        }
+    }
+
+    private function reflectionTypeMatches(MappedType $mapped, ?ReflectionType $type, string $selfClass): bool
+    {
+        if (! $type instanceof ReflectionNamedType || $type->allowsNull()) {
+            return false;
+        }
+
+        $name = $type->getName();
+
+        if ($mapped->kind === MappedTypeKind::Integer) {
+            return $name === 'int';
+        }
+
+        if ($mapped->kind === MappedTypeKind::Boolean) {
+            return $name === 'bool';
+        }
+
+        $expected = (string) $mapped->className;
+
+        if ($name === 'self' || $name === 'static') {
+            return $mapped->kind === MappedTypeKind::ValueObject && strcasecmp($selfClass, $expected) === 0;
+        }
+
+        return strcasecmp(ltrim($name, '\\'), $expected) === 0;
     }
 
     /**

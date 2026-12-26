@@ -21,6 +21,8 @@ final readonly class MethodCallExpression implements Expression
 
     public ?string $enumClass;
 
+    public ?string $valueObjectClass;
+
     /**
      * @param  array<array-key, mixed>  $arguments
      */
@@ -30,6 +32,7 @@ final readonly class MethodCallExpression implements Expression
         public ExpressionType $type,
         ?string $enumClass = null,
         public ?SourceSpan $span = null,
+        ?string $valueObjectClass = null,
     ) {
         if (trim($methodName) === '') {
             throw new InvalidArgumentException('Method call name must not be empty.');
@@ -57,12 +60,21 @@ final readonly class MethodCallExpression implements Expression
             throw new InvalidArgumentException("Method call {$methodName}() may only carry an enum class for an enum result.");
         }
 
+        if ($type === ExpressionType::ValueObject && ($valueObjectClass === null || trim($valueObjectClass) === '')) {
+            throw new InvalidArgumentException("Method call {$methodName}() requires a value-object class for a value-object result.");
+        }
+
+        if ($type !== ExpressionType::ValueObject && $valueObjectClass !== null) {
+            throw new InvalidArgumentException("Method call {$methodName}() may only carry a value-object class for a value-object result.");
+        }
+
         if ($type === ExpressionType::Enum && enum_exists($enumClass)) {
             $enumClass = FiniteEnum::fromClass($enumClass)->class;
         }
 
         $this->arguments = $validated;
         $this->enumClass = $enumClass;
+        $this->valueObjectClass = $valueObjectClass !== null ? ltrim(trim($valueObjectClass), '\\') : null;
     }
 
     public function type(): ExpressionType

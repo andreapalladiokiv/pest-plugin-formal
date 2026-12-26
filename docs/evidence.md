@@ -68,7 +68,16 @@ postcondition proof.
 Sampled checks evaluate preconditions and postconditions with
 `DeclaredSemantics` (unbounded mathematical integers, never PHP floating point)
 and execute the real PHP callable separately. Parameters and results may be
-`int`, `bool`, or unit/backed enum cases (strict case identity).
+`int`, `bool`, unit/backed enum cases (strict case identity) or explicitly
+mapped immutable value objects. Mapped value-object samples are normalized to
+structural values, constructed through the mapping constructor/factory for the
+real call, and read back through mapped properties/accessor methods for the
+result; constructor/factory refusals discard that input as a counted `Discarded
+input: ... constructor/factory for ... refused: ...` entry rather than a
+failure. Conditions read mapped fields of parameters and results (including
+nested fields and `result(...)->field` call notation), and literal constant
+multiplication is evaluated with the same restriction as parser/domain
+contracts; non-literal products are rejected fail-closed.
 
 `checkContract()` is the Pest API that assembles input generation,
 `sampledPhpCheck()` and `WitnessMinimizer` into a normal Pest test. It counts as
@@ -92,7 +101,12 @@ arguments do not satisfy `Requires`, the whole input is discarded; discarded
 inputs are counted in `details.discardedSamples` and shown as `Discarded:` /
 `Discarded input:` lines. `modelProof()` fails closed as `unsupported` when a
 contract contains such calls, because extra method calls have no translation to
-Lean.
+Lean. It also fails closed for mapped value-object contract types/field access
+(`reason = unsupported_value_object_in_condition`): value objects are checked
+only by running the method through `checkContract()`. Integer literal
+multiplication in scalar contracts is translated to Lean as linear arithmetic
+and proved by `omega`; non-literal multiplication is rejected before either
+path runs.
 
 ## Failures map to PHP source
 

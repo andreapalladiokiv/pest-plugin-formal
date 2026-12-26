@@ -6,6 +6,9 @@ namespace Pest\Formal\Contract;
 
 use InvalidArgumentException;
 use Pest\Formal\Domain\EnumValue;
+use Pest\Formal\Domain\MappedTypeKind;
+use Pest\Formal\Domain\ValueObjectMapping;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BinaryExpression;
@@ -13,9 +16,11 @@ use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\FieldAccessExpression;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchExpression;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Property\SatisfyingAssignmentSearch;
 use Pest\Formal\Semantics\DeclaredSemantics;
 
@@ -38,10 +43,11 @@ final class ContractInputGenerator
     public function __construct(
         private readonly SatisfyingAssignmentSearch $search = new SatisfyingAssignmentSearch(),
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
+        private readonly ?ValueObjectMappingRegistry $mappings = null,
     ) {}
 
     /**
-     * @return list<array<string, int|bool|\UnitEnum>>
+     * @return list<array<string, mixed>>
      */
     public function generate(
         MethodContract $contract,
@@ -50,6 +56,10 @@ final class ContractInputGenerator
     ): array {
         if ($randomSamples < 0) {
             throw new InvalidArgumentException('Random sample count must not be negative.');
+        }
+
+        if ($this->contractHasValueObjects($contract)) {
+            return $this->generateWithValueObjects($contract, $seed, $randomSamples);
         }
 
         $bindings = [];
@@ -125,6 +135,345 @@ final class ContractInputGenerator
         }
 
         return $results;
+    }
+
+    private function contractHasValueObjects(MethodContract $contract): bool
+    {
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function generateWithValueObjects(MethodContract $contract, int $seed, int $randomSamples): array
+    {
+        $mappings = $this->mappings ?? throw new InvalidArgumentException(
+            'Generating contract inputs for mapped value-object parameters requires a ValueObjectMappingRegistry.',
+        );
+        $bindings = [];
+        $leafBindings = [];
+
+        foreach ($contract->parameters as $parameter) {
+            $bindings[] = new VariableBinding(
+                $parameter->name,
+                $parameter->type,
+                $parameter->span,
+                $parameter->enumClass,
+                $parameter->valueObjectClass,
+            );
+
+            if ($parameter->type === ExpressionType::ValueObject) {
+                $this->collectLeafBindings(
+                    $parameter->name,
+                    (string) $parameter->valueObjectClass,
+                    $parameter->span,
+                    $mappings,
+                    $leafBindings,
+                );
+
+                continue;
+            }
+
+            $leafBindings[] = new VariableBinding(
+                $parameter->name,
+                $parameter->type,
+                $parameter->span,
+                $parameter->enumClass,
+            );
+        }
+
+        $assumption = $this->conjunction(array_map(
+            static fn(ContractClause $clause): Expression => $clause->expression,
+            $contract->requires,
+        ));
+        $property = new PropertySpecification(
+            name: 'contract inputs for ' . $contract->target(),
+            bindings: $bindings,
+            assumption: $assumption,
+            conclusion: new BooleanLiteral(true),
+        );
+        $flattenedAssumption = $this->flattenExpression($assumption);
+        $searchProperty = new PropertySpecification(
+            name: 'contract inputs for ' . $contract->target(),
+            bindings: $leafBindings,
+            assumption: $flattenedAssumption,
+            conclusion: new BooleanLiteral(true),
+        );
+        $literals = [];
+        $this->collectIntegerLiterals($flattenedAssumption, $literals);
+        $pools = [];
+
+        foreach ($leafBindings as $leaf) {
+            $pool = $this->candidatePool($leaf, $literals);
+
+            if (str_contains($leaf->name, '.') && $leaf->type === ExpressionType::Integer) {
+                $pool = array_values(array_filter(
+                    $pool,
+                    static fn(int|bool|\UnitEnum $value): bool => $value !== PHP_INT_MIN && $value !== PHP_INT_MAX,
+                ));
+            }
+
+            $pools[$leaf->name] = $pool;
+        }
+
+        $leafByName = [];
+
+        foreach ($leafBindings as $leaf) {
+            $leafByName[$leaf->name] = $leaf;
+        }
+
+        $foundFlat = [];
+
+        foreach ($this->search->findAll($searchProperty, limit: 32) as $found) {
+            $candidate = [];
+
+            foreach ($leafBindings as $leaf) {
+                $value = $found[$leaf->name] ?? null;
+                $normalized = $this->normalizeFoundValue($leaf, $value);
+
+                if ($normalized === null) {
+                    continue 2;
+                }
+
+                $candidate[$leaf->name] = $normalized;
+            }
+
+            $foundFlat[] = $candidate;
+        }
+
+        $baseline = $foundFlat[0] ?? null;
+        $results = [];
+        $seen = [];
+
+        foreach ($this->systematicCandidates($leafBindings, $pools, $baseline) as $flat) {
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+        }
+
+        for ($index = 0; $index < $randomSamples; $index++) {
+            $flat = [];
+
+            foreach ($leafBindings as $leaf) {
+                $flat[$leaf->name] = $this->randomValue(
+                    $leaf,
+                    $pools[$leaf->name],
+                    $seed,
+                    $index,
+                    ! str_contains($leaf->name, '.'),
+                );
+            }
+
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+        }
+
+        foreach ($foundFlat as $flat) {
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  list<VariableBinding>  $leafBindings
+     */
+    private function collectLeafBindings(
+        string $prefix,
+        string $class,
+        ?\Pest\Formal\Expression\SourceSpan $span,
+        ValueObjectMappingRegistry $mappings,
+        array &$leafBindings,
+    ): void {
+        $mapping = $mappings->mapping($class);
+
+        if ($mapping === null) {
+            throw new InvalidArgumentException("Value-object type {$class} is not explicitly mapped; register a ValueObjectMapping before generating inputs.");
+        }
+
+        foreach ($mapping->fields as $field) {
+            $path = $prefix . '.' . $field->name;
+
+            if ($field->type->kind === MappedTypeKind::ValueObject) {
+                $this->collectLeafBindings($path, (string) $field->type->className, $span, $mappings, $leafBindings);
+
+                continue;
+            }
+
+            $leafBindings[] = new VariableBinding(
+                $path,
+                $this->expressionTypeFor($field->type->kind, "{$class}.{$field->name}"),
+                $span,
+                $field->type->kind === MappedTypeKind::Enum ? $field->type->className : null,
+            );
+        }
+    }
+
+    private function expressionTypeFor(MappedTypeKind $kind, string $field): ExpressionType
+    {
+        return match ($kind) {
+            MappedTypeKind::Integer => ExpressionType::Integer,
+            MappedTypeKind::Boolean => ExpressionType::Boolean,
+            MappedTypeKind::Enum => ExpressionType::Enum,
+            MappedTypeKind::ValueObject => throw new InvalidArgumentException("Mapped field {$field} is not a scalar or enum leaf."),
+        };
+    }
+
+    private function flattenExpression(Expression $expression): Expression
+    {
+        if ($expression instanceof FieldAccessExpression) {
+            return new VariableReference(
+                $this->flattenedPath($expression),
+                $expression->type,
+                $expression->span(),
+                $expression->enumClass,
+                $expression->valueObjectClass,
+            );
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return new BinaryExpression(
+                $expression->operator,
+                $this->flattenExpression($expression->left),
+                $this->flattenExpression($expression->right),
+                $expression->span(),
+            );
+        }
+
+        if ($expression instanceof MatchExpression) {
+            $arms = [];
+
+            foreach ($expression->arms as $arm) {
+                $arms[] = new \Pest\Formal\Expression\MatchArm(
+                    $arm->cases,
+                    $this->flattenExpression($arm->result),
+                    $arm->span,
+                );
+            }
+
+            return new MatchExpression(
+                $this->flattenExpression($expression->subject),
+                $arms,
+                $expression->span,
+            );
+        }
+
+        if ($expression instanceof VariableReference && $expression->type === ExpressionType::ValueObject) {
+            throw new InvalidArgumentException(
+                "Value-object parameter \${$expression->name} cannot be used without mapped field access in Requires.",
+            );
+        }
+
+        return $expression;
+    }
+
+    private function flattenedPath(Expression $expression): string
+    {
+        if ($expression instanceof VariableReference) {
+            return $expression->name;
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            return $this->flattenedPath($expression->object) . '.' . $expression->fieldName;
+        }
+
+        throw new InvalidArgumentException('Requires field access must be rooted at a contract parameter.');
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @param  list<array<string, mixed>>  $results
+     * @param  array<string, true>  $seen
+     */
+    private function acceptFlatIfSatisfies(
+        MethodContract $contract,
+        PropertySpecification $property,
+        array $flat,
+        ValueObjectMappingRegistry $mappings,
+        array &$results,
+        array &$seen,
+    ): void {
+        $sample = [];
+
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject) {
+                $sample[$parameter->name] = $this->buildValueObjectArray(
+                    (string) $parameter->valueObjectClass,
+                    $parameter->name,
+                    $flat,
+                    $mappings,
+                );
+
+                continue;
+            }
+
+            if (! array_key_exists($parameter->name, $flat)) {
+                return;
+            }
+
+            $sample[$parameter->name] = $flat[$parameter->name];
+        }
+
+        try {
+            $normalized = ContractSampleNormalizer::normalize($contract, $sample, $mappings);
+        } catch (InvalidArgumentException) {
+            return;
+        }
+
+        $key = json_encode(ContractSampleNormalizer::printableAssignments($normalized), JSON_THROW_ON_ERROR);
+
+        if (isset($seen[$key])) {
+            return;
+        }
+
+        $replay = $this->semantics->tryReplay($property, $normalized);
+
+        if ($replay->error !== null || ! $replay->assumptionSatisfied) {
+            return;
+        }
+
+        $seen[$key] = true;
+        $results[] = $sample;
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @return array<string, mixed>
+     */
+    private function buildValueObjectArray(
+        string $class,
+        string $prefix,
+        array $flat,
+        ValueObjectMappingRegistry $mappings,
+    ): array {
+        $mapping = $mappings->mapping($class);
+
+        if (! $mapping instanceof ValueObjectMapping) {
+            throw new InvalidArgumentException("Value-object type {$class} is not explicitly mapped.");
+        }
+
+        $fields = [];
+
+        foreach ($mapping->fields as $field) {
+            $path = $prefix . '.' . $field->name;
+
+            if ($field->type->kind === MappedTypeKind::ValueObject) {
+                $fields[$field->name] = $this->buildValueObjectArray((string) $field->type->className, $path, $flat, $mappings);
+
+                continue;
+            }
+
+            if (! array_key_exists($path, $flat)) {
+                throw new InvalidArgumentException("Missing generated value for mapped field {$path}.");
+            }
+
+            $fields[$field->name] = $flat[$path];
+        }
+
+        return $fields;
     }
 
     /**
@@ -256,8 +605,13 @@ final class ContractInputGenerator
     /**
      * @param  list<int|bool|\UnitEnum>  $pool
      */
-    private function randomValue(VariableBinding $binding, array $pool, int $seed, int $sample): int|bool|\UnitEnum
-    {
+    private function randomValue(
+        VariableBinding $binding,
+        array $pool,
+        int $seed,
+        int $sample,
+        bool $allowExtremes = true,
+    ): int|bool|\UnitEnum {
         if ($binding->type === ExpressionType::Boolean) {
             return $this->deterministicIndex($seed, "{$sample}:{$binding->name}:bool", 2) === 1;
         }
@@ -266,7 +620,7 @@ final class ContractInputGenerator
             return $pool[$this->deterministicIndex($seed, "{$sample}:{$binding->name}:enum", count($pool))];
         }
 
-        $mode = $this->deterministicIndex($seed, "{$sample}:{$binding->name}:mode", 4);
+        $mode = $this->deterministicIndex($seed, "{$sample}:{$binding->name}:mode", $allowExtremes ? 4 : 2);
 
         if ($mode === 0) {
             return $pool[$this->deterministicIndex($seed, "{$sample}:{$binding->name}:pool", count($pool))];

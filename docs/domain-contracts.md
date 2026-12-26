@@ -61,7 +61,13 @@ Validation resolves:
   enum ... (incompatible operand types)` with the expression's file, line and
   column. Loose comparisons, casts, strings/floats, implicit conversions,
   unknown variables, unsupported calls and malformed finite `match` expressions
-  (including empty `match` clauses) fail closed as well. Unqualified class names
+  (including empty `match` clauses) fail closed as well.
+- constant multiplication: `*` is accepted only when one operand is an
+  integer literal constant (`$x * 100`, `100 * $x`, `-2 * $x`), matching the
+  symbolic parser, `DeclaredSemantics` and `checkContract()`; variable-times-
+  variable products such as `$a * $b` are rejected fail-closed with
+  `unsupported_operator` and a source location. The same rule is documented in
+  [contracts.md](contracts.md#multiplication-by-a-constant-decision). Unqualified class names
   in contract attributes resolve only through imports or the declaring
   namespace, never through an implicit global fallback. Contract attributes on
   trait methods are resolved from the trait declaration when a class uses that
@@ -79,6 +85,26 @@ method, clauses, resolved parameter/result types and every diagnostic;
 The standalone [`examples/ledger/`](../examples/ledger/) project applies the
 same adapter and optional PHPStan rule to nested ledger value objects and a
 failing contract fixture.
+
+## What running the method checks and what it does not
+
+Domain contract validation (`DomainContractResolver`, `DomainContractValidator`,
+`domainContract()`, the optional PHPStan rule) is **static validation only**:
+it checks that clause names, mapped fields, enum cases, call arity/argument
+types and operand types agree with the method signature and registered
+`ValueObjectMapping`. It never executes the method.
+
+`checkContract()` is the part that **runs the method**: for methods taking or
+returning mapped value objects it generates field values, builds real objects
+through the mapped constructor or factory, calls the method for real, checks
+`Ensures` over mapped parameter/result fields, discards constructor/factory-
+refused input combinations (counted and shown), shrinks a failing input field
+by field (recursively for nested value objects) and shows the readable failure.
+It remains finite sampled PHP evidence, not a proof: it does not cover
+ungenerated inputs, does not prove the method body, and value-object conditions
+do not go to Lean (`modelProof()` fails closed). See
+[contracts.md](contracts.md#value-object-contracts) for the full mapping,
+factory/accessor and `withInputs()` semantics.
 
 ## Pest adapter
 
@@ -149,10 +175,12 @@ repository fixtures they are listed in `bootstrapFiles`).
 - **In scope:** validating contract attribute expression references against
   method parameter/result types, explicit enum cases, mapped value-object
   fields, and strict operand compatibility before Lean is invoked.
-- **Out of scope:** this rule does not prove theorems, generate Lean, translate
-  PHP method bodies (ADR 0001 no-go), typecheck method implementations, infer
-  implicit conversions, or discover mappings automatically. Use Pest Formal's
-  property/method-contract APIs for proof evidence and ordinary PHPStan rules
+- **Out of scope:** this rule does not prove theorems, generate Lean, execute
+  or run methods, translate PHP method bodies (ADR 0001 no-go), typecheck
+  method implementations, infer implicit conversions, or discover mappings
+  automatically. It validates the contract references only; use
+  `checkContract()` for sampled execution over value objects and Pest Formal's
+  property/method-contract APIs for proof evidence, and ordinary PHPStan rules
   for general PHP type checking. PHPStan column precision is carried in the
   diagnostic message; PHPStan's JSON/table error location is file and line.
 

@@ -9,9 +9,13 @@ use InvalidArgumentException;
 use Pest\Formal\Counterexample\MinimizationBudget;
 use Pest\Formal\Counterexample\MinimizationResult;
 use Pest\Formal\Counterexample\WitnessMinimizer;
+use Pest\Formal\Domain\MappedTypeKind;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use Pest\Formal\Domain\ValueObjectValue;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
+use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\VariableBinding;
@@ -37,12 +41,30 @@ use ReflectionMethod;
  */
 final class ContractChecker
 {
+    private readonly MethodContractDiscovery $discovery;
+
+    private readonly ContractInputGenerator $generator;
+
+    private readonly ContractEvidenceReporter $reporter;
+
+    private readonly WitnessMinimizer $minimizer;
+
+    private readonly ?ValueObjectMappingRegistry $mappings;
+
     public function __construct(
-        private readonly MethodContractDiscovery $discovery = new MethodContractDiscovery(),
-        private readonly ContractInputGenerator $generator = new ContractInputGenerator(),
-        private readonly ContractEvidenceReporter $reporter = new ContractEvidenceReporter(),
-        private readonly WitnessMinimizer $minimizer = new WitnessMinimizer(),
-    ) {}
+        ?MethodContractDiscovery $discovery = null,
+        ?ContractInputGenerator $generator = null,
+        ?ContractEvidenceReporter $reporter = null,
+        ?WitnessMinimizer $minimizer = null,
+        ?ValueObjectMappingRegistry $mappings = null,
+    ) {
+        $effectiveMappings = $mappings ?? $discovery?->mappings();
+        $this->mappings = $effectiveMappings;
+        $this->discovery = $discovery ?? new MethodContractDiscovery(mappings: $effectiveMappings);
+        $this->generator = $generator ?? new ContractInputGenerator(mappings: $effectiveMappings);
+        $this->reporter = $reporter ?? new ContractEvidenceReporter(mappings: $effectiveMappings);
+        $this->minimizer = $minimizer ?? new WitnessMinimizer();
+    }
 
     /**
      * @param  array<array-key, mixed>  $extraInputs
@@ -88,7 +110,7 @@ final class ContractChecker
                 throw new InvalidArgumentException("checkContract() extra input at index {$index} must be an associative array of parameter assignments.");
             }
 
-            $samples[] = ContractSampleNormalizer::normalize($contract, $input);
+            $samples[] = ContractSampleNormalizer::normalize($contract, $input, $this->mappings);
         }
 
         $inputCount = count($samples);
@@ -181,9 +203,13 @@ final class ContractChecker
         $rawAssignments = is_array($failure) && is_array($failure['assignments'] ?? null)
             ? $failure['assignments']
             : [];
-        $normalized = ContractSampleNormalizer::normalize($contract, $rawAssignments);
+        $normalized = ContractSampleNormalizer::normalize($contract, $rawAssignments, $this->mappings);
         $originalKind = is_array($failure) ? ($failure['kind'] ?? null) : null;
         $originalClause = is_array($failure) ? ($failure['clause'] ?? null) : null;
+
+        if ($this->contractHasValueObjectParameters($contract)) {
+            return $this->minimizeValueObjectFailure($contract, $method, $normalized, $seed, $originalKind, $originalClause);
+        }
 
         $bindings = [];
         $requires = [];
@@ -253,6 +279,251 @@ final class ContractChecker
             new MinimizationBudget(2000),
             $preserve,
         );
+    }
+
+    private function contractHasValueObjectParameters(MethodContract $contract): bool
+    {
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function valueObjectRegistry(): ValueObjectMappingRegistry
+    {
+        if ($this->mappings === null) {
+            throw new InvalidArgumentException(
+                'checkContract() with mapped value-object parameters requires a ValueObjectMappingRegistry.',
+            );
+        }
+
+        return $this->mappings;
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     */
+    private function minimizeValueObjectFailure(
+        MethodContract $contract,
+        Closure $method,
+        array $normalized,
+        int $seed,
+        mixed $originalKind,
+        mixed $originalClause,
+    ): MinimizationResult {
+        $registry = $this->valueObjectRegistry();
+        [$flatOriginal, $leafBindings] = $this->flattenAssignments($contract, $normalized, $registry);
+        $property = new PropertySpecification(
+            name: 'checkContract failure for ' . $contract->target(),
+            bindings: $leafBindings,
+            assumption: new BooleanLiteral(true),
+            conclusion: new BooleanLiteral(false),
+        );
+        $witness = Witness::forProperty(
+            $property,
+            $flatOriginal,
+            new ReproducibilityMetadata(
+                generator: 'pest-formal-check-contract',
+                targetPlatform: PhpTargetPlatform::TARGET,
+                seed: $seed,
+                options: ['contract' => $contract->fingerprint()],
+            ),
+        );
+
+        $preserve = function (array $trial, SemanticReplay $replay) use (
+            $contract,
+            $method,
+            $registry,
+            $originalKind,
+            $originalClause,
+        ): bool {
+            $sample = $this->unflattenAssignments($contract, $trial, $registry);
+            $trialEvidence = $this->reporter->sampledPhpCheck($contract, $method, [$sample]);
+
+            if ($trialEvidence->status !== VerificationOutcomeStatus::Refuted) {
+                return false;
+            }
+
+            $trialFailure = $trialEvidence->details['failure'] ?? [];
+
+            if (! is_array($trialFailure)) {
+                return false;
+            }
+
+            if ($originalKind !== null && ($trialFailure['kind'] ?? null) !== $originalKind) {
+                return false;
+            }
+
+            if ($originalClause !== null && ($trialFailure['clause'] ?? null) !== $originalClause) {
+                return false;
+            }
+
+            return true;
+        };
+
+        $minimized = $this->minimizer->minimize(
+            $property,
+            $witness,
+            new MinimizationBudget(2000),
+            $preserve,
+        );
+
+        return new MinimizationResult(
+            original: $minimized->original,
+            minimized: $minimized->minimized,
+            originalValues: $this->unflattenAssignments($contract, $minimized->originalValues, $registry),
+            minimizedValues: $this->unflattenAssignments($contract, $minimized->minimizedValues, $registry),
+            attempts: $minimized->attempts,
+            maxAttempts: $minimized->maxAttempts,
+            improved: $minimized->improved,
+            budgetExhausted: $minimized->budgetExhausted,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     * @return array{array<string, int|bool|\UnitEnum>, list<VariableBinding>}
+     */
+    private function flattenAssignments(
+        MethodContract $contract,
+        array $assignments,
+        ValueObjectMappingRegistry $registry,
+    ): array {
+        $flat = [];
+        $bindings = [];
+
+        foreach ($contract->parameters as $parameter) {
+            $value = $assignments[$parameter->name] ?? null;
+
+            if ($parameter->type === ExpressionType::ValueObject) {
+                if (! $value instanceof ValueObjectValue) {
+                    throw new \InvalidArgumentException("Sample parameter \${$parameter->name} is not a mapped value-object value.");
+                }
+
+                $this->flattenValueObject($parameter->name, $value, $flat, $bindings);
+
+                continue;
+            }
+
+            $flat[$parameter->name] = $value;
+            $bindings[] = new VariableBinding(
+                $parameter->name,
+                $parameter->type,
+                $parameter->span,
+                $parameter->enumClass,
+            );
+        }
+
+        return [$flat, $bindings];
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @param  list<VariableBinding>  $bindings
+     */
+    private function flattenValueObject(string $prefix, ValueObjectValue $value, array &$flat, array &$bindings): void
+    {
+        foreach ($value->mapping->fields as $field) {
+            $path = $prefix . '.' . $field->name;
+            $item = $value->fields[$field->name] ?? null;
+
+            if ($field->type->kind === MappedTypeKind::ValueObject) {
+                if (! $item instanceof ValueObjectValue) {
+                    throw new \InvalidArgumentException("Mapped nested field {$path} is not a mapped value-object value.");
+                }
+
+                $this->flattenValueObject($path, $item, $flat, $bindings);
+
+                continue;
+            }
+
+            if (! is_int($item) && ! is_bool($item) && ! $item instanceof \UnitEnum) {
+                throw new \InvalidArgumentException("Mapped field {$path} has an unsupported value.");
+            }
+
+            $flat[$path] = $item;
+            $bindings[] = new VariableBinding(
+                $path,
+                $this->expressionTypeFor($field->type->kind, $path),
+                null,
+                $field->type->kind === MappedTypeKind::Enum ? $field->type->className : null,
+            );
+        }
+    }
+
+    private function expressionTypeFor(MappedTypeKind $kind, string $path): ExpressionType
+    {
+        return match ($kind) {
+            MappedTypeKind::Integer => ExpressionType::Integer,
+            MappedTypeKind::Boolean => ExpressionType::Boolean,
+            MappedTypeKind::Enum => ExpressionType::Enum,
+            MappedTypeKind::ValueObject => throw new \InvalidArgumentException("Mapped nested field {$path} is not a scalar or enum leaf."),
+        };
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @return array<string, mixed>
+     */
+    private function unflattenAssignments(
+        MethodContract $contract,
+        array $flat,
+        ValueObjectMappingRegistry $registry,
+    ): array {
+        $sample = [];
+
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject) {
+                $sample[$parameter->name] = $this->unflattenValueObject(
+                    (string) $parameter->valueObjectClass,
+                    $parameter->name,
+                    $flat,
+                    $registry,
+                );
+
+                continue;
+            }
+
+            $sample[$parameter->name] = $flat[$parameter->name] ?? null;
+        }
+
+        return $sample;
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @return array<string, mixed>
+     */
+    private function unflattenValueObject(
+        string $class,
+        string $prefix,
+        array $flat,
+        ValueObjectMappingRegistry $registry,
+    ): array {
+        $mapping = $registry->mapping($class);
+
+        if ($mapping === null) {
+            throw new \InvalidArgumentException("No value-object mapping is registered for {$class}.");
+        }
+
+        $fields = [];
+
+        foreach ($mapping->fields as $field) {
+            $path = $prefix . '.' . $field->name;
+
+            if ($field->type->kind === MappedTypeKind::ValueObject) {
+                $fields[$field->name] = $this->unflattenValueObject((string) $field->type->className, $path, $flat, $registry);
+
+                continue;
+            }
+
+            $fields[$field->name] = $flat[$path] ?? null;
+        }
+
+        return $fields;
     }
 
     /**

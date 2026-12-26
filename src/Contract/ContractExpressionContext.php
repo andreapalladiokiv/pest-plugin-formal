@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Contract;
 
+use Closure;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\SourceSpan;
@@ -26,6 +28,10 @@ final readonly class ContractExpressionContext
         public array $parameters,
         public ExpressionType $resultType,
         public ?string $resultEnumClass = null,
+        public ?string $resultValueObjectClass = null,
+        public ?ValueObjectMappingRegistry $mappings = null,
+        /** @var (Closure(string): string)|null */
+        public ?Closure $classNameResolver = null,
     ) {}
 
     /**
@@ -47,6 +53,7 @@ final readonly class ContractExpressionContext
             type: $this->resultType,
             enumClass: $this->resultEnumClass,
             span: $span,
+            valueObjectClass: $this->resultValueObjectClass,
         );
     }
 }

@@ -122,6 +122,7 @@ final readonly class MethodContract
                     'name' => $parameter->name,
                     'type' => $parameter->type->value,
                     'enumClass' => $parameter->enumClass,
+                    'valueObjectClass' => $parameter->valueObjectClass,
                     'location' => $parameter->span->describe(),
                 ],
                 $this->parameters,
@@ -129,6 +130,7 @@ final readonly class MethodContract
             'result' => [
                 'type' => $this->result->type->value,
                 'enumClass' => $this->result->enumClass,
+                'valueObjectClass' => $this->result->valueObjectClass,
                 'location' => $this->result->span->describe(),
             ],
             'requires' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->requires),

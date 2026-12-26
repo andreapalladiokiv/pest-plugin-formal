@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Contract;
 
+use Pest\Formal\Domain\ClassSourceLocator;
 use Pest\Formal\Domain\FiniteEnum;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
 use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\SymbolicExpressionParser;
 use Pest\Formal\Expression\Expression;
@@ -35,8 +37,15 @@ final class MethodContractDiscovery
         private readonly SourceMethodLocator $locator = new SourceMethodLocator(),
         private readonly SymbolicExpressionParser $symbolic = new SymbolicExpressionParser(),
         private readonly ContractExpressionParser $attributeExpressions = new ContractExpressionParser(),
+        private readonly ?ValueObjectMappingRegistry $mappings = null,
     ) {
         $this->registry = $registry ?? ContractRegistry::default();
+    }
+
+
+    public function mappings(): ?ValueObjectMappingRegistry
+    {
+        return $this->mappings;
     }
 
     public function discover(string $class, string $method): MethodContract
@@ -45,8 +54,10 @@ final class MethodContractDiscovery
         $source = $located->source;
         $requestedClass = ltrim($class, '\\');
 
-        [$parameters, $parameterBindings] = $this->resolveParameters($located);
-        $result = $this->resolveResult($located);
+        $mappings = $this->mappings ?? new ValueObjectMappingRegistry();
+        $classNameResolver = $this->classNameResolver($located, $source->className);
+        [$parameters, $parameterBindings] = $this->resolveParameters($located, $mappings);
+        $result = $this->resolveResult($located, $mappings);
         $requiresEnvironment = new VariableEnvironment($parameterBindings);
         $ensuresEnvironment = new VariableEnvironment($parameterBindings);
         $requiresContext = new ContractExpressionContext(
@@ -55,6 +66,9 @@ final class MethodContractDiscovery
             parameters: $parameterBindings,
             resultType: $result->type,
             resultEnumClass: $result->enumClass,
+            resultValueObjectClass: $result->valueObjectClass,
+            mappings: $mappings,
+            classNameResolver: $classNameResolver,
         );
         $ensuresContext = new ContractExpressionContext(
             kind: ContractClauseKind::Ensures,
@@ -62,6 +76,9 @@ final class MethodContractDiscovery
             parameters: $parameterBindings,
             resultType: $result->type,
             resultEnumClass: $result->enumClass,
+            resultValueObjectClass: $result->valueObjectClass,
+            mappings: $mappings,
+            classNameResolver: $classNameResolver,
         );
 
         $pestClauses = $this->uniqueClauses($this->pestClauses(
@@ -121,9 +138,50 @@ final class MethodContractDiscovery
     }
 
     /**
+     * @return \Closure(string): string
+     */
+    private function classNameResolver(LocatedMethod $located, string $requestedClass): \Closure
+    {
+        $declaringClass = $located->classNode->namespacedName?->toString() ?? $requestedClass;
+        $imports = [];
+
+        try {
+            $locatedClass = (new ClassSourceLocator())->locate($declaringClass);
+            $imports = $locatedClass->imports;
+        } catch (\Throwable) {
+            $imports = [];
+        }
+
+        $position = strrpos($declaringClass, '\\');
+        $namespace = $position === false ? '' : substr($declaringClass, 0, $position);
+
+        return static function (string $raw) use ($imports, $namespace, $declaringClass): string {
+            $raw = trim($raw);
+
+            if (str_starts_with($raw, '\\')) {
+                return ltrim($raw, '\\');
+            }
+
+            if (strcasecmp($raw, 'self') === 0 || strcasecmp($raw, 'static') === 0) {
+                return $declaringClass;
+            }
+
+            $parts = explode('\\', $raw, 2);
+            $first = strtolower($parts[0]);
+            $rest = $parts[1] ?? null;
+
+            if (isset($imports[$first])) {
+                return $imports[$first] . ($rest !== null ? '\\' . $rest : '');
+            }
+
+            return $namespace === '' ? $raw : $namespace . '\\' . $raw;
+        };
+    }
+
+    /**
      * @return array{list<ContractParameter>, list<VariableBinding>}
      */
-    private function resolveParameters(LocatedMethod $located): array
+    private function resolveParameters(LocatedMethod $located, ValueObjectMappingRegistry $mappings): array
     {
         $parameters = [];
         $bindings = [];
@@ -141,36 +199,41 @@ final class MethodContractDiscovery
                 throw new ParseException($paramSpan, "Contract parameter \${$name} must not be a reference, variadic or have a default value.");
             }
 
-            [$type, $enumClass] = $this->resolveType($located, $param->type, $paramSpan, "parameter \${$name}");
-            $parameters[] = new ContractParameter($name, $type, $paramSpan, $enumClass);
-            $bindings[] = new VariableBinding($name, $type, $paramSpan, $enumClass);
+            [$type, $enumClass, $valueObjectClass] = $this->resolveType($located, $param->type, $paramSpan, "parameter \${$name}", $mappings);
+            $parameters[] = new ContractParameter($name, $type, $paramSpan, $enumClass, $valueObjectClass);
+            $bindings[] = new VariableBinding($name, $type, $paramSpan, $enumClass, $valueObjectClass);
         }
 
         return [$parameters, $bindings];
     }
 
-    private function resolveResult(LocatedMethod $located): ContractResult
+    private function resolveResult(LocatedMethod $located, ValueObjectMappingRegistry $mappings): ContractResult
     {
         $methodSpan = $this->nodeSpan($located, $located->methodNode);
-        [$type, $enumClass] = $this->resolveType($located, $located->methodNode->returnType, $methodSpan, 'return value');
+        [$type, $enumClass, $valueObjectClass] = $this->resolveType($located, $located->methodNode->returnType, $methodSpan, 'return value', $mappings);
         $returnType = $located->methodNode->returnType;
         $span = $returnType !== null ? $this->nodeSpan($located, $returnType) : $methodSpan;
 
-        return new ContractResult($type, $span, $enumClass);
+        return new ContractResult($type, $span, $enumClass, $valueObjectClass);
     }
 
     /**
-     * @return array{ExpressionType, ?string}
+     * @return array{ExpressionType, ?string, ?string}
      */
-    private function resolveType(LocatedMethod $located, mixed $typeNode, SourceSpan $fallbackSpan, string $subject): array
-    {
+    private function resolveType(
+        LocatedMethod $located,
+        mixed $typeNode,
+        SourceSpan $fallbackSpan,
+        string $subject,
+        ValueObjectMappingRegistry $mappings,
+    ): array {
         if ($typeNode instanceof Identifier) {
             return match ($typeNode->toString()) {
-                'int' => [ExpressionType::Integer, null],
-                'bool' => [ExpressionType::Boolean, null],
+                'int' => [ExpressionType::Integer, null, null],
+                'bool' => [ExpressionType::Boolean, null, null],
                 default => throw new ParseException(
                     $this->nodeSpan($located, $typeNode),
-                    "Unsupported contract {$subject} type {$typeNode->toString()}; only int, bool and finite enum types are supported (value objects are not supported yet).",
+                    "Unsupported contract {$subject} type {$typeNode->toString()}; only int, bool and finite enum types are supported without an explicit mapping (mapped value objects use a class type).",
                 ),
             };
         }
@@ -181,23 +244,29 @@ final class MethodContractDiscovery
             if (enum_exists($resolved)) {
                 $enum = FiniteEnum::fromClass($resolved);
 
-                return [ExpressionType::Enum, $enum->class];
+                return [ExpressionType::Enum, $enum->class, null];
             }
 
             if (class_exists($resolved)) {
-                throw new ParseException(
-                    $this->nodeSpan($located, $typeNode),
-                    "Unsupported contract {$subject} type {$resolved}; value-object contract types are not supported yet (only int, bool and finite enum types are supported).",
-                );
+                $mapping = $mappings->mapping($resolved);
+
+                if ($mapping === null) {
+                    throw new ParseException(
+                        $this->nodeSpan($located, $typeNode),
+                        "Unsupported contract {$subject} type {$resolved}; value-object contract types require an explicit ValueObjectMapping registered with the checker/discovery (only int, bool and finite enum types are supported without mappings).",
+                    );
+                }
+
+                return [ExpressionType::ValueObject, null, $mapping->class];
             }
 
             throw new ParseException(
                 $this->nodeSpan($located, $typeNode),
-                "Unsupported contract {$subject} type {$resolved}; only int, bool and finite enum types are supported.",
+                "Unsupported contract {$subject} type {$resolved}; only int, bool and finite enum types are supported (or explicitly mapped value objects).",
             );
         }
 
-        throw new ParseException($fallbackSpan, "Contract {$subject} must have a declared int, bool or finite enum type; union, nullable, missing and other types are not supported.");
+        throw new ParseException($fallbackSpan, "Contract {$subject} must have a declared int, bool, finite enum or mapped value-object type; union, nullable, missing and other types are not supported.");
     }
 
     /**

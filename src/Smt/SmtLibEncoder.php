@@ -119,6 +119,7 @@ final readonly class SmtLibEncoder
             return match ($expression->operator) {
                 BinaryOperator::Add => "(+ {$left} {$right})",
                 BinaryOperator::Subtract => "(- {$left} {$right})",
+                BinaryOperator::Multiply => "(* {$left} {$right})",
                 default => throw new InvalidArgumentException("Unsupported integer operator: {$expression->operator->value}"),
             };
         }

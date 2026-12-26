@@ -830,6 +830,32 @@ final readonly class SatisfyingAssignmentSearch
             ];
         }
 
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::Multiply) {
+            $leftLiteral = $expression->left instanceof IntegerLiteral ? BigInteger::fromInt($expression->left->value) : null;
+            $rightLiteral = $expression->right instanceof IntegerLiteral ? BigInteger::fromInt($expression->right->value) : null;
+
+            if ($leftLiteral !== null && $rightLiteral !== null) {
+                return [
+                    'constant' => $leftLiteral->multiply($rightLiteral),
+                    'coefficients' => [],
+                ];
+            }
+
+            if ($leftLiteral !== null) {
+                $form = $this->linearForm($expression->right, $bindings);
+
+                return $form === null ? null : $this->scaleLinear($form, $leftLiteral);
+            }
+
+            if ($rightLiteral !== null) {
+                $form = $this->linearForm($expression->left, $bindings);
+
+                return $form === null ? null : $this->scaleLinear($form, $rightLiteral);
+            }
+
+            return null;
+        }
+
         if (! $expression instanceof BinaryExpression
             || ($expression->operator !== BinaryOperator::Add && $expression->operator !== BinaryOperator::Subtract)) {
             return null;
@@ -845,6 +871,24 @@ final readonly class SatisfyingAssignmentSearch
         return $expression->operator === BinaryOperator::Add
             ? $this->addLinear($left, $right)
             : $this->subtractLinear($left, $right);
+    }
+
+    /**
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $form
+     * @return array{constant: BigInteger, coefficients: array<string, BigInteger>}
+     */
+    private function scaleLinear(array $form, BigInteger $factor): array
+    {
+        $coefficients = [];
+
+        foreach ($form['coefficients'] as $name => $coefficient) {
+            $coefficients[$name] = $coefficient->multiply($factor);
+        }
+
+        return [
+            'constant' => $form['constant']->multiply($factor),
+            'coefficients' => $coefficients,
+        ];
     }
 
     /**

@@ -68,9 +68,12 @@ if (! function_exists(__NAMESPACE__ . '\contract')) {
      * on the model-only path.
      * @api
      */
-    function contract(string $class, string $method): PendingContract
-    {
-        return new PendingContract($class, $method, ContractRegistry::default());
+    function contract(
+        string $class,
+        string $method,
+        ?ValueObjectMappingRegistry $mappings = null,
+    ): PendingContract {
+        return new PendingContract($class, $method, ContractRegistry::default(), $mappings);
     }
 }
 
@@ -90,8 +93,9 @@ if (! function_exists(__NAMESPACE__ . '\checkContract')) {
         string $method,
         ?int $seed = null,
         array $inputs = [],
+        ?ValueObjectMappingRegistry $mappings = null,
     ): PendingContractCheck {
-        $definition = new ContractCheckDefinition($class, $method);
+        $definition = new ContractCheckDefinition($class, $method, mappings: $mappings);
 
         if ($seed !== null) {
             $definition->seed($seed);

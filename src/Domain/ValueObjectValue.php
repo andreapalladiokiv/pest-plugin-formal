@@ -76,12 +76,162 @@ final readonly class ValueObjectValue
         $values = [];
 
         foreach ($mapping->fields as $field) {
+            if ($field->accessor !== null) {
+                $accessor = $field->accessor;
+
+                if (! $reflection->hasMethod($accessor)) {
+                    throw new DomainDefinitionException(
+                        $mapping->span,
+                        "Mapped field {$field->name} on {$mapping->class} refers to unknown accessor method {$accessor}().",
+                    );
+                }
+
+                $method = $reflection->getMethod($accessor);
+
+                if (! $method->isPublic() || $method->getNumberOfRequiredParameters() > 0) {
+                    throw new DomainDefinitionException(
+                        $mapping->span,
+                        "Accessor method {$accessor}() for mapped field {$field->name} on {$mapping->class} must be a public method with no required parameters.",
+                    );
+                }
+
+                $values[$field->name] = $method->invoke($object);
+
+                continue;
+            }
+
+            if (! $reflection->hasProperty($field->property)) {
+                throw new DomainDefinitionException(
+                    $mapping->span,
+                    "Mapped field {$field->name} on {$mapping->class} refers to unknown property \${$field->property} and no accessor method.",
+                );
+            }
+
             $property = $reflection->getProperty($field->property);
             $property->setAccessible(true);
             $values[$field->name] = $property->getValue($object);
         }
 
         return self::of($mapping, $values, $registry);
+    }
+
+    /**
+     * Builds the runtime PHP object from this structural value through the
+     * mapping's factory or the mapped class constructor.
+     */
+    public function toObject(?ValueObjectMappingRegistry $registry = null): object
+    {
+        $values = [];
+
+        foreach ($this->mapping->fields as $field) {
+            if (! array_key_exists($field->name, $this->fields)) {
+                throw new DomainDefinitionException(
+                    $field->span,
+                    "Missing mapped field {$field->name} for value object {$this->mapping->class}.",
+                );
+            }
+
+            $value = $this->fields[$field->name];
+
+            if ($field->type->kind === MappedTypeKind::ValueObject) {
+                $targetClass = (string) $field->type->className;
+
+                if ($value instanceof self) {
+                    if (strcasecmp($value->mapping->class, $targetClass) !== 0) {
+                        throw new DomainDefinitionException(
+                            $field->span,
+                            "Field {$field->name} on {$this->mapping->class} expects value object {$targetClass}, got {$value->mapping->class}.",
+                        );
+                    }
+
+                    $values[$field->name] = $value->toObject($registry);
+
+                    continue;
+                }
+
+                if (is_object($value) && is_a($value, $targetClass)) {
+                    $values[$field->name] = $value;
+
+                    continue;
+                }
+
+                throw new DomainDefinitionException(
+                    $field->span,
+                    "Field {$field->name} on {$this->mapping->class} expects mapped value object {$targetClass}; got "
+                    . get_debug_type($value) . ' without implicit conversion.',
+                );
+            }
+
+            $values[$field->name] = $value;
+        }
+
+        $ordered = array_map(
+            static fn(ValueObjectField $field): mixed => $values[$field->name],
+            $this->mapping->fields,
+        );
+
+        if ($this->mapping->factoryClosure !== null) {
+            $object = ($this->mapping->factoryClosure)(...$ordered);
+        } elseif ($this->mapping->factoryMethod !== null) {
+            $factory = [$this->mapping->class, $this->mapping->factoryMethod];
+
+            if (! is_callable($factory)) {
+                throw new DomainDefinitionException(
+                    $this->mapping->span,
+                    "Factory method {$this->mapping->class}::{$this->mapping->factoryMethod}() is not callable.",
+                );
+            }
+
+            $object = \Closure::fromCallable($factory)(...$ordered);
+        } else {
+            /** @var class-string $class */
+            $class = $this->mapping->class;
+            $reflection = new ReflectionClass($class);
+            $constructor = $reflection->getConstructor();
+
+            if ($constructor === null) {
+                if ($this->mapping->fields !== []) {
+                    throw new DomainDefinitionException(
+                        $this->mapping->span,
+                        "Value object {$this->mapping->class} has no constructor; declare a factory in the mapping.",
+                    );
+                }
+
+                $object = $reflection->newInstance();
+            } else {
+                $byProperty = [];
+
+                foreach ($this->mapping->fields as $field) {
+                    $byProperty[$field->property] = $values[$field->name];
+                }
+
+                $arguments = [];
+
+                foreach ($constructor->getParameters() as $parameter) {
+                    $name = $parameter->getName();
+
+                    if (! array_key_exists($name, $byProperty)) {
+                        throw new DomainDefinitionException(
+                            $this->mapping->span,
+                            "Constructor parameter \${$name} of {$this->mapping->class} is not covered by the explicit value-object mapping.",
+                        );
+                    }
+
+                    $arguments[] = $byProperty[$name];
+                }
+
+                $object = $reflection->newInstanceArgs($arguments);
+            }
+        }
+
+        if (! is_object($object) || ! is_a($object, $this->mapping->class)) {
+            throw new DomainDefinitionException(
+                $this->mapping->span,
+                "Construction of mapped value object {$this->mapping->class} returned " . get_debug_type($object) . '.',
+            );
+        }
+
+        return $object;
     }
 
     public function get(string $field): mixed

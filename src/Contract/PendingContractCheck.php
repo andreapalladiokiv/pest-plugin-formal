@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Contract;
 
+use Pest\Formal\Domain\ValueObjectMapping;
+use Pest\Formal\Domain\ValueObjectMappingRegistry;
 use Pest\PendingCalls\TestCall;
 
 /**
@@ -84,6 +86,20 @@ final class PendingContractCheck
     public function input(array $input): self
     {
         return $this->addInput($input);
+    }
+
+    public function mapping(ValueObjectMapping $mapping): self
+    {
+        $this->definition->mapping($mapping);
+
+        return $this;
+    }
+
+    public function mappings(ValueObjectMappingRegistry $mappings): self
+    {
+        $this->definition->mappings($mappings);
+
+        return $this;
     }
 
     public function check(): ContractCheckResult
