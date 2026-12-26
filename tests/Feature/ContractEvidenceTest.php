@@ -824,3 +824,24 @@ PHP;
     expect($documentation)->toContain('body');
     expect($documentation)->toContain('Failure location');
 });
+
+it('runs the README attribute contract as it is written there', function (): void {
+    $readme = (string) file_get_contents(Tools::root() . '/README.md');
+    $section = substr($readme, (int) strpos($readme, '## Contracts in attributes'));
+    preg_match_all('/```php\n(.*?)```/s', $section, $blocks);
+    [$class, $test] = $blocks[1];
+
+    $directory = Tools::buildDirectory('readme-attribute-contract');
+    $file = $directory . '/ReadmeAttributeContract.php';
+    $check = str_replace("it('subtracts as its contract says', function () {", 'return function (): void {', $test);
+    $check = preg_replace('/\}\);\s*$/', '};', $check);
+    file_put_contents($file, "<?php\n\ndeclare(strict_types=1);\n\nnamespace ReadmeAttributeContract;\n\n{$class}\n{$check}\n");
+
+    $run = require $file;
+    expect($run)->toBeInstanceOf(Closure::class);
+    $run();
+
+    file_put_contents($file, str_replace(['namespace ReadmeAttributeContract', 'return $a - $b;'], ['namespace ReadmeBrokenContract', 'return $a + $b;'], (string) file_get_contents($file)));
+    $broken = require $file;
+    expect($broken)->toThrow(ContractCheckFailed::class, 'postcondition');
+});
