@@ -9,6 +9,10 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
     $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
+    expect($composer['require-dev'])->toHaveKey('laravel/pint');
+    expect($composer['scripts'] ?? [])->toHaveKeys(['format', 'lint']);
+    expect((string) file_get_contents($root . '/pint.json'))->toContain('"preset": "per"');
+
     expect($workflow)->toContain("on:\n  push:\n  pull_request:\n")
         ->not->toContain('  release-1.0:')
         ->not->toMatch('/^    if:/m');
@@ -33,6 +37,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
 
     foreach ([
         'composer validate --strict --no-interaction',
+        'composer lint',
         'composer test:unit',
         'composer validate:manual',
         'php scripts/check-toolchain.php',

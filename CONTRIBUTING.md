@@ -34,6 +34,14 @@ accepted under the repository's [MIT license](LICENSE).
   Lean needed). Consumers opting into the optional domain-contract rule use
   PHPStan 2.x (`^2.1` in example fixtures, tested with 2.4.x). Optional pinned
   Z3 4.13.4 is never required.
+- Laravel Pint 1.33.x (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
+  preset in `pint.json` (`composer format` applies formatting, `composer lint`
+  checks it; both also cover the extensionless `bin/pest-formal`). Generated
+  directories (`vendor`, `build`, `.lake`, `.formal-cache`, `.phpunit.cache`)
+  are excluded; PHP examples and fixtures are formatted too. The intentional
+  same-line closure declaration in `tests/Feature/SymbolicParserTest.php` keeps
+  `no_multiple_statements_per_line` disabled file-locally with
+  `@php-cs-fixer-ignore` so its ambiguity diagnostic remains covered.
 
 ```bash
 composer install --no-interaction --prefer-dist
@@ -41,6 +49,7 @@ lake build Formal
 vendor/bin/pest --colors=never
 vendor/bin/pest --colors=never --exclude-group=lean   # fast non-Lean subset
 composer analyse
+composer lint
 ```
 
 Adversarial proof-audit fixtures and the clean manual fixture can be run
@@ -79,7 +88,8 @@ php fixtures/manual/validate.php
 - Keep PHP 8.4 compatibility (no 8.5-only syntax in runtime code).
 - Prefer explicit failure and diagnostics over silent fallbacks; never weaken a
   property or upgrade sampled/experimental evidence to a proof.
-- Run `composer analyse` and the relevant Pest tests before opening a change;
+- Format PHP with `composer format` and keep `composer lint` clean alongside
+  `composer analyse` and the relevant Pest tests before opening a change;
   maintainers run the full suite and release matrix before merging/publishing.
 
 ## Reporting issues and security

@@ -178,6 +178,9 @@ matrix on the final approved/tagged commit before any tag or publication.
   preparation are on `main` in `andreapalladiokiv/pest-plugin-formal`; no tag,
   GitHub release or registry publication was performed, and issue #33 was
   closed prematurely and needs reopening.
+- Laravel Pint 1.33.0 (`per` preset) style check: `composer lint` passed over
+  424 PHP files plus `bin/pest-formal` (exit `0`); `composer validate --strict`
+  passed with root dev also containing `laravel/pint ^1.33`.
 - **Not run locally:** PHP 8.5 compatibility matrix and remote GitHub Actions
   jobs (`self-verification-independent`, compatibility matrix, release-1-0,
   Z3-enabled main job, etc.). They are defined in `.github/workflows/ci.yml`
@@ -205,6 +208,7 @@ as part of this preparation.**
    composer validate --strict
    composer install --no-interaction --prefer-dist
    composer test:unit
+   composer lint
    lake build Formal
    vendor/bin/pest --colors=never
    php scripts/check-toolchain.php

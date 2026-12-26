@@ -11,6 +11,12 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Added Laravel Pint (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
+  preset in `pint.json`, `composer format` and `composer lint` scripts, a PHP
+  8.4 `static-analysis` CI style-check step, and README/CONTRIBUTING/quickstart
+  documentation; formatted repository PHP sources, examples and fixtures with
+  Pint (generated directories excluded and the intentional same-line closure
+  test annotated file-locally).
 - Added `satisfiedBy(array $assignments)` to `PendingProof`, `ProofDefinition`
   and `PropertySpecification` for an optional user-supplied candidate assignment
   for property assumptions; it is rechecked by `DeclaredSemantics`, never trusted

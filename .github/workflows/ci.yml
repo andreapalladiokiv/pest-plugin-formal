@@ -144,6 +144,9 @@ jobs:
       - name: Run PHPStan static analysis
         run: composer analyse
 
+      - name: Run Laravel Pint style check
+        run: composer lint
+
   self-verification-independent:
     name: Independent Lean self-verification manifest (clean build, no plugin/cache)
     runs-on: ubuntu-latest

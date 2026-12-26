@@ -63,13 +63,22 @@ composer install
 lake build Formal
 vendor/bin/pest
 composer analyse
+composer format
+composer lint
 ```
 
 `lake build Formal` compiles the pinned Lean library and smoke theorem
 `Formal.smoke : 2 + 2 = 4`. Static analysis runs PHPStan level 8 with strict
 rules from root `phpstan.neon` (`phpstan/phpstan ^2.4` +
 `phpstan/phpstan-strict-rules ^2.1`) over `src`, `bin/pest-formal` and
-`scripts`; it does not require Lean or a built `.lake` directory. Proof verification results are cached under
+`scripts`; it does not require Lean or a built `.lake` directory. Code style
+uses Laravel Pint (`laravel/pint ^1.33`) with the `per` (PER Coding Style)
+preset in `pint.json`; `composer format` applies it and `composer lint` checks
+it (including `bin/pest-formal`). Generated `vendor`, `build`, `.lake`,
+`.formal-cache` and `.phpunit.cache` directories are excluded, while PHP
+examples and fixtures are formatted too; the intentional same-line closure
+declaration in `tests/Feature/SymbolicParserTest.php` uses a file-local
+`@php-cs-fixer-ignore no_multiple_statements_per_line` annotation. Proof verification results are cached under
 `.formal-cache/`; see [caching.md](caching.md) for cache keys, incomplete-input
 bypass, cancellation and parallel-worker isolation.
 
@@ -164,6 +173,10 @@ Composer and Lean via elan, then:
   including real Lean proofs, the ledger PHPStan pass/fail fixtures, CLI report
   and counterexample replays, and mutation detection; see the [examples
   index](../README.md#examples).
+- runs the `static-analysis` job on PHP 8.4: validates Composer metadata,
+  runs PHPStan level 8 with strict rules (`composer analyse`), and enforces
+  Laravel Pint's PER style check (`composer lint`) over the PHP sources and
+  `bin/pest-formal`.
 - installs pinned Z3 4.13.4 in the main PHP 8.4 job and runs the opt-in SMT
   benchmark/adapter tests alongside solver-absent behavior tests.
 - runs the `workflow-lint` job: verifies the GitHub Actions workflow with

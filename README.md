@@ -184,17 +184,23 @@ translation is currently **no-go**; see
 
 Static analysis is configured in `phpstan.neon` at level 8 with
 `phpstan/phpstan ^2.4` and `phpstan/phpstan-strict-rules ^2.1` over `src`,
-`bin/pest-formal` and `scripts`, and does not require Lean:
+`bin/pest-formal` and `scripts`, and does not require Lean. Code style is
+enforced with Laravel Pint (`laravel/pint ^1.33`) using the `per` (PER Coding
+Style) preset configured in `pint.json`; generated `vendor`, `build`, `.lake`,
+`.formal-cache` and `.phpunit.cache` directories are excluded:
 
 ```bash
 composer install --no-interaction --prefer-dist
 composer analyse
+composer lint               # check PHP style with Pint
+composer format             # apply Pint formatting
 composer test:unit          # fast non-Lean subset
 vendor/bin/pest             # full Pest suite (requires Lean)
 ```
 
-CI runs `composer analyse` in its own PHP 8.4 job. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for the complete development workflow.
+CI runs `composer analyse` and `composer lint` in its own PHP 8.4
+static-analysis job. See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete
+development workflow.
 
 ## Examples
 
