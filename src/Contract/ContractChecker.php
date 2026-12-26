@@ -77,23 +77,53 @@ final class ContractChecker
     ): ContractCheckResult {
         $contract = $this->discovery->discover($class, $method);
 
-        return $this->checkContract(
-            $contract,
-            $this->methodCallable($class, $method),
-            $seed,
-            $extraInputs,
-        );
+        if (! class_exists($class) && ! enum_exists($class)) {
+            throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: class {$class} was not found.");
+        }
+
+        $reflectionMethod = new ReflectionMethod($class, $method);
+
+        if (! $reflectionMethod->isPublic()) {
+            throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: the method must be public.");
+        }
+
+        if ($reflectionMethod->isStatic()) {
+            /** @var callable $callable */
+            $callable = [$class, $method];
+
+            return $this->checkContract($contract, Closure::fromCallable($callable), $seed, $extraInputs);
+        }
+
+        $reflectionClass = new ReflectionClass($class);
+
+        if ($reflectionClass->isInterface() || $reflectionClass->isAbstract() || $reflectionClass->isTrait()) {
+            throw new ContractCheckRefused("Contract check for {$class}::{$method} refused: {$class} cannot be instantiated.");
+        }
+
+        $receiverMethod = static function (object $receiver, mixed ...$arguments) use ($method): mixed {
+            /** @var callable $callable */
+            $callable = [$receiver, $method];
+
+            return Closure::fromCallable($callable)(...$arguments);
+        };
+        $methodStub = static function (mixed ...$arguments) use ($class, $method): mixed {
+            throw new ContractCheckRefused("Contract check for {$class}::{$method} requires a receiver object for \$this.");
+        };
+
+        return $this->checkContract($contract, $methodStub, $seed, $extraInputs, $receiverMethod);
     }
 
     /**
      * @param  Closure(mixed...): mixed  $method
      * @param  array<array-key, mixed>  $extraInputs
+     * @param  (Closure(object, mixed...): mixed)|null  $receiverMethod
      */
     public function checkContract(
         MethodContract $contract,
         Closure $method,
         int $seed = ContractInputGenerator::DEFAULT_SEED,
         array $extraInputs = [],
+        ?Closure $receiverMethod = null,
     ): ContractCheckResult {
         if ($contract->ensures === []) {
             throw new ContractCheckRefused(sprintf(
@@ -127,11 +157,12 @@ final class ContractChecker
             null,
             $seed,
             $inputCount,
+            $receiverMethod,
         );
         $minimization = null;
 
         if ($evidence->status === VerificationOutcomeStatus::Refuted) {
-            $minimization = $this->minimizeFailure($contract, $method, $evidence, $seed);
+            $minimization = $this->minimizeFailure($contract, $method, $evidence, $seed, $receiverMethod);
             $evidence = $this->minimizedEvidence(
                 $contract,
                 $method,
@@ -140,6 +171,7 @@ final class ContractChecker
                 $extraAssumptions,
                 $seed,
                 $inputCount,
+                $receiverMethod,
             );
         }
 
@@ -198,17 +230,33 @@ final class ContractChecker
         Closure $method,
         ContractEvidence $evidence,
         int $seed,
+        ?Closure $receiverMethod = null,
     ): MinimizationResult {
         $failure = $evidence->details['failure'] ?? [];
         $rawAssignments = is_array($failure) && is_array($failure['assignments'] ?? null)
             ? $failure['assignments']
             : [];
         $normalized = ContractSampleNormalizer::normalize($contract, $rawAssignments, $this->mappings);
+        $receiver = ContractReceiver::forContract($contract, $this->mappings);
+
+        if ($receiver !== null && ! $receiver->isNontrivial()) {
+            unset($normalized[$receiver->sampleKey()]);
+        }
+
         $originalKind = is_array($failure) ? ($failure['kind'] ?? null) : null;
         $originalClause = is_array($failure) ? ($failure['clause'] ?? null) : null;
 
-        if ($this->contractHasValueObjectParameters($contract)) {
-            return $this->minimizeValueObjectFailure($contract, $method, $normalized, $seed, $originalKind, $originalClause);
+        if ($this->contractNeedsStructuredMinimization($contract, $receiver)) {
+            return $this->minimizeValueObjectFailure(
+                $contract,
+                $method,
+                $normalized,
+                $seed,
+                $originalKind,
+                $originalClause,
+                $receiver,
+                $receiverMethod,
+            );
         }
 
         $bindings = [];
@@ -249,8 +297,14 @@ final class ContractChecker
             $method,
             $originalKind,
             $originalClause,
+            $receiverMethod,
         ): bool {
-            $trialEvidence = $this->reporter->sampledPhpCheck($contract, $method, [$trial]);
+            $trialEvidence = $this->reporter->sampledPhpCheck(
+                $contract,
+                $method,
+                [$trial],
+                receiverMethod: $receiverMethod,
+            );
 
             if ($trialEvidence->status !== VerificationOutcomeStatus::Refuted) {
                 return false;
@@ -281,8 +335,12 @@ final class ContractChecker
         );
     }
 
-    private function contractHasValueObjectParameters(MethodContract $contract): bool
+    private function contractNeedsStructuredMinimization(MethodContract $contract, ?ContractReceiver $receiver): bool
     {
+        if ($receiver !== null && ($receiver->isEnum || $receiver->hasFields())) {
+            return true;
+        }
+
         foreach ($contract->parameters as $parameter) {
             if ($parameter->type === ExpressionType::ValueObject) {
                 return true;
@@ -290,17 +348,6 @@ final class ContractChecker
         }
 
         return false;
-    }
-
-    private function valueObjectRegistry(): ValueObjectMappingRegistry
-    {
-        if ($this->mappings === null) {
-            throw new InvalidArgumentException(
-                'checkContract() with mapped value-object parameters requires a ValueObjectMappingRegistry.',
-            );
-        }
-
-        return $this->mappings;
     }
 
     /**
@@ -313,9 +360,11 @@ final class ContractChecker
         int $seed,
         mixed $originalKind,
         mixed $originalClause,
+        ?ContractReceiver $receiver = null,
+        ?Closure $receiverMethod = null,
     ): MinimizationResult {
-        $registry = $this->valueObjectRegistry();
-        [$flatOriginal, $leafBindings] = $this->flattenAssignments($contract, $normalized, $registry);
+        $registry = $this->mappings ?? new ValueObjectMappingRegistry();
+        [$flatOriginal, $leafBindings] = $this->flattenAssignments($contract, $normalized, $registry, $receiver);
         $property = new PropertySpecification(
             name: 'checkContract failure for ' . $contract->target(),
             bindings: $leafBindings,
@@ -339,9 +388,16 @@ final class ContractChecker
             $registry,
             $originalKind,
             $originalClause,
+            $receiver,
+            $receiverMethod,
         ): bool {
-            $sample = $this->unflattenAssignments($contract, $trial, $registry);
-            $trialEvidence = $this->reporter->sampledPhpCheck($contract, $method, [$sample]);
+            $sample = $this->unflattenAssignments($contract, $trial, $registry, $receiver);
+            $trialEvidence = $this->reporter->sampledPhpCheck(
+                $contract,
+                $method,
+                [$sample],
+                receiverMethod: $receiverMethod,
+            );
 
             if ($trialEvidence->status !== VerificationOutcomeStatus::Refuted) {
                 return false;
@@ -374,8 +430,8 @@ final class ContractChecker
         return new MinimizationResult(
             original: $minimized->original,
             minimized: $minimized->minimized,
-            originalValues: $this->unflattenAssignments($contract, $minimized->originalValues, $registry),
-            minimizedValues: $this->unflattenAssignments($contract, $minimized->minimizedValues, $registry),
+            originalValues: $this->unflattenAssignments($contract, $minimized->originalValues, $registry, $receiver),
+            minimizedValues: $this->unflattenAssignments($contract, $minimized->minimizedValues, $registry, $receiver),
             attempts: $minimized->attempts,
             maxAttempts: $minimized->maxAttempts,
             improved: $minimized->improved,
@@ -391,9 +447,34 @@ final class ContractChecker
         MethodContract $contract,
         array $assignments,
         ValueObjectMappingRegistry $registry,
+        ?ContractReceiver $receiver = null,
     ): array {
         $flat = [];
         $bindings = [];
+
+        if ($receiver !== null && ($receiver->isEnum || $receiver->hasFields())) {
+            $receiverValue = $assignments[$receiver->sampleKey()] ?? null;
+
+            if ($receiver->isEnum) {
+                if (! $receiverValue instanceof \UnitEnum) {
+                    throw new \InvalidArgumentException('Sample receiver $this is not an enum case.');
+                }
+
+                $flat[$receiver->sampleKey()] = $receiverValue;
+                $bindings[] = new VariableBinding(
+                    $receiver->sampleKey(),
+                    ExpressionType::Enum,
+                    $contract->source->span,
+                    $receiver->class,
+                );
+            } else {
+                if (! $receiverValue instanceof ValueObjectValue) {
+                    throw new \InvalidArgumentException('Sample receiver $this is not a mapped value-object value.');
+                }
+
+                $this->flattenValueObject($receiver->sampleKey(), $receiverValue, $flat, $bindings);
+            }
+        }
 
         foreach ($contract->parameters as $parameter) {
             $value = $assignments[$parameter->name] ?? null;
@@ -472,8 +553,15 @@ final class ContractChecker
         MethodContract $contract,
         array $flat,
         ValueObjectMappingRegistry $registry,
+        ?ContractReceiver $receiver = null,
     ): array {
         $sample = [];
+
+        if ($receiver !== null && ($receiver->isEnum || $receiver->hasFields())) {
+            $sample[$receiver->sampleKey()] = $receiver->isEnum
+                ? ($flat[$receiver->sampleKey()] ?? null)
+                : $this->unflattenValueObject($receiver->class, $receiver->sampleKey(), $flat, $registry);
+        }
 
         foreach ($contract->parameters as $parameter) {
             if ($parameter->type === ExpressionType::ValueObject) {
@@ -503,7 +591,7 @@ final class ContractChecker
         array $flat,
         ValueObjectMappingRegistry $registry,
     ): array {
-        $mapping = $registry->mapping($class);
+        $mapping = ContractValueObjects::mappingFor($class, $registry);
 
         if ($mapping === null) {
             throw new \InvalidArgumentException("No value-object mapping is registered for {$class}.");
@@ -537,6 +625,7 @@ final class ContractChecker
         array $extraAssumptions,
         int $seed,
         int $inputCount,
+        ?Closure $receiverMethod = null,
     ): ContractEvidence {
         $finalEvidence = $this->reporter->sampledPhpCheck(
             $contract,
@@ -546,6 +635,7 @@ final class ContractChecker
             null,
             $seed,
             $inputCount,
+            $receiverMethod,
         );
 
         if ($finalEvidence->status !== VerificationOutcomeStatus::Refuted) {

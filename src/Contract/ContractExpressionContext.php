@@ -6,14 +6,17 @@ namespace Pest\Formal\Contract;
 
 use Closure;
 use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\SourceSpan;
+use Pest\Formal\Expression\ThisExpression;
 use Pest\Formal\Expression\VariableBinding;
 
 /**
  * Method signature information needed to parse the result call notation of a
- * contract clause, and the first closure parameter carrying the result.
+ * contract clause, the first closure parameter carrying the result, and the
+ * method receiver for `$this`, `self` and `static`.
  *
  * @internal
  */
@@ -33,6 +36,10 @@ final readonly class ContractExpressionContext
         public ?ValueObjectMappingRegistry $mappings = null,
         /** @var (Closure(string): string)|null */
         public ?Closure $classNameResolver = null,
+        public ?string $contractClass = null,
+        public bool $contractIsEnum = false,
+        public ?string $receiverVariableName = null,
+        public bool $thisSyntaxAllowed = true,
     ) {}
 
     /**
@@ -56,6 +63,51 @@ final readonly class ContractExpressionContext
             enumClass: $this->resultEnumClass,
             span: $span,
             valueObjectClass: $this->resultValueObjectClass,
+        );
+    }
+
+    public function receiverExpression(SourceSpan $span): ThisExpression
+    {
+        if ($this->isStatic) {
+            throw new ParseException(
+                $span,
+                "\$this is not available in static method " . (string) $this->contractClass . "::{$this->methodName}(); static methods have no receiver object.",
+            );
+        }
+
+        $class = $this->contractClass;
+
+        if ($class === null || $class === '') {
+            throw new ParseException($span, "\$this is only supported for contracts on a class or enum method.");
+        }
+
+        if ($this->contractIsEnum || enum_exists($class)) {
+            return new ThisExpression(type: ExpressionType::Enum, enumClass: $class, span: $span);
+        }
+
+        if (! class_exists($class)) {
+            throw new ParseException($span, "\$this refers to unknown class {$class}.");
+        }
+
+        return new ThisExpression(type: ExpressionType::ValueObject, valueObjectClass: $class, span: $span);
+    }
+
+    public function forClosure(?string $receiverVariableName): self
+    {
+        return new self(
+            kind: $this->kind,
+            methodName: $this->methodName,
+            parameters: $this->parameters,
+            resultType: $this->resultType,
+            isStatic: $this->isStatic,
+            resultEnumClass: $this->resultEnumClass,
+            resultValueObjectClass: $this->resultValueObjectClass,
+            mappings: $this->mappings,
+            classNameResolver: $this->classNameResolver,
+            contractClass: $this->contractClass,
+            contractIsEnum: $this->contractIsEnum,
+            receiverVariableName: $receiverVariableName,
+            thisSyntaxAllowed: false,
         );
     }
 }

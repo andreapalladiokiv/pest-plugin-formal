@@ -27,6 +27,7 @@ final readonly class FieldAccessExpression implements Expression
         ?string $enumClass = null,
         ?string $valueObjectClass = null,
         public ?SourceSpan $span = null,
+        public ?string $runtimeFieldName = null,
     ) {
         if (trim($fieldName) === '') {
             throw new InvalidArgumentException('Field access name must not be empty.');

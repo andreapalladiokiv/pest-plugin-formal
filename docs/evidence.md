@@ -69,7 +69,16 @@ Sampled checks evaluate preconditions and postconditions with
 `DeclaredSemantics` (unbounded mathematical integers, never PHP floating point)
 and execute the real PHP callable separately. Parameters and results may be
 `int`, `bool`, unit/backed enum cases (strict case identity) or explicitly
-mapped immutable value objects. Mapped value-object samples are normalized to
+mapped immutable value objects. For instance methods the receiver `$this` is
+also generated and evaluated: enum methods generate enum cases, mapped
+value-object receivers are built through the mapping constructor/factory, and
+other receivers use reflected class fields (private fields included). The
+receiver is normalized into the sample under the `$this` assignment key and
+evaluated as `ThisExpression`; a receiver construction refusal discards and
+counts the input like a parameter refusal. Non-readonly `$this->field` reads in
+`Ensures` are refused at discovery, domain validation/PHPStan and at runtime
+before samples run; only `readonly` fields are allowed there (Remember/Later is
+not implemented). Static methods have no receiver. Mapped value-object samples are normalized to
 structural values, constructed through the mapping constructor/factory for the
 real call, and read back through mapped properties/accessor methods for the
 result; constructor/factory refusals discard that input as a counted `Discarded
@@ -82,7 +91,12 @@ contracts; non-literal products are rejected fail-closed.
 `checkContract()` is the Pest API that assembles input generation,
 `sampledPhpCheck()` and `WitnessMinimizer` into a normal Pest test. It counts as
 `sampled_php_check` evidence in `ContractReport`, reports the seed and number
-of inputs, and never claims a universal proof. A contract without `Ensures`
+of inputs, and never claims a universal proof. For instance methods it shows
+the receiver in failures (`details.failure.receiver` and `$this` in printable
+assignments), includes receiver fields in minimization (`original` /
+`minimized` values under `$this`), and shrinks them as part of the input; enum
+receivers show the case name and mapped receivers show readable fields. Static
+methods need no receiver. A contract without `Ensures`
 is refused (`ContractCheckRefused`); zero inputs meeting `Requires` fails with
 a "Too few inputs" diagnostic rather than passing silently; exceptions and
 wrong result types (such as a `float` after overflow) are failures. A failing
@@ -102,8 +116,10 @@ inputs are counted in `details.discardedSamples` and shown as `Discarded:` /
 `Discarded input:` lines. `modelProof()` fails closed as `unsupported` when a
 contract contains such calls, because extra method calls have no translation to
 Lean. It also fails closed for mapped value-object contract types/field access
-(`reason = unsupported_value_object_in_condition`): value objects are checked
-only by running the method through `checkContract()`. Integer literal
+(`reason = unsupported_value_object_in_condition`) and for conditions that
+use the receiver `$this` (`reason = unsupported_receiver_in_condition`): value
+objects and receivers are checked only by running the method through
+`checkContract()`. Integer literal
 multiplication in scalar contracts is translated to Lean as linear arithmetic
 and proved by `omega`; non-literal multiplication is rejected before either
 path runs.
@@ -133,7 +149,8 @@ A failing evidence item's message includes:
   method declaration, for extraction rejections the exact offending AST node),
 - `Samples:` checked/passed/failed/skipped counters for sampled checks,
 - `Inputs:`, `Discarded:`, `Seed:` and `Calls:` fields for generated/seeded
-  checks, discarded inputs and every canonical/extra method call,
+  checks, discarded inputs (including receiver construction refusals) and every
+  canonical/extra method call; failures also name the receiver (`receiver ...`),
 - `Failed condition location:` the attribute/clause location where a condition
   failed.
 

@@ -43,6 +43,25 @@ final class PendingContract
         return $this;
     }
 
+    /**
+     * Declares the closure parameter that carries the method receiver, the
+     * object the method is called on (`$this` in attributes). The given name
+     * must not collide with a method parameter. In Requires closures it can
+     * appear wherever a parameter appears; in Ensures closures the first
+     * parameter remains the result and the receiver parameter follows it.
+     */
+    public function receiver(string $parameter = 'receiver'): self
+    {
+        $this->registry->setReceiver($this->class, $this->method, $parameter);
+
+        return $this;
+    }
+
+    public function withReceiver(string $parameter = 'receiver'): self
+    {
+        return $this->receiver($parameter);
+    }
+
     public function requires(Closure ...$conditions): self
     {
         foreach ($conditions as $condition) {

@@ -42,6 +42,12 @@ final class ExpressionCanonicalizer
             return self::resultMarker($expression->type, $expression->enumClass, $expression->valueObjectClass);
         }
 
+        if ($expression instanceof ThisExpression) {
+            return 'this:' . $expression->type->value
+                . ($expression->enumClass !== null ? ':' . $expression->enumClass : '')
+                . ($expression->valueObjectClass !== null ? ':' . $expression->valueObjectClass : '');
+        }
+
         if ($expression instanceof FieldAccessExpression) {
             return 'field:' . self::canonical($expression->object, $variableAliases) . '->' . $expression->fieldName
                 . ':' . $expression->type->value

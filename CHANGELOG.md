@@ -11,6 +11,34 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Receiver, `self` and `static` contract support (#64): `$this->field` reads
+  mapped fields (explicit `ValueObjectMapping`) or reflected class properties
+  including private fields in `Requires`/`Ensures`; `$this` in an enum method
+  is the case (`$this === self::Draft`, exhaustive `match ($this)`) and
+  contracts on enum methods are discovered, domain-validated/PHPStan-checked
+  and sampled-checked; `$this` in a static method is refused. Reading
+  `$this->field` in `Ensures` requires a `readonly` field and non-readonly
+  fields are refused with the ambiguous before/after reason until Remember
+  (Later) in discovery, domain validation/PHPStan and runtime checks.
+  `self::Case` and `self::CONSTANT` read enum cases and `int`/`bool`/enum class
+  constants (other constant types refused by name, unknown constants reported
+  as class constants rather than enum cases); `static::CONSTANT` is accepted
+  only for final classes/constants or enums and otherwise refused because a
+  subclass may change it. `self` parameters/returns and `static` returns
+  resolve the declaring/using class with strict types. Trait method contracts
+  resolve `$this`/`self`/`static` as the class using the trait in discovery,
+  domain contract validation/PHPStan and `checkContract()`. `checkContract()`
+  generates the receiver object/enum case (mapped receivers through mapping
+  constructor/factory), shows it in failures, counts/discards receiver
+  construction refusals and shrinks receiver fields as part of the input;
+  static methods need no receiver. `contract()` closures take the receiver
+  through an explicit named parameter declared with
+  `PendingContract::receiver()/withReceiver()` (default `receiver`), refuse
+  direct `$this` and parameter collisions, and keep the same fingerprint as
+  equivalent attributes. `modelProof()` fails closed for `$this` receiver
+  conditions (`unsupported_receiver_in_condition`). README, contracts,
+  domain-contracts, evidence, manual, API stability, release notes and tests
+  updated.
 - Value-object contract support for `checkContract()` (#63): methods taking and
   returning explicitly mapped immutable value objects can now be checked by
   running the real PHP method, with conditions reading mapped fields of

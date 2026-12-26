@@ -165,6 +165,21 @@ final readonly class DeclaredSemantics
             );
         }
 
+        if ($expression instanceof \Pest\Formal\Expression\ThisExpression) {
+            if (! array_key_exists(\Pest\Formal\Expression\ThisExpression::ASSIGNMENT_KEY, $environment)) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException("{$location}Receiver value \$this was not supplied for this contract condition.");
+            }
+
+            return $this->typedValue(
+                $environment[\Pest\Formal\Expression\ThisExpression::ASSIGNMENT_KEY],
+                $expression->type,
+                $expression->enumClass,
+                'Receiver $this',
+                $expression->valueObjectClass,
+            );
+        }
+
         if ($expression instanceof ResultExpression) {
             if (! array_key_exists(ResultExpression::ASSIGNMENT_KEY, $environment)) {
                 $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
@@ -197,7 +212,7 @@ final readonly class DeclaredSemantics
                 );
             }
 
-            $raw = $object->get($expression->fieldName);
+            $raw = $object->get($expression->runtimeFieldName ?? $expression->fieldName);
 
             return $this->fieldModelValue($expression, $raw);
         }
@@ -415,6 +430,18 @@ final readonly class DeclaredSemantics
                 BinaryOperator::Equal => $left->equals($right),
                 BinaryOperator::NotEqual => ! $left->equals($right),
                 default => throw new InvalidArgumentException("Unsupported enum operator {$expression->operator->value}."),
+            };
+        }
+
+        if (is_bool($left) || is_bool($right)) {
+            if (! is_bool($left) || ! is_bool($right)) {
+                throw new InvalidArgumentException("Operator {$expression->operator->value} requires Boolean operands.");
+            }
+
+            return match ($expression->operator) {
+                BinaryOperator::Equal => $left === $right,
+                BinaryOperator::NotEqual => $left !== $right,
+                default => throw new InvalidArgumentException("Unsupported Boolean operator {$expression->operator->value}."),
             };
         }
 

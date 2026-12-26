@@ -39,6 +39,7 @@ enum BinaryOperator: string
             self::Add, self::Subtract, self::Multiply => $left === ExpressionType::Integer && $right === ExpressionType::Integer,
             self::LessThan, self::LessOrEqual, self::GreaterThan, self::GreaterOrEqual => $left === ExpressionType::Integer && $right === ExpressionType::Integer,
             self::Equal, self::NotEqual => ($left === ExpressionType::Integer && $right === ExpressionType::Integer)
+                || ($left === ExpressionType::Boolean && $right === ExpressionType::Boolean)
                 || ($left === ExpressionType::Enum && $right === ExpressionType::Enum),
             self::And => $left === ExpressionType::Boolean && $right === ExpressionType::Boolean,
         };

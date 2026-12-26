@@ -25,5 +25,7 @@ final readonly class DomainContractCallContext
         public ?ResolvedType $resultType,
         public array $parameterTypes = [],
         public bool $isStatic = false,
+        public string $contractClass = '',
+        public bool $contractIsEnum = false,
     ) {}
 }

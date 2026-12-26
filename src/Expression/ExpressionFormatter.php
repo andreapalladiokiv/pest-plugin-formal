@@ -30,6 +30,10 @@ final class ExpressionFormatter
             return $expression->formatDeclaration();
         }
 
+        if ($expression instanceof ThisExpression) {
+            return '$this';
+        }
+
         if ($expression instanceof MethodCallExpression) {
             return $expression->formatDeclaration();
         }

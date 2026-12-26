@@ -65,6 +65,13 @@ final class LeanObligationGenerator
         $environment->check($property->conclusion);
         $enums = $this->referencedEnums($property);
 
+        if ($this->containsReceiverExpression($property->assumption)
+            || $this->containsReceiverExpression($property->conclusion)) {
+            throw new InvalidArgumentException(
+                'Conditions using $this (the method receiver) have no Lean translation in 1.0; use checkContract() sampled PHP checks instead.',
+            );
+        }
+
         $binders = [];
 
         foreach ($property->bindings as $binding) {
@@ -118,6 +125,46 @@ final class LeanObligationGenerator
             source: $source,
             hygienicNames: $names,
         );
+    }
+
+    private function containsReceiverExpression(Expression $expression): bool
+    {
+        if ($expression instanceof \Pest\Formal\Expression\ThisExpression) {
+            return true;
+        }
+
+        if ($expression instanceof \Pest\Formal\Expression\FieldAccessExpression) {
+            return $this->containsReceiverExpression($expression->object);
+        }
+
+        if ($expression instanceof \Pest\Formal\Expression\MethodCallExpression) {
+            foreach ($expression->arguments as $argument) {
+                if ($this->containsReceiverExpression($argument)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return $this->containsReceiverExpression($expression->left)
+                || $this->containsReceiverExpression($expression->right);
+        }
+
+        if ($expression instanceof MatchExpression) {
+            if ($this->containsReceiverExpression($expression->subject)) {
+                return true;
+            }
+
+            foreach ($expression->arms as $arm) {
+                if ($this->containsReceiverExpression($arm->result)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -244,6 +291,15 @@ final class LeanObligationGenerator
         }
 
         if ($expression instanceof BinaryExpression) {
+            if ($expression->left->type() === ExpressionType::Boolean
+                && in_array($expression->operator, [BinaryOperator::Equal, BinaryOperator::NotEqual], true)) {
+                $left = $this->leanProposition($expression->left, $names, $enums);
+                $right = $this->leanProposition($expression->right, $names, $enums);
+                $iff = "({$left} ↔ {$right})";
+
+                return $expression->operator === BinaryOperator::Equal ? $iff : "¬{$iff}";
+            }
+
             if ($expression->left->type() === ExpressionType::Enum) {
                 $left = $this->leanEnum($expression->left, $names, $enums);
                 $right = $this->leanEnum($expression->right, $names, $enums);

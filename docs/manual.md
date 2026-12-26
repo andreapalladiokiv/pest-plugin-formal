@@ -444,7 +444,21 @@ checkContract(Subtraction::class, 'sub')
 `checkContract()` also accepts named `seed:`, `inputs:` and `mappings:`
 arguments. Generated inputs are deterministic for a seed and include `0`, `1`,
 `-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires`,
-seeded combinations and bounded-search assignments. A contract without
+seeded combinations and bounded-search assignments. For instance methods it
+also generates the receiver object that the method is called on (every enum
+case for an enum method, mapped objects through the mapping constructor or
+factory, reflected fields otherwise), shows the receiver in failures, discards
+and counts receiver construction refusals, and shrinks receiver fields as part
+of the failing input; static methods need no receiver. Contracts on enum and
+trait methods work, trait contracts resolve `$this`, `self` and `static` as the
+class using the trait, and attributes read receiver fields (`$this->field`,
+including private fields; `Ensures` only for `readonly` fields until Remember
+is implemented), `self::Case`, `self::CONSTANT` and final/enum
+`static::CONSTANT`, plus `self`/`static` parameter and return types. In
+`contract()` closures pass the receiver with `->receiver('subject')` and use
+`$subject` in the closure; direct `$this` in a closure is refused because PHP
+would bind it to the test object. Equivalent closure and attribute contracts
+keep the same fingerprint. See [contracts.md](contracts.md#receiver-self-and-static). A contract without
 `Ensures` is refused, and too few inputs satisfying `Requires` fail the test
 instead of passing silently. On failure the output shows the seed, the
 minimized smallest failing input preserving the failure, the actual result, the
@@ -456,7 +470,8 @@ call the method with other arguments (`$this->add($a, $b) === $this->add($b, $a)
 `$this->normalize($this->normalize($x)) === $this->normalize($x)`,
 `$this->fee($a) <= $this->fee($a + 1)`); those
 calls run again and inputs whose call arguments violate `Requires` are
-discarded/counted. `modelProof()` refuses extra-call conditions.
+discarded/counted. `modelProof()` refuses extra-call conditions and conditions using `$this`
+(no Lean receiver model).
 
 For mapped immutable value objects (for example the `Money`/`Currency` example
 in [domain-types.md](domain-types.md)), pass a `ValueObjectMappingRegistry`

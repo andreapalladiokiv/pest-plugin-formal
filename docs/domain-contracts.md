@@ -53,6 +53,25 @@ Validation resolves:
 - parameter and result names against the exact method signature, including
   field access on a self-call result as in
   `$this->subtractSameCurrency($left, $right)->minorUnits`;
+- `$this` as the receiver: in an instance method `$this->field` resolves
+  through the explicit `ValueObjectMapping` when registered or through PHP
+  reflection for class properties (including private properties). A
+  non-readonly field read in `Ensures` is refused as `non_readonly_field`
+  because the value before and after the call is ambiguous until Remember
+  (Later); `Requires` may read it. `$this` in a static method is refused as
+  `static_receiver` naming `$this` and static. In an enum method `$this` is
+  the enum case, so `$this === self::Case` and exhaustive `match ($this)` are
+  valid; `$this->field` on an enum case is refused as `invalid_field_access`;
+- `self::Case` and `self::CONSTANT`/`static::CONSTANT`: enum cases,
+  `int`/`bool`/enum class constants are resolved; unsupported constant types
+  are refused by naming the class constant and type
+  (`unsupported_constant_type`), missing class constants as `unknown_constant`
+  (not an unknown enum case), and `static::CONSTANT` on a non-final class and
+  non-final constant as `static_constant_not_final` explaining that a subclass
+  may change it. Enum classes, final classes and final constants allow
+  `static::CONSTANT`. `self`/`static` parameter and return types resolve to the
+  declaring/using class (traits resolve `$this`, `self` and `static` as the
+  class that uses the trait) with strict value-object/enum types;
 - field access `$money->minorUnits` against the explicit `Money` mapping;
   a misspelled field reports `Unknown field minorUnit on value object ...;
   mapped fields: minorUnits, currency` at the field token inside the attribute
@@ -98,12 +117,18 @@ it checks that clause names, mapped fields, enum cases, call arity/argument
 types and operand types agree with the method signature and registered
 `ValueObjectMapping`. It never executes the method.
 
-`checkContract()` is the part that **runs the method**: for methods taking or
-returning mapped value objects it generates field values, builds real objects
-through the mapped constructor or factory, calls the method for real, checks
-`Ensures` over mapped parameter/result fields, discards constructor/factory-
-refused input combinations (counted and shown), shrinks a failing input field
-by field (recursively for nested value objects) and shows the readable failure.
+`checkContract()` is the part that **runs the method**: for instance methods it
+also generates the receiver object the method is called on (every enum case for
+an enum receiver; the mapped constructor/factory for a mapped value-object
+receiver; reflected fields otherwise), builds mapped parameter and receiver
+objects through their mappings/factories, calls the method for real, checks
+`Ensures` over mapped parameter/result and receiver fields, discards and counts
+constructor/factory-refused input combinations (including receiver refusals),
+shrinks the failing input field by field including receiver fields (recursively
+for nested value objects), and shows the receiver and readable failure. Static
+methods need no receiver. Domain validation itself remains static: it never
+executes the method and does not enforce the runtime receiver construction
+rules.
 It remains finite sampled PHP evidence, not a proof: it does not cover
 ungenerated inputs, does not prove the method body, and value-object conditions
 do not go to Lean (`modelProof()` fails closed). See
@@ -194,6 +219,10 @@ The repository runs real PHPStan processes in
 `tests/Feature/DomainContractValidationTest.php` and CI. The passing config
 `fixtures/domain/phpstan-passing.neon` exits `0`, while the invalid fixture
 exits `1` with four diagnostics:
+
+The issue #64 fixtures add enum, receiver, constant and trait cases in
+`fixtures/domain/Issue64Valid.php` and `fixtures/domain/Issue64Invalid.php`
+with `phpstan-issue64-valid.neon` and `phpstan-issue64-invalid.neon`.
 
 The passing Money contract uses `fixtures/domain/phpstan-passing.neon`:
 

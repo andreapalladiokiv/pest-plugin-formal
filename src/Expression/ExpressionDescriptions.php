@@ -25,6 +25,10 @@ final class ExpressionDescriptions
             return $expression->enumClass;
         }
 
+        if ($expression instanceof ThisExpression) {
+            return $expression->enumClass;
+        }
+
         if ($expression instanceof MethodCallExpression) {
             return $expression->enumClass;
         }
@@ -47,6 +51,10 @@ final class ExpressionDescriptions
         }
 
         if ($expression instanceof ResultExpression) {
+            return $expression->valueObjectClass;
+        }
+
+        if ($expression instanceof ThisExpression) {
             return $expression->valueObjectClass;
         }
 
@@ -106,6 +114,14 @@ final class ExpressionDescriptions
         }
 
         if ($expression instanceof ResultExpression) {
+            if ($expression->enumClass !== null) {
+                $classes[] = $expression->enumClass;
+            }
+
+            return;
+        }
+
+        if ($expression instanceof ThisExpression) {
             if ($expression->enumClass !== null) {
                 $classes[] = $expression->enumClass;
             }

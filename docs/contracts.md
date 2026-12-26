@@ -43,6 +43,82 @@ outside it:
    still refused. Attributes and closures state the same expression model and
    have the same fingerprint.
 
+## Receiver, `self` and `static`
+
+A contract belongs to its method's class, so it can read the receiver and the
+class members that PHP can name:
+
+- **`$this` and `$this->field`.** In an instance method of a class, `$this` is
+  the object the method is called on. `$this->field` reads a mapped field
+  (when an explicit `ValueObjectMapping` is registered) or a PHP class property
+  found through reflection, including **private** properties. Fields must have
+  a supported non-nullable `int`, `bool`, enum or value-object type; missing or
+  unsupported fields fail closed with the attribute's source location.
+- **`$this->field` in `Ensures`.** Reading a receiver field in `Ensures` is
+  accepted only when the field is `readonly`. For a non-readonly field the
+  value before the call and the value after the call are ambiguous, so it is
+  refused with a diagnostic that names the non-readonly field and states that
+  the value before the call cannot be named until Remember (Later). In
+  `Requires` a non-readonly field may be read. Discovery, the domain
+  resolver/PHPStan rule and runtime checks/`checkContract()` all enforce this.
+- **Enum methods.** In a method of an enum, `$this` is the enum case:
+  `$this === self::Draft` and exhaustive `match ($this) { ... }` both work.
+  Measurement methods of enums can carry contracts just like class methods.
+  Field access `$this->field` on an enum case is refused because an enum case
+  has no instance fields.
+- **Static methods.** `$this` in a static method is refused with a diagnostic
+  naming `$this` and explaining that a static method has no receiver object.
+- **`self` constants and cases.** `self::Case` names a case of the enum whose
+  method carries the contract. `self::CONSTANT` reads an `int`, `bool` or enum
+  constant of the class. Constants of other types (string, float, array,
+  object, null) are refused by naming the class constant and its type; an
+  unknown constant on a class is an unknown class constant, not an unknown
+  enum case.
+- **`static::CONSTANT`** is accepted only where it cannot differ from
+  `self::CONSTANT`: the class is `final`, the constant is `final`, or the
+  class is an enum. Otherwise it is refused with an explanation that a
+  subclass may change the constant; use `self::CONSTANT` or mark the class or
+  constant final.
+- **`self` and `static` as types.** `self` works as a parameter and return
+  type and `static` as a return type; both resolve to the declaring class (or
+  enum) with strict types. When the class is not explicitly mapped, reflection
+  supplies its fields for receiver/result reads and `checkContract()`.
+- **Traits.** A contract on a trait method resolves `$this`, `self` and
+  `static` as the class that uses the trait, including its fields and
+  constants. The same resolution is used by discovery, `domainContract()`/
+  PHPStan and `checkContract()`.
+
+### Receiver in `contract()` closures
+
+In a PHP closure `$this` is the test object, not the method receiver, so
+`contract()` passes the receiver through an explicit named closure parameter.
+Declare its name with `->receiver('subject')` (or `->withReceiver('subject')`;
+the default is `receiver`) on `PendingContract`:
+
+```php
+$contract = contract(Limits::class, 'withTolerance')
+    ->receiver('subject')
+    ->requires(fn ($subject, $percent) =>
+        $subject->used <= self::MAX_PERCENT && 0 <= $percent
+    )
+    ->ensures(fn ($r, $subject, $percent) =>
+        $r->amount === $subject->amount
+    )
+    ->discover();
+```
+
+The receiver parameter may appear anywhere in a `Requires` closure; in an
+`Ensures` closure the first parameter is still the result and the receiver
+follows it. The name must not collide with a method parameter; a collision is
+refused with a clear message telling you to choose another receiver name. Use
+of `$this` inside a `contract()` closure is refused with a diagnostic pointing
+to the receiver parameter API, because executing that closure would bind `$this`
+to the test object. The receiver parameter canonicalizes to the same typed
+expression as `$this` in attributes and `self::CONSTANT`/`static::CONSTANT`
+resolve the same way, so equivalent attribute and closure contracts keep the
+same fingerprint. Receiver method calls such as `$subject->fee($a + 1)` use
+the same call rules as `$this->fee($a + 1)`.
+
 ## Pest declarations
 
 ```php
@@ -234,9 +310,19 @@ shrunk field by field (recursively for nested value objects) while preserving
 the same failure; the minimized input, result and calls are shown readably with
 structural fields, not object identity hashes.
 
-What is checked and what is not: `checkContract()` checks the real method's
+What is checked and what is not: For an instance method `checkContract()` also generates the receiver object
+that the method is called on: enum receivers generate every enum case, mapped
+value-object receivers are constructed through the mapping constructor or
+factory, and other receivers use reflected fields. Receiver construction
+refusals are discarded and counted like parameter refusals, receiver fields are
+shown and shrunk as part of the failing input, and a failure shows the receiver
+readably (for example `receiver Money{minorUnits: 51, currency: Currency::USD}`
+or `receiver OrderState::Confirmed`). Static methods need no receiver. User
+inputs may supply the receiver under the `$this` assignment key when needed.
+
+`checkContract()` checks the real method's
 returned object and field values for every concrete input it runs, including
-conditions over mapped fields and extra method calls. It does **not** prove the
+conditions over mapped fields, receiver fields and extra method calls. It does **not** prove the
 method body, does not run ungenerated inputs, does not translate value-object
 conditions to Lean (`modelProof()` fails closed as `unsupported` with
 `reason = unsupported_value_object_in_condition`), and does not fix a contract
@@ -288,9 +374,11 @@ gives the same generated inputs; failure output always shows the seed.
   simpler than the code find more.
 - `checkContract()` is a finite test, not a proof. Proving the method's body is
   out of scope (ADR 0001), and `modelProof()` refuses conditions with extra
-  method calls or mapped value-object fields because they have no Lean
+  method calls, mapped value-object fields or `$this` receiver
+  (`reason = unsupported_receiver_in_condition`) because they have no Lean
   translation. Only integer literal multiplication is translatable to Lean;
-  non-literal products are rejected everywhere.
+  non-literal products are rejected everywhere. Remember (Later) and class
+  invariants are not part of 1.0.
 - PHP 64-bit integer semantics are real at runtime: overflow to `float`,
   exceptions and wrong result types are reported as failures even though the
   contract expression model uses unbounded mathematical integers.

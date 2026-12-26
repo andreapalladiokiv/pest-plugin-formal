@@ -32,6 +32,7 @@ final class ContractCallNotation
         string $methodName,
         array $parameterNames,
         bool $methodIsStatic = false,
+        ?string $receiverVariableName = null,
     ): ?string {
         if ($kind === ContractClauseKind::Requires) {
             $description = self::callDescription($call);
@@ -81,7 +82,11 @@ final class ContractCallNotation
 
             $calledName = $call->name->toString();
 
-            if (! $call->var instanceof Expr\Variable || $call->var->name !== 'this') {
+            $receiverMatches = $call->var instanceof Expr\Variable
+                && is_string($call->var->name)
+                && ($call->var->name === 'this' || ($receiverVariableName !== null && $call->var->name === $receiverVariableName));
+
+            if (! $receiverMatches) {
                 $receiver = $call->var instanceof Expr\Variable && is_string($call->var->name)
                     ? '$' . $call->var->name
                     : 'that expression';
@@ -173,13 +178,18 @@ final class ContractCallNotation
         string $methodName,
         array $parameterNames,
         bool $methodIsStatic = false,
+        ?string $receiverVariableName = null,
     ): bool {
-        return self::isOwnMethodCall($call, $methodName, $methodIsStatic)
+        return self::isOwnMethodCall($call, $methodName, $methodIsStatic, $receiverVariableName)
             && self::hasOwnParametersInOrder($call, $parameterNames);
     }
 
-    private static function isOwnMethodCall(Expr\CallLike $call, string $methodName, bool $methodIsStatic): bool
-    {
+    private static function isOwnMethodCall(
+        Expr\CallLike $call,
+        string $methodName,
+        bool $methodIsStatic,
+        ?string $receiverVariableName = null,
+    ): bool {
         if ($methodIsStatic) {
             return $call instanceof Expr\StaticCall
                 && $call->class instanceof Name
@@ -190,11 +200,15 @@ final class ContractCallNotation
 
         return $call instanceof Expr\MethodCall
             && $call->var instanceof Expr\Variable
-            && $call->var->name === 'this'
+            && is_string($call->var->name)
+            && ($call->var->name === 'this' || ($receiverVariableName !== null && $call->var->name === $receiverVariableName))
             && $call->name instanceof Identifier
             && strcasecmp($call->name->toString(), $methodName) === 0;
     }
 
+    /**
+     * @param  list<string>  $parameterNames
+     */
     /**
      * @param  list<string>  $parameterNames
      */

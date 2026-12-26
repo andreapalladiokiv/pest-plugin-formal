@@ -34,6 +34,7 @@ final class ContractSampleNormalizer
             throw new InvalidArgumentException('Sample must be an associative array of parameter assignments.');
         }
 
+        $receiver = ContractReceiver::forContract($contract, $registry);
         $known = [];
 
         foreach ($contract->parameters as $parameter) {
@@ -44,6 +45,12 @@ final class ContractSampleNormalizer
             }
         }
 
+        $receiverKey = $receiver?->sampleKey();
+
+        if ($receiverKey !== null) {
+            $known[$receiverKey] = true;
+        }
+
         foreach (array_keys($sample) as $name) {
             if (! is_string($name) || ! isset($known[$name])) {
                 throw new InvalidArgumentException('Sample contains unknown parameter: ' . (string) $name);
@@ -51,6 +58,16 @@ final class ContractSampleNormalizer
         }
 
         $normalized = [];
+
+        if ($receiver !== null && $receiverKey !== null) {
+            if (array_key_exists($receiverKey, $sample)) {
+                $normalized[$receiverKey] = $receiver->toModelValue($sample[$receiverKey], $registry);
+            } elseif ($receiver->isNontrivial()) {
+                throw new InvalidArgumentException('Sample is missing assignment for receiver $this.');
+            } else {
+                $normalized[$receiverKey] = $receiver->toModelValue([], $registry);
+            }
+        }
 
         foreach ($contract->parameters as $parameter) {
             $value = $sample[$parameter->name];
@@ -156,14 +173,18 @@ final class ContractSampleNormalizer
         ?ValueObjectMappingRegistry $registry,
         string $label,
     ): ValueObjectValue {
-        if ($registry === null) {
-            throw new InvalidArgumentException("{$label}: value-object type {$class} requires an explicit ValueObjectMappingRegistry.");
-        }
+        $mapping = $registry?->mapping($class) ?? ContractValueObjects::syntheticMapping($class);
 
-        try {
-            $mapping = $registry->require($class);
-        } catch (DomainDefinitionException $exception) {
-            throw new InvalidArgumentException("{$label}: {$exception->getMessage()}", 0, $exception);
+        if ($mapping === null) {
+            if ($registry === null) {
+                throw new InvalidArgumentException("{$label}: value-object type {$class} requires an explicit ValueObjectMappingRegistry.");
+            }
+
+            try {
+                $mapping = $registry->require($class);
+            } catch (DomainDefinitionException $exception) {
+                throw new InvalidArgumentException("{$label}: {$exception->getMessage()}", 0, $exception);
+            }
         }
 
         if ($value instanceof ValueObjectValue) {
@@ -186,7 +207,11 @@ final class ContractSampleNormalizer
             $value = $fields;
         } elseif (is_object($value) && is_a($value, $mapping->class)) {
             try {
-                return ValueObjectValue::fromObject($value, $registry, $mapping);
+                return ValueObjectValue::fromObject(
+                    $value,
+                    $registry ?? new ValueObjectMappingRegistry(),
+                    $mapping,
+                );
             } catch (DomainDefinitionException $exception) {
                 throw new InvalidArgumentException("{$label}: {$exception->getMessage()}", 0, $exception);
             }

@@ -6,6 +6,7 @@ namespace Pest\Formal\Domain\Contract;
 
 use Pest\Formal\Contract\ContractCallNotation;
 use Pest\Formal\Contract\ContractClauseKind;
+use Pest\Formal\Contract\ContractMemberResolver;
 use Pest\Formal\Contract\Ensures;
 use Pest\Formal\Contract\Requires;
 use Pest\Formal\Domain\ClassSourceLocator;
@@ -119,7 +120,7 @@ final class DomainContractResolver
                 continue;
             }
 
-            $type = $this->resolveTypeNode($located, $param->type, $paramSpan, "parameter \${$name}", $diagnostics);
+            $type = $this->resolveTypeNode($located, $param->type, $paramSpan, "parameter \${$name}", $diagnostics, 'parameter');
             $orderedParameterTypes[] = $type;
 
             if ($type !== null) {
@@ -139,7 +140,7 @@ final class DomainContractResolver
             );
         } else {
             $returnSpan = $this->locator->nodeSpan($located, $methodNode->returnType);
-            $resultType = $this->resolveTypeNode($located, $methodNode->returnType, $returnSpan, 'result', $diagnostics);
+            $resultType = $this->resolveTypeNode($located, $methodNode->returnType, $returnSpan, 'result', $diagnostics, 'result');
         }
 
         $requiresVariables = $variables;
@@ -208,6 +209,8 @@ final class DomainContractResolver
                     resultType: $resultType,
                     parameterTypes: $orderedParameterTypes,
                     isStatic: $methodNode->isStatic(),
+                    contractClass: $located->class,
+                    contractIsEnum: enum_exists($located->class),
                 );
                 $before = count($diagnostics);
                 $type = $this->resolveExpression(
@@ -268,8 +271,11 @@ final class DomainContractResolver
         SourceSpan $fallbackSpan,
         string $subject,
         array &$diagnostics,
+        string $kind = 'type',
     ): ?ResolvedType {
         $span = $this->locator->nodeSpan($located, $typeNode);
+        $selfType = false;
+        $isStaticKeyword = false;
 
         if ($typeNode instanceof Identifier) {
             $label = strtolower($typeNode->toString());
@@ -284,6 +290,8 @@ final class DomainContractResolver
 
             if ($label === 'self' || $label === 'static') {
                 $resolved = $located->class;
+                $selfType = true;
+                $isStaticKeyword = $label === 'static';
             } else {
                 $diagnostics[] = new DomainDiagnostic(
                     'unsupported_type',
@@ -294,9 +302,16 @@ final class DomainContractResolver
                 return null;
             }
         } elseif ($typeNode instanceof Name) {
-            $resolved = $typeNode instanceof \PhpParser\Node\Name\FullyQualified
-                ? ltrim($typeNode->toString(), '\\')
-                : $this->resolveClassName($typeNode->toString(), $located);
+            $raw = $typeNode->toString();
+            $lower = strtolower($raw);
+            $isSelfKeyword = $lower === 'self' || $lower === 'static';
+            $isStaticKeyword = $lower === 'static';
+            $selfType = $isSelfKeyword;
+            $resolved = $isSelfKeyword
+                ? $located->class
+                : ($typeNode instanceof \PhpParser\Node\Name\FullyQualified
+                    ? ltrim($raw, '\\')
+                    : $this->resolveClassName($raw, $located));
         } else {
             $diagnostics[] = new DomainDiagnostic(
                 'unsupported_type',
@@ -305,6 +320,20 @@ final class DomainContractResolver
             );
 
             return null;
+        }
+
+        if ($isStaticKeyword && $kind === 'parameter') {
+            $diagnostics[] = new DomainDiagnostic(
+                'unsupported_type',
+                "Contract {$subject} type static is unsupported; static is supported only as a return type and means the class whose object was called, use self for parameters.",
+                $span,
+            );
+
+            return null;
+        }
+
+        if ($selfType && enum_exists($located->class)) {
+            return ResolvedType::enum(FiniteEnum::fromClass($located->class)->class);
         }
 
         if (enum_exists($resolved)) {
@@ -317,6 +346,12 @@ final class DomainContractResolver
             $mapping = $this->registry->mapping($resolved);
 
             if ($mapping === null) {
+                if ($selfType) {
+                    $reflection = new \ReflectionClass($resolved);
+
+                    return ResolvedType::valueObject($reflection->getName());
+                }
+
                 $diagnostics[] = new DomainDiagnostic(
                     'unmapped_value_object',
                     "Type {$resolved} for {$subject} is not explicitly mapped; register a value-object mapping before validating domain contracts.",
@@ -420,6 +455,32 @@ final class DomainContractResolver
                 return null;
             }
 
+            if ($expression->name === 'this') {
+                if ($callContext->isStatic) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'static_receiver',
+                        "\$this is not available in static method {$callContext->contractClass}::{$callContext->methodName}(); static methods have no receiver object.",
+                        $span,
+                    );
+
+                    return null;
+                }
+
+                if ($callContext->contractClass === '') {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'static_receiver',
+                        '$this is only supported in a contract on a class or enum method.',
+                        $span,
+                    );
+
+                    return null;
+                }
+
+                return $callContext->contractIsEnum || enum_exists($callContext->contractClass)
+                    ? ResolvedType::enum(FiniteEnum::fromClass($callContext->contractClass)->class)
+                    : ResolvedType::valueObject($callContext->contractClass);
+            }
+
             if (! array_key_exists($expression->name, $variables)) {
                 $diagnostics[] = new DomainDiagnostic(
                     'unknown_variable',
@@ -435,35 +496,51 @@ final class DomainContractResolver
 
         if ($expression instanceof ClassConstFetch) {
             if (! $expression->class instanceof Name || ! $expression->name instanceof Identifier) {
-                $diagnostics[] = new DomainDiagnostic('unsupported_expression', 'Enum case references require a named finite enum class and case.', $span);
+                $diagnostics[] = new DomainDiagnostic('unsupported_expression', 'Class constants and enum cases require a named class or self/static and a constant name.', $span);
 
                 return null;
             }
 
-            $class = $this->resolveClassName($expression->class->toString(), $located);
-            $case = $expression->name->toString();
-
-            if (! enum_exists($class)) {
+            if ($expression->name->toString() === 'class') {
                 $diagnostics[] = new DomainDiagnostic(
-                    'unknown_enum',
-                    "Unsupported enum case {$class}::{$case}: {$class} is not a declared finite PHP enum.",
+                    'unsupported_constant',
+                    'ClassName::class is not a finite enum case or supported constant expression.',
                     $span,
                 );
 
                 return null;
             }
 
-            $enum = FiniteEnum::fromClass($class);
+            $rawClass = $expression->class->toString();
+            $lower = strtolower($rawClass);
+            $staticSyntax = false;
 
-            if (! $enum->hasCase($case)) {
-                $diagnostics[] = new DomainDiagnostic(
-                    'stale_enum_case',
-                    "Unknown enum case {$enum->class}::{$case}; declared cases: " . implode(', ', $enum->caseNames()) . '.',
-                    $span,
-                );
+            if ($lower === 'self' || $lower === 'static') {
+                $class = $callContext->contractClass;
+                $staticSyntax = $lower === 'static';
+            } else {
+                $class = $this->resolveClassName($rawClass, $located);
             }
 
-            return ResolvedType::enum($enum->class);
+            $constantName = $expression->name->toString();
+            $resolved = ContractMemberResolver::resolveConstant($class, $constantName, $staticSyntax);
+
+            if ($resolved->isError()) {
+                $diagnostics[] = new DomainDiagnostic(
+                    (string) $resolved->errorCode,
+                    (string) $resolved->errorMessage,
+                    $span,
+                );
+
+                return null;
+            }
+
+            return match ($resolved->type) {
+                \Pest\Formal\Expression\ExpressionType::Integer => ResolvedType::integer(),
+                \Pest\Formal\Expression\ExpressionType::Boolean => ResolvedType::boolean(),
+                \Pest\Formal\Expression\ExpressionType::Enum => ResolvedType::enum((string) $resolved->enumClass),
+                default => throw new \LogicException('Unexpected constant expression type.'),
+            };
         }
 
         if ($expression instanceof PropertyFetch) {
@@ -474,9 +551,20 @@ final class DomainContractResolver
             }
 
             $fieldName = $expression->name->toString();
+            $isReceiverThis = $expression->var instanceof Variable && $expression->var->name === 'this';
             $objectType = $this->resolveExpression($expression->var, $variables, $located, $baseOffset, $prefixLength, $diagnostics, $callContext);
 
             if ($objectType === null) {
+                return null;
+            }
+
+            if ($isReceiverThis && $objectType->kind === \Pest\Formal\Domain\Contract\ResolvedTypeKind::Enum) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'invalid_field_access',
+                    "Field access ->{$fieldName} is not supported on \$this in enum method {$callContext->contractClass}::{$callContext->methodName}(): \$this is an enum case, not an object with fields.",
+                    $span,
+                );
+
                 return null;
             }
 
@@ -490,29 +578,35 @@ final class DomainContractResolver
                 return null;
             }
 
-            $mapping = $this->registry->mapping($objectType->className);
+            $isEnsures = $callContext->kind === ContractClauseKind::Ensures;
+            $resolvedField = ContractMemberResolver::resolveField(
+                $objectType->className,
+                $fieldName,
+                $this->registry,
+                requireReadonly: $isReceiverThis && $isEnsures,
+                isReceiver: $isReceiverThis,
+                clauseIsEnsures: $isEnsures,
+            );
 
-            if ($mapping === null) {
+            if ($resolvedField->isError()) {
                 $diagnostics[] = new DomainDiagnostic(
-                    'unmapped_value_object',
-                    "No explicit value-object mapping is registered for {$objectType->className}.",
-                    $span,
+                    (string) $resolvedField->errorCode,
+                    (string) $resolvedField->errorMessage,
+                    in_array($resolvedField->errorCode, ['unknown_field', 'non_readonly_field'], true)
+                        ? $this->expressionSpan($expression->name, $located, $baseOffset, $prefixLength)
+                        : $span,
                 );
 
                 return null;
             }
 
-            if (! $mapping->hasField($fieldName)) {
-                $diagnostics[] = new DomainDiagnostic(
-                    'unknown_field',
-                    "Unknown field {$fieldName} on value object {$mapping->class}; mapped fields: " . implode(', ', $mapping->fieldNames()) . '.',
-                    $this->expressionSpan($expression->name, $located, $baseOffset, $prefixLength),
-                );
-
-                return null;
-            }
-
-            return ResolvedType::fromMappedType($mapping->field($fieldName)->type);
+            return match ($resolvedField->type) {
+                \Pest\Formal\Expression\ExpressionType::Integer => ResolvedType::integer(),
+                \Pest\Formal\Expression\ExpressionType::Boolean => ResolvedType::boolean(),
+                \Pest\Formal\Expression\ExpressionType::Enum => ResolvedType::enum((string) $resolvedField->enumClass),
+                \Pest\Formal\Expression\ExpressionType::ValueObject => ResolvedType::valueObject((string) $resolvedField->valueObjectClass),
+                default => throw new \LogicException('Unexpected field expression type.'),
+            };
         }
 
         if ($expression instanceof Scalar\Int_) {

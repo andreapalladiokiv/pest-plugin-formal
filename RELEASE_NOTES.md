@@ -65,6 +65,22 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
 
 ## Changes since 1.0.0-RC.1
 
+- Receiver, `self` and `static` contracts (#64): `$this->field` reads mapped or
+  reflected class properties including private fields (`Ensures` only for
+  `readonly` fields; non-readonly is refused with the ambiguous before/after
+  reason until Remember/Later), enum methods use `$this` as the enum case with
+  `self::Case` and exhaustive `match ($this)`, static methods refuse `$this`,
+  `self`/`static` constants (int/bool/enum only; other types refused by name)
+  and types work, `static::CONSTANT` is limited to final classes/constants or
+  enums, and trait contracts resolve `$this`/`self`/`static` as the class using
+  the trait. `checkContract()` generates and shows the receiver object/enum
+  case, builds mapped receivers through constructor/factory mappings, discards
+  and counts receiver construction refusals and shrinks receiver fields as part
+  of the input; `contract()` closures pass the receiver through a declared
+  `receiver()`/`withReceiver()` parameter (direct `$this` refused) with the
+  same fingerprint as attributes; `modelProof()` refuses receiver conditions
+  as `unsupported_receiver_in_condition`. Discovery, domain validation/PHPStan,
+  diagnostics, documentation and tests updated.
 - Removed development-machine paths from the package, tests, fixtures and
   documentation: the pre-freeze `Z3Solver::DEFAULT_BINARY` constant was
   removed, Z3 is resolved only via the constructor argument,

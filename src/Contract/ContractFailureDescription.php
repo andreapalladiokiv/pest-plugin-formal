@@ -36,6 +36,10 @@ final class ContractFailureDescription
             $base .= ' (' . (string) $failure['error'] . ')';
         }
 
+        if (isset($failure['receiver']) && is_string($failure['receiver']) && $failure['receiver'] !== '') {
+            $base .= '; receiver ' . $failure['receiver'];
+        }
+
         if (isset($failure['clause']) && ($failure['kind'] ?? null) !== 'postcondition') {
             $location = isset($failure['clauseLocation']) ? ' at ' . (string) $failure['clauseLocation'] : '';
             $base .= sprintf('; failed condition %s%s', (string) $failure['clause'], $location);

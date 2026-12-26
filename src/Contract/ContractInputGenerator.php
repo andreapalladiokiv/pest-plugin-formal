@@ -9,6 +9,7 @@ use Pest\Formal\Domain\EnumValue;
 use Pest\Formal\Domain\MappedTypeKind;
 use Pest\Formal\Domain\ValueObjectMapping;
 use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use Pest\Formal\Expression\ThisExpression;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BinaryExpression;
@@ -58,11 +59,22 @@ final class ContractInputGenerator
             throw new InvalidArgumentException('Random sample count must not be negative.');
         }
 
-        if ($this->contractHasValueObjects($contract)) {
-            return $this->generateWithValueObjects($contract, $seed, $randomSamples);
+        $receiver = ContractReceiver::forContract($contract, $this->mappings);
+
+        if ($this->contractHasValueObjects($contract) || ($receiver !== null && $receiver->hasFields())) {
+            return $this->generateWithValueObjects($contract, $seed, $randomSamples, $receiver);
         }
 
         $bindings = [];
+
+        if ($receiver !== null && $receiver->isEnum) {
+            $bindings[] = new VariableBinding(
+                ThisExpression::ASSIGNMENT_KEY,
+                ExpressionType::Enum,
+                $contract->source->span,
+                $receiver->class,
+            );
+        }
 
         foreach ($contract->parameters as $parameter) {
             $bindings[] = new VariableBinding(
@@ -117,7 +129,7 @@ final class ContractInputGenerator
         $systematic = $this->systematicCandidates($bindings, $pools, $baseline);
 
         foreach ($systematic as $candidate) {
-            $this->acceptIfSatisfies($property, $candidate, $results, $seen);
+            $this->acceptIfSatisfies($property, $candidate, $results, $seen, $receiver);
         }
 
         for ($index = 0; $index < $randomSamples; $index++) {
@@ -127,11 +139,11 @@ final class ContractInputGenerator
                 $candidate[$binding->name] = $this->randomValue($binding, $pools[$binding->name], $seed, $index);
             }
 
-            $this->acceptIfSatisfies($property, $candidate, $results, $seen);
+            $this->acceptIfSatisfies($property, $candidate, $results, $seen, $receiver);
         }
 
         foreach ($foundCandidates as $candidate) {
-            $this->acceptIfSatisfies($property, $candidate, $results, $seen);
+            $this->acceptIfSatisfies($property, $candidate, $results, $seen, $receiver);
         }
 
         return $results;
@@ -151,13 +163,46 @@ final class ContractInputGenerator
     /**
      * @return list<array<string, mixed>>
      */
-    private function generateWithValueObjects(MethodContract $contract, int $seed, int $randomSamples): array
-    {
-        $mappings = $this->mappings ?? throw new InvalidArgumentException(
-            'Generating contract inputs for mapped value-object parameters requires a ValueObjectMappingRegistry.',
-        );
+    private function generateWithValueObjects(
+        MethodContract $contract,
+        int $seed,
+        int $randomSamples,
+        ?ContractReceiver $receiver = null,
+    ): array {
+        $receiver ??= ContractReceiver::forContract($contract, $this->mappings);
+        $registry = $this->mappings ?? new ValueObjectMappingRegistry();
         $bindings = [];
         $leafBindings = [];
+
+        if ($receiver !== null) {
+            if ($receiver->isEnum) {
+                $binding = new VariableBinding(
+                    ThisExpression::ASSIGNMENT_KEY,
+                    ExpressionType::Enum,
+                    $contract->source->span,
+                    $receiver->class,
+                );
+                $bindings[] = $binding;
+                $leafBindings[] = $binding;
+            } else {
+                $bindings[] = new VariableBinding(
+                    ThisExpression::ASSIGNMENT_KEY,
+                    ExpressionType::ValueObject,
+                    $contract->source->span,
+                    valueObjectClass: $receiver->class,
+                );
+
+                if ($receiver->mapping !== null) {
+                    $this->collectMappingLeafBindings(
+                        $receiver->mapping,
+                        ThisExpression::ASSIGNMENT_KEY,
+                        $contract->source->span,
+                        $registry,
+                        $leafBindings,
+                    );
+                }
+            }
+        }
 
         foreach ($contract->parameters as $parameter) {
             $bindings[] = new VariableBinding(
@@ -173,7 +218,7 @@ final class ContractInputGenerator
                     $parameter->name,
                     (string) $parameter->valueObjectClass,
                     $parameter->span,
-                    $mappings,
+                    $registry,
                     $leafBindings,
                 );
 
@@ -222,12 +267,6 @@ final class ContractInputGenerator
             $pools[$leaf->name] = $pool;
         }
 
-        $leafByName = [];
-
-        foreach ($leafBindings as $leaf) {
-            $leafByName[$leaf->name] = $leaf;
-        }
-
         $foundFlat = [];
 
         foreach ($this->search->findAll($searchProperty, limit: 32) as $found) {
@@ -252,7 +291,7 @@ final class ContractInputGenerator
         $seen = [];
 
         foreach ($this->systematicCandidates($leafBindings, $pools, $baseline) as $flat) {
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
         }
 
         for ($index = 0; $index < $randomSamples; $index++) {
@@ -268,11 +307,11 @@ final class ContractInputGenerator
                 );
             }
 
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
         }
 
         foreach ($foundFlat as $flat) {
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $mappings, $results, $seen);
+            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
         }
 
         return $results;
@@ -288,24 +327,43 @@ final class ContractInputGenerator
         ValueObjectMappingRegistry $mappings,
         array &$leafBindings,
     ): void {
-        $mapping = $mappings->mapping($class);
+        $mapping = ContractValueObjects::mappingFor($class, $mappings);
 
         if ($mapping === null) {
             throw new InvalidArgumentException("Value-object type {$class} is not explicitly mapped; register a ValueObjectMapping before generating inputs.");
         }
 
+        $this->collectMappingLeafBindings($mapping, $prefix, $span, $mappings, $leafBindings);
+    }
+
+    /**
+     * @param  list<VariableBinding>  $leafBindings
+     */
+    private function collectMappingLeafBindings(
+        ValueObjectMapping $mapping,
+        string $prefix,
+        ?\Pest\Formal\Expression\SourceSpan $span,
+        ValueObjectMappingRegistry $mappings,
+        array &$leafBindings,
+    ): void {
         foreach ($mapping->fields as $field) {
             $path = $prefix . '.' . $field->name;
 
             if ($field->type->kind === MappedTypeKind::ValueObject) {
-                $this->collectLeafBindings($path, (string) $field->type->className, $span, $mappings, $leafBindings);
+                $nested = ContractValueObjects::mappingFor((string) $field->type->className, $mappings);
+
+                if ($nested === null) {
+                    throw new InvalidArgumentException("Value-object type {$field->type->className} is not explicitly mapped; register a ValueObjectMapping before generating inputs.");
+                }
+
+                $this->collectMappingLeafBindings($nested, $path, $span, $mappings, $leafBindings);
 
                 continue;
             }
 
             $leafBindings[] = new VariableBinding(
                 $path,
-                $this->expressionTypeFor($field->type->kind, "{$class}.{$field->name}"),
+                $this->expressionTypeFor($field->type->kind, "{$mapping->class}.{$field->name}"),
                 $span,
                 $field->type->kind === MappedTypeKind::Enum ? $field->type->className : null,
             );
@@ -367,6 +425,12 @@ final class ContractInputGenerator
             );
         }
 
+        if ($expression instanceof ThisExpression && $expression->type === ExpressionType::ValueObject) {
+            throw new InvalidArgumentException(
+                'The receiver $this cannot be used without mapped field access in Requires.',
+            );
+        }
+
         return $expression;
     }
 
@@ -376,11 +440,15 @@ final class ContractInputGenerator
             return $expression->name;
         }
 
-        if ($expression instanceof FieldAccessExpression) {
-            return $this->flattenedPath($expression->object) . '.' . $expression->fieldName;
+        if ($expression instanceof ThisExpression) {
+            return ThisExpression::ASSIGNMENT_KEY;
         }
 
-        throw new InvalidArgumentException('Requires field access must be rooted at a contract parameter.');
+        if ($expression instanceof FieldAccessExpression) {
+            return $this->flattenedPath($expression->object) . '.' . ($expression->runtimeFieldName ?? $expression->fieldName);
+        }
+
+        throw new InvalidArgumentException('Requires field access must be rooted at a contract parameter or $this.');
     }
 
     /**
@@ -395,8 +463,28 @@ final class ContractInputGenerator
         ValueObjectMappingRegistry $mappings,
         array &$results,
         array &$seen,
+        ?ContractReceiver $receiver = null,
     ): void {
         $sample = [];
+
+        if ($receiver !== null) {
+            if ($receiver->isEnum) {
+                if (! array_key_exists(ThisExpression::ASSIGNMENT_KEY, $flat)) {
+                    return;
+                }
+
+                $sample[ThisExpression::ASSIGNMENT_KEY] = $flat[ThisExpression::ASSIGNMENT_KEY];
+            } elseif ($receiver->mapping !== null) {
+                $sample[ThisExpression::ASSIGNMENT_KEY] = $this->buildMappingArray(
+                    $receiver->mapping,
+                    ThisExpression::ASSIGNMENT_KEY,
+                    $flat,
+                    $mappings,
+                );
+            } else {
+                $sample[ThisExpression::ASSIGNMENT_KEY] = [];
+            }
+        }
 
         foreach ($contract->parameters as $parameter) {
             if ($parameter->type === ExpressionType::ValueObject) {
@@ -449,19 +537,38 @@ final class ContractInputGenerator
         array $flat,
         ValueObjectMappingRegistry $mappings,
     ): array {
-        $mapping = $mappings->mapping($class);
+        $mapping = ContractValueObjects::mappingFor($class, $mappings);
 
         if (! $mapping instanceof ValueObjectMapping) {
             throw new InvalidArgumentException("Value-object type {$class} is not explicitly mapped.");
         }
 
+        return $this->buildMappingArray($mapping, $prefix, $flat, $mappings);
+    }
+
+    /**
+     * @param  array<string, int|bool|\UnitEnum>  $flat
+     * @return array<string, mixed>
+     */
+    private function buildMappingArray(
+        ValueObjectMapping $mapping,
+        string $prefix,
+        array $flat,
+        ValueObjectMappingRegistry $mappings,
+    ): array {
         $fields = [];
 
         foreach ($mapping->fields as $field) {
             $path = $prefix . '.' . $field->name;
 
             if ($field->type->kind === MappedTypeKind::ValueObject) {
-                $fields[$field->name] = $this->buildValueObjectArray((string) $field->type->className, $path, $flat, $mappings);
+                $nested = ContractValueObjects::mappingFor((string) $field->type->className, $mappings);
+
+                if ($nested === null) {
+                    throw new InvalidArgumentException("Value-object type {$field->type->className} is not explicitly mapped.");
+                }
+
+                $fields[$field->name] = $this->buildMappingArray($nested, $path, $flat, $mappings);
 
                 continue;
             }
@@ -653,7 +760,7 @@ final class ContractInputGenerator
 
     /**
      * @param  array<string, int|bool|\UnitEnum>  $candidate
-     * @param  list<array<string, int|bool|\UnitEnum>>  $results
+     * @param  list<array<string, mixed>>  $results
      * @param  array<string, true>  $seen
      */
     private function acceptIfSatisfies(
@@ -661,6 +768,7 @@ final class ContractInputGenerator
         array $candidate,
         array &$results,
         array &$seen,
+        ?ContractReceiver $receiver = null,
     ): void {
         $key = $this->assignmentKey($property->bindings, $candidate);
 
@@ -672,6 +780,10 @@ final class ContractInputGenerator
 
         if ($replay->error !== null || ! $replay->assumptionSatisfied) {
             return;
+        }
+
+        if ($receiver !== null && ! $receiver->isEnum && ! array_key_exists($receiver->sampleKey(), $candidate)) {
+            $candidate[$receiver->sampleKey()] = [];
         }
 
         $seen[$key] = true;
