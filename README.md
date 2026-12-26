@@ -351,7 +351,14 @@ unless the finite input domain was exhausted; add inputs with
 `Ensures` is refused, as is a constructor with no `Requires`, `Ensures` or
 class invariant. The output reports the number of checked inputs and labels the
 run as sampled test evidence, not a proof, and counts as `sampled_php_check`
-evidence in `ContractReport`.
+evidence in `ContractReport`. For constructors without an `#[Invariant]` or
+`#[Requires]` attribute, integer field bounds are found by deterministic
+halving (about 63 constructor calls per end from `PHP_INT_MAX`, at most 64 per
+end and 128 per field), keeping other fields at accepted values, and the last
+accepted/first refused values and accepted-value neighbours are checked. This
+fallback finds only the edges of one continuous range: a constructor accepting
+only even numbers needs an attribute. Bounds stated by `#[Invariant]` or
+`#[Requires]` are used as they are, without a search.
 
 What can be done with the attributes depends on the method's types:
 
@@ -516,7 +523,7 @@ shipped manual is validated separately from path and dist installs by
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
-| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires` and class invariants, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, returned objects and mutable receivers after the call checked against class invariants, constructors checked for accepting invariant/Requires-satisfying values and refusing invariant-violating values (exception refusals counted; construction `Error`s fail), deliberate `Exception` constructor/factory refusals discarded and counted, at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. `#[Invariant]` checks nothing in a running application. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
+| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires` and class invariants, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, returned objects and mutable receivers after the call checked against class invariants, constructors checked for accepting invariant/Requires-satisfying values and refusing invariant-violating values (exception refusals counted; construction `Error`s fail), deliberate `Exception` constructor/factory refusals discarded and counted, attribute-free constructor integer bounds found by deterministic halving at both ends (last accepted/first refused values and neighbours checked, bounded calls depending only on seed; only one continuous range's edges, so even-numbers-only constructors need an attribute; attribute bounds used without a search), at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. `#[Invariant]` checks nothing in a running application. Attribute-free bound search finds only edges of one continuous range. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
 | Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 

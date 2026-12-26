@@ -227,6 +227,30 @@ cannot be related to generated fields because the parameter-to-field mapping is
 unknown, generated object construction fails closed with an error instead of
 silently dropping the condition.
 
+### Constructor bounds without attributes
+
+When a class has neither `#[Invariant]` nor a constructor `#[Requires]`,
+`checkContract()` falls back to finding the accepted bounds of the constructor
+(or mapping factory) by halving. For each integer field that has accepted and
+refused sampled values, it searches both ends of the accepted range between an
+accepted baseline and a refused value, keeping the other fields at accepted
+values. After halving it adds the last accepted value, the first refused value
+and the neighbours of the accepted value to the checked inputs, so a defect
+just inside or just outside the accepted range is exercised. Starting from
+`PHP_INT_MAX` or `PHP_INT_MIN`, halving takes about 63 constructor calls per
+end (at most 64 per end, at most 128 per field, plus a bounded number of anchor
+checks). The number and sequence of calls depend only on the seed and the
+deterministic generated inputs, never on ambient state; `details.boundSearch`
+records the constructor-call count and found boundaries.
+
+This fallback finds only the edges of **one continuous range**. A constructor
+that accepts a non-contiguous set, for example only even numbers, can still
+have interior values missed by the sampled check; state that bound with an
+attribute (`#[Invariant]` on the class or `#[Requires]` on the constructor)
+instead of relying on the fallback. When an attribute states bounds, those
+bounds are used as they are by input generation and no halving search is
+performed.
+
 ## Pest declarations
 
 ```php
@@ -392,9 +416,13 @@ fails), unless the finite input domain was exhausted: booleans, enums and
 bounded integer ranges derived from `Requires` are enumerated and compared with
 the inputs attempted, allowing small exhaustive domains such as a single enum
 case or a bounded `0..5` range to pass. When a constructor or factory refuses
-many inputs, bounded deterministic neighbours around accepted and rejected
-integer values are generated so defects at the accepted boundary are exercised
-before the minimum is applied. Add inputs or relax `Requires` if a contract
+inputs and the class/constructor has no `#[Invariant]`/`#[Requires]` attribute
+bounds, deterministic halving finds both ends of each accepted integer range
+and adds the last accepted/first refused values and accepted-value neighbours
+(at most 64 constructor calls per end; only edges of one continuous range are
+found, so a constructor accepting only even numbers needs an attribute).
+Bounds stated by an attribute are used as they are, without a search. See
+[Constructor bounds without attributes](#constructor-bounds-without-attributes). Add inputs or relax `Requires` if a contract
 genuinely has a tiny non-exhaustive domain.
 
 ### Value-object contracts

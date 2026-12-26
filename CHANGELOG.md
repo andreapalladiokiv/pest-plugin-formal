@@ -11,6 +11,23 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Attribute-free constructor bound search (#68): when a class/constructor has no
+  `#[Invariant]` or constructor `#[Requires]` attribute and a constructor or
+  factory refuses sampled values, `checkContract()` searches both ends of each
+  integer field's accepted range by halving between an accepted baseline and a
+  refused value (others fields kept at accepted values), then adds the last
+  accepted and first refused values and the accepted-value neighbours to the
+  checked inputs. Halving takes about 63 constructor calls per end from
+  `PHP_INT_MAX`/`PHP_INT_MIN` (bounded at 64 per end and 128 per field plus
+  bounded anchor checks), depends only on the seed and deterministic inputs,
+  and records call counts/boundaries in `details.boundSearch`. The fallback
+  finds only the edges of one continuous range (a constructor accepting only
+  even numbers needs an attribute); bounds stated by `#[Invariant]` or
+  constructor `#[Requires]` are used as they are without exploratory search.
+  The Discount example without `#[Invariant]` now fails `checkContract()` for
+  every seed 0..19; single-field, multi-field, value-object parameter,
+  PHP_INT-bound, call-limit/determinism and attribute no-search regression
+  tests and docs updated.
 - Class invariants (#66): new repeatable `#[Invariant('...')]` class attribute
   (`Pest\Formal\Contract\Invariant`) and public `ClassInvariant` /
   `ClassInvariantDiscovery` discovery representation, including inherited

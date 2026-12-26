@@ -65,6 +65,32 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
 
 ## Changes since 1.0.0-RC.1
 
+- Attribute-free constructor bound search (#68): for classes/constructors
+  without `#[Invariant]`/`#[Requires]`, `checkContract()` searches both ends
+  of each integer field's accepted range by deterministic halving between an
+  accepted baseline and a refused value with other fields held accepted, then
+  checks the last accepted and first refused values and the accepted-value
+  neighbours. Starting from `PHP_INT_MAX`/`PHP_INT_MIN` halving takes about 63
+  constructor calls per end (bounded at 64 per end and 128 per field plus
+  bounded anchor checks) and depends only on the seed; `details.boundSearch`
+  records calls and boundaries. The fallback finds only the edges of one
+  continuous range (a constructor accepting only even numbers needs an
+  attribute); bounds stated by `#[Invariant]` or constructor `#[Requires]` are
+  used as they are without a search. The #66 Discount example without
+  `#[Invariant]` fails `checkContract()` for every seed 0..19.
+- Class invariants and constructor contracts (#66, #67): repeatable
+  `#[Invariant]` class attributes with parent/trait inheritance and
+  domain/PHPStan validation; `checkContract()` generates receiver, parameter
+  and nested objects satisfying invariants, checks returned objects and mutable
+  receivers after calls, and checks `checkContract(Class::class,
+  '__construct')` acceptance/refusal at invariant bounds. Constructor
+  `#[Requires]`/`#[Ensures]` are supported, constrain generated objects built
+  through the constructor, allow constructor `Ensures` to read fields as
+  after-construction state, refuse constructor calls in conditions and `$this`
+  in constructor `Requires`, and print visible notes when factory-built objects
+  bypass constructor attributes or the parameter-to-field mapping is unknown.
+  `#[Invariant]` checks nothing in a running application; constructors keep
+  their own runtime checks.
 - Receiver, `self` and `static` contracts (#64): `$this->field` reads mapped or
   reflected class properties including private fields (`Ensures` only for
   `readonly` fields; non-readonly is refused with the ambiguous before/after
