@@ -48,6 +48,9 @@ composer require --dev "sanchous98/pest-plugin-formal:dev-main#<commit>"
 - **Properties in PHP.** `forAll()`, `assuming()` and `that()` turn PHP closures
   over integers, Booleans and enums into Lean theorems. Assumptions that nothing
   can satisfy are not accepted as a proof.
+- **Method contracts.** `#[Requires]` and `#[Ensures]`, or `contract()` in a
+  test, state what a method expects and returns; see
+  [Contracts in attributes](#contracts-in-attributes).
 - **Conformance.** `conform()` replays scenarios of the bundled Lean refund model
   against your PHP code. Other models need a runner of their own, as in
   [`examples/orders`](examples/orders/).
@@ -208,6 +211,73 @@ deterministic PHP differential suite that catches rounding/bound mutants, is
 documented in [docs/php-semantics.md](docs/php-semantics.md). Automatic PHP source
 translation is currently **no-go**; see
 [docs/adr/0001-php-source-translation.md](docs/adr/0001-php-source-translation.md).
+
+## Contracts in attributes
+
+`#[Requires]` states what a method expects, `#[Ensures]` what it returns. Both go
+on a method of a class and can be repeated:
+
+```php
+use Pest\Formal\Contract\Ensures;
+use Pest\Formal\Contract\Requires;
+
+final class Subtraction
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('$result === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+```
+
+**An attribute checks nothing by itself**, neither when the method is called nor
+when Pest runs. A test has to use it:
+
+```php
+use Pest\Formal\Contract\MethodContractDiscovery;
+use Pest\Formal\Report\ContractEvidenceReporter;
+use Pest\Formal\Report\ContractReport;
+
+it('subtracts as its contract says', function () {
+    $contract = (new MethodContractDiscovery())->discover(Subtraction::class, 'sub');
+
+    $evidence = (new ContractEvidenceReporter())->sampledPhpCheck(
+        $contract,
+        (new Subtraction())->sub(...),
+        [['a' => 5, 'b' => 3], ['a' => 0, 'b' => 7]],
+    );
+
+    (new ContractReport($contract))->add($evidence)->assertPassed();
+});
+```
+
+What can be done with the attributes depends on the types of the method:
+
+| | `int` and `bool` only | Also enums and mapped value objects |
+| --- | --- | --- |
+| Check that names, fields, enum cases and types in the conditions exist: `domainContract()` or the PHPStan rule | yes | yes |
+| Run the method on samples and check the conditions: `sampledPhpCheck()` | yes | no |
+| Check with Lean that `Requires` implies `Ensures`: `modelProof()` | only where `Ensures` does not name `$result` | no |
+| Prove that the method body keeps the contract | no | no |
+
+- **Conditions** are single-quoted strings with `===`, `!==`, `<`, `<=`, `>`,
+  `>=`, `+`, `-`, `&&` and `match` over an enum. `||`, `!`, `*`, `/`, calls and
+  strings are rejected. `$result` is available in `Ensures` only.
+- **Value objects** have to be mapped field by field. A third-party class that
+  hides its fields, such as `Money\Money`, does not fit; wrap it in one of your
+  own.
+- **Other types**, such as `string`, `float`, arrays, nullable and union types,
+  are rejected. Samples and proofs also reject parameters with a default value.
+- Production code may carry the attributes while the package stays in
+  `require-dev`: PHP loads an attribute's class only when something reads it.
+
+Attributes suit small pure methods over integers and flags. For rules about
+several calls, their order or an outside system, write a model instead: see
+[docs/stateful.md](docs/stateful.md). Details are in
+[docs/contracts.md](docs/contracts.md) and
+[docs/domain-contracts.md](docs/domain-contracts.md).
 
 ## Development checks
 

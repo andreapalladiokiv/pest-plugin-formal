@@ -50,6 +50,8 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Changed
 
+- Documented in the README where `#[Requires]` and `#[Ensures]` apply, what checks
+  them and what they do not prove.
 - Allowed Pest `^5.4` instead of `~5.4.0`, so the plugin installs beside Pest
   5.5. CI runs the clean fixtures on Pest 5.5 with PHP 8.4 and 8.5, and
   `scripts/check-toolchain.php --pest=5.5` checks the resolved series.
