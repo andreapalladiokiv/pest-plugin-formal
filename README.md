@@ -166,83 +166,20 @@ Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 
 Method contracts can be declared with Pest closures or optional PHP
-`Requires`/`Ensures` attributes and share one source-spanned representation.
-Postconditions name the returned value by calling the method itself with its
-own parameters in order (`#[Ensures('sub($a, $b) === $a - $b')]`); Pest
-`Ensures` closures take the result as their first parameter under any name the
-method does not use (`fn ($r, $a, $b) => $r === $a - $b`), and `$result` is not
-a reserved name.
-
-```php
-use Pest\Formal\Requires;
-use Pest\Formal\Ensures;
-use function Pest\Formal\checkContract;
-
-final class Subtraction
-{
-    #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
-    public function sub(int $a, int $b): int
-    {
-        return $a - $b;
-    }
-}
-
-checkContract(Subtraction::class, 'sub')->seed(1234);
-```
-
-`checkContract()` generates deterministic inputs that satisfy `Requires`,
-calls the real method, and evaluates `Ensures` on its result. It reports the
-number of checked inputs and explicitly labels the run as sampled test
-evidence, not a proof. Extra method calls in `Ensures` (such as
-`add($a, $b) === add($b, $a)`) run the method again and show every call on
-failure; inputs whose extra-call arguments violate `Requires` are discarded and
-counted. Contracts over mapped value objects are checked too, for example:
-
-```php
-#[Requires('$left->currency === $right->currency')]
-#[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
-public function subtract(Money $left, Money $right): Money
-```
-
-Register the mapping with `checkContract(..., mappings: $registry)` or
-`->mapping(...)` / `->mappings(...)`; mappings support constructor or factory
-construction, nested value objects, enum fields and accessor methods for
-private fields. The method must be side-effect free because it is called many
-times, and a contract that repeats the method body repeats its mistakes.
-Sampled checks never prove the method body (see ADR 0001).
-
-### What works with contract attributes
-
-| Attribute feature | Works | Notes |
-| --- | --- | --- |
-| `Requires` conditions on `int`, `bool` and finite enum parameters | Yes | Calls are refused in `Requires` (there is no result yet). |
-| `Ensures` result call with the method's own parameters in order | Yes | `sub($a, $b)` denotes the returned value and is not invoked again. |
-| `Ensures` call with other arguments (`add($a, $b) === add($b, $a)`, `fee($a) <= fee($a + 1)`, nested `normalize(normalize($x))`) | Yes, sampled PHP checks | The method is invoked again at runtime and every call shows arguments/result on failure. Arguments that fail `Requires` discard the input and are counted. `modelProof()` refuses these conditions (no Lean translation). |
-| `int`, `bool`, unit enum, backed enum and explicitly mapped immutable value-object parameter/result types | Yes | Enums use strict case identity; value-object fields are read through the explicit `ValueObjectMapping` (including nested value objects and enum fields). Value-object contracts require a registered mapping. |
-| `ValueObjectMapping` constructor/factory and accessor methods | Yes | Objects are built from generated field values through the mapped constructor or a named/closure factory; a mapping may name a public accessor method per field so classes with private fields/getters work without a wrapper. Constructor/factory refusals discard that input and are counted/shown. |
-| `"$result"` parameter and condition name | Yes | No reserved variable; the method call names the returned value. |
-| `checkContract(Class::class, 'method')` | Yes | Registers a Pest test that generates seeded inputs meeting `Requires`, builds mapped value objects, invokes the real method, checks `Ensures`, discards constructor/factory-refused inputs, shrinks failures field by field (recursively for nested objects) and reports sampled evidence — a test, not a proof. Configure with `->seed(int)`, `->withInputs([...])`, `->addInput([...])`, `->mapping(...)` / `->mappings($registry)` or named `mappings:`. |
-| Constant multiplication (`*` by an integer literal) | Yes, sampled checks and Lean | Literal multiplication is evaluated by `DeclaredSemantics`, validated by domain contracts, translated to Lean `omega`-compatible multiplication, and rejected for variable-times-variable products everywhere. Mapped value-object conditions have no Lean translation, so `modelProof()` fails closed for them. |
-| Domain contracts / PHPStan rule | Yes (domain validation only) | Same notation, including other-argument calls, mapped value-object fields, nested field access and constant literal multiplication. Validation does not execute the method. |
-
-`checkContract()` runs the real PHP method on generated/user inputs and checks
-mapped fields of parameters and results in `Requires`/`Ensures`. It checks only
-those concrete calls: it never proves the method body, never covers ungenerated
-inputs, has no Lean translation for value-object conditions (`modelProof()`
-refuses them fail-closed), requires at least one checked input satisfying
-`Requires` (too few fails; add inputs/relax `Requires`), discards inputs refused
-by a constructor/factory and counts/shows them, and requires the method to be
-side-effect free. It is finite sampled evidence, counts as
-`sampled_php_check` in `ContractReport`, and says so in its output. A contract
-without `Ensures` is refused. See
-[docs/contracts.md](docs/contracts.md), [docs/evidence.md](docs/evidence.md),
+`Requires`/`Ensures` attributes and share one source-spanned representation:
+postconditions name the returned value by calling the method itself with its
+own parameters in order (`sub($a, $b)`), Pest `Ensures` closures take the result
+as their first parameter under any unused name, and `$result` is not reserved.
+`checkContract()` generates inputs satisfying `Requires`, calls the real
+method, checks `Ensures` on its result and shrinks failures. See
+[Contracts in attributes](#contracts-in-attributes),
+[docs/contracts.md](docs/contracts.md),
 [docs/domain-contracts.md](docs/domain-contracts.md) and
-[docs/api-stability.md](docs/api-stability.md). The fail-closed straight-line
-source extraction boundary, method source fingerprints and explicit model
-adapter are documented in [docs/source-extraction.md](docs/source-extraction.md).
-Contract evidence reporting (model proofs, experimental translated obligations
-and sampled PHP checks) and source-mapped failures are documented in
+[docs/evidence.md](docs/evidence.md). The fail-closed straight-line source
+extraction boundary, method source fingerprints and explicit model adapter are
+documented in [docs/source-extraction.md](docs/source-extraction.md). Contract
+evidence reporting (model proofs, experimental translated obligations and
+sampled PHP checks) and source-mapped failures are documented in
 [docs/evidence.md](docs/evidence.md).
 
 Immutable value objects are modelled through explicit opt-in field mappings
@@ -295,7 +232,7 @@ use Pest\Formal\Contract\Requires;
 final class Subtraction
 {
     #[Requires('0 <= $b')]
-    #[Ensures('$result === $a - $b')]
+    #[Ensures('sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -324,31 +261,69 @@ it('subtracts as its contract says', function () {
 });
 ```
 
-What can be done with the attributes depends on the types of the method:
+For automatic input generation, register a Pest test with `checkContract()`:
 
-| | `int` and `bool` only | Also enums and mapped value objects |
+```php
+use function Pest\Formal\checkContract;
+
+checkContract(Subtraction::class, 'sub')->seed(1234);
+```
+
+`checkContract()` generates deterministic inputs that satisfy `Requires`
+(including boundaries such as `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX` and
+bounds/literals named in `Requires`), calls the real method and evaluates
+`Ensures` on its actual result. Failures show the seed, the smallest failing
+input found, the method result, the failed condition and its source location.
+Exceptions or a result of the wrong type (for example a `float` after integer
+overflow) fail the test. Too few inputs satisfying `Requires` fail rather than
+pass silently; add inputs with `->withInputs([...])`/`->addInput([...])`. A
+contract without `Ensures` is refused. The output reports the number of checked
+inputs and labels the run as sampled test evidence, not a proof, and counts as
+`sampled_php_check` evidence in `ContractReport`.
+
+What can be done with the attributes depends on the method's types:
+
+| | `int`, `bool`, enums | Also mapped value objects |
 | --- | --- | --- |
-| Check that names, fields, enum cases and types in the conditions exist: `domainContract()` or the PHPStan rule | yes | yes |
-| Run the method on samples and check the conditions: `sampledPhpCheck()` | yes | no |
-| Check with Lean that `Requires` implies `Ensures`: `modelProof()` | only where `Ensures` does not name `$result` | no |
+| Check names, fields, enum cases and types in conditions: `domainContract()` or the PHPStan rule | yes | yes |
+| Run the method on samples: `sampledPhpCheck()` / `checkContract()` | yes | yes, with an explicit `ValueObjectMapping` |
+| Check `Requires` implies `Ensures` with Lean: `modelProof()` | yes where `Ensures` is result-independent and has no extra calls; reports `specification_consistent`, never a method proof | no |
 | Prove that the method body keeps the contract | no | no |
 
 - **Conditions** are single-quoted strings with `===`, `!==`, `<`, `<=`, `>`,
-  `>=`, `+`, `-`, `&&` and `match` over an enum. `||`, `!`, `*`, `/`, calls and
-  strings are rejected. `$result` is available in `Ensures` only.
-- **Value objects** have to be mapped field by field. A third-party class that
-  hides its fields, such as `Money\Money`, does not fit; wrap it in one of your
-  own.
+  `>=`, `+`, `-`, `&&`, `match` over an enum, and `*` by an integer literal.
+  `||`, `!`, `/`, variable-times-variable `*` and strings are rejected. The
+  method itself may be called with its own parameters in order to name the
+  returned value (`sub($a, $b)`); calls in `Requires` are refused. In
+  `Ensures`, additional calls with other arguments (for example
+  `add($a, $b) === add($b, $a)` or `fee($a) <= fee($a + 1)`) run the method
+  again and show every call on failure; inputs whose call arguments violate
+  `Requires` are discarded and counted. `modelProof()` refuses such calls.
+- **`$result` is not reserved**: a method may have a parameter named `$result`,
+  and `$result` in a condition means only that parameter. Pest `Ensures`
+  closures take the result as their first parameter under any name the method
+  does not use: `fn ($out, $a, $b) => $out === $a - $b`. Unknown names are still
+  rejected.
+- **Value objects** are mapped field by field. A mapping can construct objects
+  through the constructor or a named/closure factory, support nested value
+  objects and enum fields, and name an accessor method per field so classes
+  with hidden fields (such as `Money\Money`) can be used without a wrapper.
+  Constructor/factory refusals discard the input and are counted/shown. A
+  failing input is shrunk field by field and shown readably.
 - **Other types**, such as `string`, `float`, arrays, nullable and union types,
   are rejected. Samples and proofs also reject parameters with a default value.
 - Production code may carry the attributes while the package stays in
   `require-dev`: PHP loads an attribute's class only when something reads it.
 
-Attributes suit small pure methods over integers and flags. For rules about
-several calls, their order or an outside system, write a model instead: see
-[docs/stateful.md](docs/stateful.md). Details are in
-[docs/contracts.md](docs/contracts.md) and
-[docs/domain-contracts.md](docs/domain-contracts.md).
+`checkContract()` calls the method many times, so it must be side-effect free.
+A contract that repeats the method's body repeats its mistakes; conditions
+simpler than the code find more. Proving the method body stays out of scope
+(ADR 0001). Attributes suit small pure methods over integers, flags, enums and
+mapped value objects. For rules about several calls, their order or an outside
+system, write a model instead: see [docs/stateful.md](docs/stateful.md).
+Details are in [docs/contracts.md](docs/contracts.md),
+[docs/domain-contracts.md](docs/domain-contracts.md) and
+[docs/evidence.md](docs/evidence.md).
 
 ## Development checks
 
