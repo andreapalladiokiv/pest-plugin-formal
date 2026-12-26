@@ -154,7 +154,8 @@ it('documents the canonical main repository and vendor decision without review-b
     expect($readme)->toContain($canonicalRepository)
         ->toContain('main')
         ->toContain('sanchous98/pest-plugin-formal')
-        ->toContain('needs reopening');
+        ->toContain('not released yet')
+        ->toContain('docs/release-checklist.md');
 
     $manual = (string) file_get_contents($root . '/docs/manual.md');
     expect($manual)->toContain($canonicalRepository)

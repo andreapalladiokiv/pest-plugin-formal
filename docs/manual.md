@@ -459,7 +459,7 @@ required for a passing CI run):
 - Packagist/registry publication, GitHub release and `v1.0.0` tag (blocked in
   [release-checklist.md](release-checklist.md); issue #33 was closed
   prematurely and needs reopening);
-- general SMT solver abstraction; PHP < 8.4; Pest outside 5.4.x; arbitrary
+- general SMT solver abstraction; PHP < 8.4; Pest below 5.4; arbitrary
   unpinned Lean toolchains; Windows/non-POSIX.
 
 ## 7. Validate the manual in a clean fixture

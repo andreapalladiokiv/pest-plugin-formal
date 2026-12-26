@@ -29,6 +29,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'domain-contracts:',
         'examples:',
         'compatibility-matrix:',
+        'compatibility-pest-5-5:',
         'release-1-0:',
         'release-candidate:',
     ] as $job) {
@@ -54,6 +55,8 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         '"$RUNNER_TEMP/actionlint-bin/actionlint" .github/workflows/ci.yml',
         "php: ['8.4', '8.5']",
         'Pest 5.4',
+        'Pest 5.5',
+        'php scripts/check-toolchain.php --pest=5.5',
         'Lean v4.37.1',
     ] as $required) {
         expect($workflow)->toContain($required);
@@ -111,6 +114,7 @@ it('hardens CI permissions, job timeouts, action pins and shared elan installati
         'domain-contracts',
         'examples',
         'compatibility-matrix',
+        'compatibility-pest-5-5',
         'release-1-0',
         'release-candidate',
     );
@@ -154,6 +158,7 @@ it('hardens CI permissions, job timeouts, action pins and shared elan installati
         'refund-conformance',
         'examples',
         'compatibility-matrix',
+        'compatibility-pest-5-5',
         'release-1-0',
         'release-candidate',
     ];

@@ -568,6 +568,62 @@ jobs:
           grep -q "Theorem: Demo.unfinished" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
           grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red-${{ matrix.php }}.log"
 
+  compatibility-pest-5-5:
+    name: PHP ${{ matrix.php }} / Pest 5.5 / Lean v4.37.1 clean fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Lean via elan
+        uses: ./.github/actions/setup-elan
+
+      - name: Install clean fixtures with Pest 5.5
+        run: |
+          for fixture in fixtures/consumer fixtures/quickstart/green fixtures/quickstart/red; do
+            composer --working-dir="$fixture" require --no-interaction --no-update 'pestphp/pest:~5.5.0'
+            composer --working-dir="$fixture" install --no-interaction --no-progress --prefer-dist
+            php scripts/check-toolchain.php --pest=5.5 --project="$fixture"
+          done
+
+      - name: Run consumer fixture normally and in parallel
+        working-directory: fixtures/consumer
+        run: |
+          vendor/bin/pest --colors=always
+          vendor/bin/pest --colors=always --parallel
+
+      - name: Run quickstart green normally, filtered and in parallel against a cold cache
+        working-directory: fixtures/quickstart/green
+        run: |
+          vendor/bin/pest --colors=always
+          vendor/bin/pest --colors=always --filter=Demo.cap
+          rm -rf .formal-cache
+          vendor/bin/pest --colors=always --parallel
+
+      - name: Fail quickstart red fixture
+        working-directory: fixtures/quickstart/red
+        run: |
+          set +e
+          vendor/bin/pest --colors=always > "$RUNNER_TEMP/red.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/red.log"
+          test "$status" -ne 0
+          grep -q "Theorem: Demo.unfinished" "$RUNNER_TEMP/red.log"
+          grep -q "Status: statement_mismatch" "$RUNNER_TEMP/red.log"
+
   release-1-0:
     name: Validate prepared 1.0.0 from path and real composer dist archive
     runs-on: ubuntu-latest

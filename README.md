@@ -3,39 +3,68 @@
 Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: 1.0.0 candidate validated on `main`; tagging/publication pending — BLOCKED.**
-The 1.0 surface is frozen in [docs/api-stability.md](docs/api-stability.md);
-the exact 1.0.0 candidate is validated from a path repository and a real
-`composer archive` dist archive in clean fixtures. Code, issues, milestones
-and pull requests live in the canonical repository
-[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
-on the permanent `main` branch; the Composer package/vendor remains
-`sanchous98/pest-plugin-formal` by explicit decision (see
-[docs/support-policy.md](docs/support-policy.md)). No `v1.0.0` git tag, GitHub
-release or Packagist/registry publication has been performed; tagging and
-publication remain blocked pending maintainer authorization and registry
-decisions, and GitHub issue #33 was closed prematurely and needs reopening (see
-[docs/release-checklist.md](docs/release-checklist.md)). See
-[RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md). Start with the
-[1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
-[diagnostic troubleshooting](docs/troubleshooting.md); contribution policy is
-in [CONTRIBUTING.md](CONTRIBUTING.md). The package runs a pinned Lean 4 project as a
-bounded process, verifies named theorems with an explicit axiom policy, and
-exposes `Pest\Formal\prove()` for both named proofs and typed property clauses
-(`forAll`/`assuming`/`that`) that compile to deterministic hygienic Lean
-obligations checked with propositional simplification and `omega`. The refund example also has a self-contained
-Lean outcome model, deterministic replayable JSON scenario export, and a Pest
-`conform()` adapter that compares an independent PHP implementation with Lean
-scenarios while reporting conformance counts separately from proven theorems.
-Stateful property helpers describe commands, controlled outcomes and event
-application once for base/preservation Lean obligations, bounded exploration and
-scenario generation; replay/snapshot/optimized accounting equivalence and
-history shrinking are documented in [docs/stateful.md](docs/stateful.md).
+It answers two different questions and keeps them apart:
+
+- **Is the specification right?** Lean proves theorems about a model, for every
+  input the assumptions allow.
+- **Does the PHP code follow it?** Scenarios and samples run against the real
+  code. They cover only what they run.
+
+A proof about a model says nothing about the PHP code by itself. See
+[What a result means](#what-a-result-means).
+
+**Status:** 1.0.0 is prepared on `main` and is **not released yet**: there is no
+`v1.0.0` tag, GitHub release or Packagist package. What is left to decide is in
+[docs/release-checklist.md](docs/release-checklist.md).
+
+## Requirements
+
+| | Allowed | Tested |
+| --- | --- | --- |
+| PHP | `^8.4`, 64-bit | 8.4 and 8.5 |
+| Pest | `^5.4` | 5.4 and 5.5 |
+| Lean 4 | pinned `v4.37.1`, installed through [elan](https://github.com/leanprover/elan) | the same |
+| System | Linux or another POSIX system | Ubuntu |
+
+Z3 is optional. Details are in [docs/compatibility.md](docs/compatibility.md).
+
+## Installation
+
+The package is called `sanchous98/pest-plugin-formal`; its code is in
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal).
+Until it is on Packagist, install it from there and pin a commit in place of
+`<commit>`:
+
+```bash
+composer config repositories.pest-formal vcs https://github.com/andreapalladiokiv/pest-plugin-formal
+composer require --dev "sanchous98/pest-plugin-formal:dev-main#<commit>"
+```
+
+## What it does
+
+- **Named theorems.** `prove()` checks a theorem of your Lean project from Pest:
+  that it exists, that it says what `expect()` says, and that it uses only
+  allowed axioms.
+- **Properties in PHP.** `forAll()`, `assuming()` and `that()` turn PHP closures
+  over integers, Booleans and enums into Lean theorems. Assumptions that nothing
+  can satisfy are not accepted as a proof.
+- **Conformance.** `conform()` replays scenarios of the bundled Lean refund model
+  against your PHP code. Other models need a runner of their own, as in
+  [`examples/orders`](examples/orders/).
+- **State machines.** One description gives bounded exploration, scenarios and
+  proof obligations; see [docs/stateful.md](docs/stateful.md).
+- **Counterexamples.** Bounded search or Z3 finds an input that breaks a
+  property, and the CLI replays and minimizes it.
+
+Start with the [manual](docs/manual.md). See also the
+[support policy](docs/support-policy.md),
+[API stability](docs/api-stability.md),
+[troubleshooting](docs/troubleshooting.md), [changelog](CHANGELOG.md),
+[release notes](RELEASE_NOTES.md) and [how to contribute](CONTRIBUTING.md).
 
 ## Quickstart
 
-Requirements are PHP 8.4, Composer 2, and Lean 4 installed through elan (the
-pinned `lean-toolchain` is `v4.37.1`). From the repository root:
+From the root of this repository:
 
 ```bash
 composer install

@@ -96,7 +96,7 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
 
 ## Install and verify
 
-Requirements: PHP 8.4/8.5 on 64-bit Linux/POSIX, Composer 2, Pest 5.4.x, and
+Requirements: PHP 8.4/8.5 on 64-bit Linux/POSIX, Composer 2, Pest 5.4.x or 5.5.x, and
 Lean 4.37.1 through elan (`leanprover/lean4:v4.37.1`, pinned by
 `lean-toolchain`). See [docs/manual.md](docs/manual.md) and
 [docs/support-policy.md](docs/support-policy.md).
@@ -167,7 +167,7 @@ registry in a clean project.
 
 ## Verification matrix
 
-The supported/tested matrix is PHP 8.4 and 8.5, Pest 5.4.x, Lean 4.37.1 via
+The supported/tested matrix is PHP 8.4 and 8.5, Pest 5.4.x and 5.5.x, Lean 4.37.1 via
 elan on 64-bit Linux/POSIX; consumer optional PHPStan 2.x (tested 2.4.x; the
 repository dev toolchain uses `phpstan/phpstan ^2.4` with
 `phpstan/phpstan-strict-rules ^2.1` at level 8) and pinned Z3 4.13.4 are not
@@ -213,7 +213,7 @@ in [docs/release-checklist.md](docs/release-checklist.md).
 - **Method-source freshness** for model proofs requires `currentSource`; without
   it freshness is the caller's assertion. The proof cache is trusted local
   storage (corruption/request validation, not malicious-writer protection).
-- **Unsupported environments:** PHP < 8.4, Pest outside 5.4.x, unpinned/arbitrary Lean
+- **Unsupported environments:** PHP < 8.4, Pest below 5.4, unpinned/arbitrary Lean
   toolchains, Windows/non-POSIX, Z3 as a required dependency. Z3 is experimental
   and opt-in; general SMT abstraction is deferred.
 - **Distribution blockers:** no Packagist/registry publication, no `v1.0.0`
