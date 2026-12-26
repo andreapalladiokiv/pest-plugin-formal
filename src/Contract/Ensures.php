@@ -7,8 +7,9 @@ namespace Pest\Formal\Contract;
 use Attribute;
 
 /**
- * Declares a postcondition for a method contract from PHP source. The reserved
- * reference `$result` denotes the method return value.
+ * Declares a postcondition for a method contract from PHP source. Calling the
+ * contract method itself with its own parameters in order denotes the method
+ * return value, for example `sub($a, $b) === $a - $b`.
  *
  * @api
  */

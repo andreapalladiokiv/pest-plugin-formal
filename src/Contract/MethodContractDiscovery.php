@@ -46,13 +46,36 @@ final class MethodContractDiscovery
         [$parameters, $parameterBindings] = $this->resolveParameters($located);
         $result = $this->resolveResult($located);
         $requiresEnvironment = new VariableEnvironment($parameterBindings);
-        $ensuresEnvironment = new VariableEnvironment([
-            ...$parameterBindings,
-            new VariableBinding(ContractResult::NAME, $result->type, $result->span),
-        ]);
+        $ensuresEnvironment = new VariableEnvironment($parameterBindings);
+        $requiresContext = new ContractExpressionContext(
+            kind: ContractClauseKind::Requires,
+            methodName: $source->methodName,
+            parameters: $parameterBindings,
+            resultType: $result->type,
+        );
+        $ensuresContext = new ContractExpressionContext(
+            kind: ContractClauseKind::Ensures,
+            methodName: $source->methodName,
+            parameters: $parameterBindings,
+            resultType: $result->type,
+        );
 
-        $pestClauses = $this->uniqueClauses($this->pestClauses($located, $requestedClass, $source->className, $requiresEnvironment, $ensuresEnvironment));
-        $attributeClauses = $this->uniqueClauses($this->attributeClauses($located, $requiresEnvironment, $ensuresEnvironment));
+        $pestClauses = $this->uniqueClauses($this->pestClauses(
+            $located,
+            $requestedClass,
+            $source->className,
+            $requiresEnvironment,
+            $ensuresEnvironment,
+            $requiresContext,
+            $ensuresContext,
+        ));
+        $attributeClauses = $this->uniqueClauses($this->attributeClauses(
+            $located,
+            $requiresEnvironment,
+            $ensuresEnvironment,
+            $requiresContext,
+            $ensuresContext,
+        ));
 
         if ($pestClauses !== [] && $attributeClauses !== []) {
             foreach ([ContractClauseKind::Requires, ContractClauseKind::Ensures] as $kind) {
@@ -110,10 +133,6 @@ final class MethodContractDiscovery
 
             $name = $param->var->name;
 
-            if ($name === ContractResult::NAME) {
-                throw new ParseException($paramSpan, 'The parameter name "result" is reserved for the contract result reference.');
-            }
-
             if ($param->byRef || $param->variadic || $param->default !== null) {
                 throw new ParseException($paramSpan, "Contract parameter \${$name} must not be a reference, variadic or have a default value.");
             }
@@ -161,6 +180,8 @@ final class MethodContractDiscovery
         string $declaringClass,
         VariableEnvironment $requiresEnvironment,
         VariableEnvironment $ensuresEnvironment,
+        ContractExpressionContext $requiresContext,
+        ContractExpressionContext $ensuresContext,
     ): array {
         $keys = [[$requestedClass, $located->source->methodName]];
 
@@ -180,7 +201,8 @@ final class MethodContractDiscovery
 
         foreach ($declarations as $declaration) {
             $environment = $declaration['kind'] === ContractClauseKind::Requires ? $requiresEnvironment : $ensuresEnvironment;
-            $parsed = $this->symbolic->parseClosure($declaration['closure'], $environment, 'the method contract');
+            $context = $declaration['kind'] === ContractClauseKind::Requires ? $requiresContext : $ensuresContext;
+            $parsed = $this->symbolic->parseContractClosure($declaration['closure'], $environment, $context, 'the method contract');
             $expression = $this->requireBoolean($parsed->expression);
             $span = $expression->span() ?? $located->source->span;
             $clauses[] = new ContractClause($declaration['kind'], $expression, $span, ContractSource::Pest);
@@ -196,6 +218,8 @@ final class MethodContractDiscovery
         LocatedMethod $located,
         VariableEnvironment $requiresEnvironment,
         VariableEnvironment $ensuresEnvironment,
+        ContractExpressionContext $requiresContext,
+        ContractExpressionContext $ensuresContext,
     ): array {
         $clauses = [];
 
@@ -209,12 +233,14 @@ final class MethodContractDiscovery
 
                 [$rawExpression, $contentStartOffset, $attributeSpan] = $this->attributeString($attribute, $located);
                 $environment = $kind === ContractClauseKind::Requires ? $requiresEnvironment : $ensuresEnvironment;
+                $context = $kind === ContractClauseKind::Requires ? $requiresContext : $ensuresContext;
                 $expression = $this->attributeExpressions->parseString(
                     $rawExpression,
                     $environment,
                     $located->file,
                     $located->sourceCode,
                     $contentStartOffset,
+                    $context,
                 );
                 $expression = $this->requireBoolean($expression, $attributeSpan);
                 $span = $expression->span() ?? $attributeSpan;

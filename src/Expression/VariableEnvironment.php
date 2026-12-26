@@ -104,6 +104,14 @@ final class VariableEnvironment
             return $declared->type;
         }
 
+        if ($expression instanceof ResultExpression) {
+            if ($expression->type === ExpressionType::Enum && $expression->enumClass !== null && ! enum_exists($expression->enumClass)) {
+                throw new ExpressionTypeException("Unknown enum class: {$expression->enumClass}.");
+            }
+
+            return $expression->type;
+        }
+
         if ($expression instanceof EnumCaseReference) {
             if (! enum_exists($expression->enumClass)) {
                 throw new ExpressionTypeException("Unknown enum class: {$expression->enumClass}.");

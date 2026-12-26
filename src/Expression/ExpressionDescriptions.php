@@ -21,6 +21,10 @@ final class ExpressionDescriptions
             return $expression->enumClass;
         }
 
+        if ($expression instanceof ResultExpression) {
+            return $expression->enumClass;
+        }
+
         if ($expression instanceof MatchExpression) {
             return $expression->enumClass();
         }
@@ -62,6 +66,14 @@ final class ExpressionDescriptions
     {
         if ($expression instanceof EnumCaseReference) {
             $classes[] = $expression->enumClass;
+
+            return;
+        }
+
+        if ($expression instanceof ResultExpression) {
+            if ($expression->enumClass !== null) {
+                $classes[] = $expression->enumClass;
+            }
 
             return;
         }

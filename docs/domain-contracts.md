@@ -20,8 +20,8 @@ The passing Money example is in `fixtures/domain/DomainContracts.php`:
 final class MoneyLedger
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('$result->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('$result->currency === $left->currency')]
+    #[Ensures('subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('subtractSameCurrency($left, $right)->currency === $left->currency')]
     public function subtractSameCurrency(Money $left, Money $right): Money
     {
         // ...
@@ -29,10 +29,21 @@ final class MoneyLedger
 }
 ```
 
+`Ensures` names the returned value by calling the contract method with its own
+parameters in order; `Requires` cannot call it because there is no result yet.
+Only the contract method itself may be called (other names, including PHP
+functions such as `count`, are refused with a diagnostic naming both the called
+name and the method), and calls with other arguments are refused until Part 2.
+`$result` is not reserved: a parameter named `$result` is an ordinary method
+parameter, so `subtractSameCurrency($left, $right)->minorUnits` is the field of
+the returned value and `$result->minorUnits` is the field of a parameter named
+`$result`.
+
 Validation resolves:
 
-- parameter and result names against the exact method signature, with
-  `$result` reserved for `Ensures`;
+- parameter and result names against the exact method signature, including
+  field access on a self-call result as in
+  `subtractSameCurrency($left, $right)->minorUnits`;
 - field access `$money->minorUnits` against the explicit `Money` mapping;
   a misspelled field reports `Unknown field minorUnit on value object ...;
   mapped fields: minorUnits, currency` at the field token inside the attribute

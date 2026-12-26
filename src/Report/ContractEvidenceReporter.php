@@ -7,7 +7,6 @@ namespace Pest\Formal\Report;
 use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Contract\ContractClause;
-use Pest\Formal\Contract\ContractResult;
 use Pest\Formal\Arithmetic\ArithmeticSafetyObligation;
 use Pest\Formal\Arithmetic\ArithmeticSafetyObligationGenerator;
 use Pest\Formal\Arithmetic\ArithmeticSafetyReport;
@@ -25,6 +24,7 @@ use Pest\Formal\Expression\EnumCaseReference;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchArm;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Obligation\GeneratedObligation;
 use Pest\Formal\Expression\ExpressionType;
@@ -55,9 +55,10 @@ final class ContractEvidenceReporter
      * Reports model-only contract evidence. It never claims that a PHP method
      * body or return value was verified: a verified `Requires -> Ensures`
      * obligation is reported as `specification_consistent` (and remains a
-     * non-successful method-contract verdict). Postconditions that constrain
-     * `$result` require an explicit result model, which is unsupported in 1.0,
-     * so they fail closed as `unsupported` once the property itself verifies.
+     * non-successful method-contract verdict). Postconditions that name the
+     * result by calling the contract method require an explicit result model,
+     * which is unsupported in 1.0, so they fail closed as `unsupported` once
+     * the property itself verifies.
      *
      * @param  list<string>  $extraAssumptions
      */
@@ -216,7 +217,7 @@ final class ContractEvidenceReporter
                 status: VerificationOutcomeStatus::Unsupported,
                 contract: $contract,
                 assumptions: $assumptions,
-                summary: "Model-only contract evidence for \"{$property->name}\" cannot claim a postcondition that constrains \$result: explicit result models (\$result === <expression>) are unsupported in 1.0, so this is not evidence about the PHP method body or returned value.",
+                summary: "Model-only contract evidence for \"{$property->name}\" cannot claim a postcondition that constrains the method result: explicit result models for a result call are unsupported in 1.0, so this is not evidence about the PHP method body or returned value.",
                 failureLocation: $contract->source->span,
                 experimental: false,
                 details: $details,
@@ -228,7 +229,7 @@ final class ContractEvidenceReporter
             status: VerificationOutcomeStatus::SpecificationConsistent,
             contract: $contract,
             assumptions: $assumptions,
-            summary: "Contract specification consistency only for \"{$property->name}\": Lean verified that contract Requires imply Ensures over the typed model for a postcondition that does not constrain \$result; this is NOT evidence about the PHP method body or returned value (no result model declared; method result models are unsupported in 1.0).",
+            summary: "Contract specification consistency only for \"{$property->name}\": Lean verified that contract Requires imply Ensures over the typed model for a postcondition that does not constrain the method result; this is NOT evidence about the PHP method body or returned value (no result model declared; method result models are unsupported in 1.0).",
             failureLocation: $contract->source->span,
             experimental: false,
             details: $details,
@@ -238,7 +239,7 @@ final class ContractEvidenceReporter
     private function contractPostconditionConstrainsResult(MethodContract $contract): bool
     {
         foreach ($contract->ensures as $clause) {
-            if ($this->expressionReferencesVariable($clause->expression, ContractResult::NAME)) {
+            if ($this->expressionReferencesResult($clause->expression)) {
                 return true;
             }
         }
@@ -418,7 +419,7 @@ final class ContractEvidenceReporter
                 break;
             }
 
-            $ensuresAssignments = [...$normalized, ContractResult::NAME => $observed];
+            $ensuresAssignments = [...$normalized, ResultExpression::ASSIGNMENT_KEY => $observed];
             $failedClause = $this->firstFalseClause($contract->ensures, $ensuresAssignments);
 
             if ($failedClause !== null) {
@@ -858,27 +859,36 @@ final class ContractEvidenceReporter
         }
 
         $bindings = [];
+        $resultBinding = null;
 
         foreach ($property->bindings as $binding) {
             $bindings[$binding->name] = $binding;
-        }
 
-        foreach ($property->bindings as $binding) {
-            if ($binding->name === ContractResult::NAME) {
-                if ($binding->type !== $contract->result->type) {
-                    return "property result binding has type {$binding->type->value}, contract result has type {$contract->result->type->value}";
+            if (isset($contractParameters[$binding->name])) {
+                if ($binding->type !== $contractParameters[$binding->name]) {
+                    return "property binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$contractParameters[$binding->name]->value}";
                 }
 
                 continue;
             }
 
-            if (! isset($contractParameters[$binding->name])) {
+            if ($resultBinding !== null) {
                 return "property binding \${$binding->name} is not a parameter of the contract";
             }
 
-            if ($binding->type !== $contractParameters[$binding->name]) {
-                return "property binding \${$binding->name} has type {$binding->type->value}, contract parameter has type {$contractParameters[$binding->name]->value}";
+            $resultBinding = $binding;
+        }
+
+        $ensuresReferenceResult = false;
+
+        foreach ($contract->ensures as $clause) {
+            if ($this->expressionReferencesResult($clause->expression)) {
+                $ensuresReferenceResult = true;
             }
+        }
+
+        if ($resultBinding !== null && $resultBinding->type !== $contract->result->type) {
+            return "property result binding has type {$resultBinding->type->value}, contract result has type {$contract->result->type->value} (binding \${$resultBinding->name})";
         }
 
         foreach ($contract->parameters as $parameter) {
@@ -891,22 +901,21 @@ final class ContractEvidenceReporter
             }
         }
 
-        $ensuresReferenceResult = false;
+        if ($ensuresReferenceResult && $resultBinding === null) {
+            return 'property is missing a contract result binding referenced by contract Ensures';
+        }
+
+        $aliases = $resultBinding === null
+            ? []
+            : [$resultBinding->name => \Pest\Formal\Expression\ExpressionCanonicalizer::resultMarker($contract->result->type)];
+
         $ensuresConjuncts = [];
 
         foreach ($contract->ensures as $clause) {
-            if ($this->expressionReferencesVariable($clause->expression, ContractResult::NAME)) {
-                $ensuresReferenceResult = true;
-            }
-
             $ensuresConjuncts = [
                 ...$ensuresConjuncts,
                 ...$this->conjunctionCanonical($clause->expression),
             ];
-        }
-
-        if ($ensuresReferenceResult && ! isset($bindings[ContractResult::NAME])) {
-            return 'property is missing contract result binding $result referenced by contract Ensures';
         }
 
         $requiresConjuncts = [];
@@ -918,7 +927,7 @@ final class ContractEvidenceReporter
             ];
         }
 
-        $propertyConjuncts = $this->conjunctionCanonical($property->assumption);
+        $propertyConjuncts = $this->conjunctionCanonical($property->assumption, $aliases);
 
         foreach ($requiresConjuncts as $clause) {
             if (! in_array($clause, $propertyConjuncts, true)) {
@@ -936,7 +945,7 @@ final class ContractEvidenceReporter
             }
         }
 
-        $conclusionConjuncts = $this->conjunctionCanonical($property->conclusion);
+        $conclusionConjuncts = $this->conjunctionCanonical($property->conclusion, $aliases);
         $expectedConclusions = array_values(array_unique($ensuresConjuncts));
         $actualConclusions = array_values(array_unique($conclusionConjuncts));
         sort($expectedConclusions, SORT_STRING);
@@ -952,24 +961,24 @@ final class ContractEvidenceReporter
         return null;
     }
 
-    private function expressionReferencesVariable(Expression $expression, string $name): bool
+    private function expressionReferencesResult(Expression $expression): bool
     {
-        if ($expression instanceof VariableReference) {
-            return $expression->name === $name;
+        if ($expression instanceof ResultExpression) {
+            return true;
         }
 
         if ($expression instanceof BinaryExpression) {
-            return $this->expressionReferencesVariable($expression->left, $name)
-                || $this->expressionReferencesVariable($expression->right, $name);
+            return $this->expressionReferencesResult($expression->left)
+                || $this->expressionReferencesResult($expression->right);
         }
 
         if ($expression instanceof MatchExpression) {
-            if ($this->expressionReferencesVariable($expression->subject, $name)) {
+            if ($this->expressionReferencesResult($expression->subject)) {
                 return true;
             }
 
             foreach ($expression->arms as $arm) {
-                if ($this->expressionReferencesVariable($arm->result, $name)) {
+                if ($this->expressionReferencesResult($arm->result)) {
                     return true;
                 }
             }
@@ -979,19 +988,20 @@ final class ContractEvidenceReporter
     }
 
     /**
+     * @param  array<string, string>  $aliases
      * @return list<string>
      */
-    private function conjunctionCanonical(Expression $expression): array
+    private function conjunctionCanonical(Expression $expression, array $aliases = []): array
     {
         if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::And) {
-            return [...$this->conjunctionCanonical($expression->left), ...$this->conjunctionCanonical($expression->right)];
+            return [...$this->conjunctionCanonical($expression->left, $aliases), ...$this->conjunctionCanonical($expression->right, $aliases)];
         }
 
         if ($expression instanceof BooleanLiteral && $expression->value) {
             return [];
         }
 
-        return [\Pest\Formal\Expression\ExpressionCanonicalizer::canonical($expression)];
+        return [\Pest\Formal\Expression\ExpressionCanonicalizer::canonical($expression, $aliases)];
     }
 
     private function expectedTranslatedObligation(MethodContract $contract, MethodExtraction $extraction): GeneratedObligation
@@ -1038,8 +1048,12 @@ final class ContractEvidenceReporter
 
     private function substituteResult(Expression $expression, Expression $replacement): Expression
     {
+        if ($expression instanceof ResultExpression) {
+            return $replacement;
+        }
+
         if ($expression instanceof VariableReference) {
-            return $expression->name === ContractResult::NAME ? $replacement : $expression;
+            return $expression;
         }
 
         if ($expression instanceof BinaryExpression) {

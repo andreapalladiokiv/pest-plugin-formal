@@ -11,6 +11,22 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Method contract postconditions now name the returned value by calling the
+  contract method itself with its own parameters in order
+  (`#[Ensures('sub($a, $b) === $a - $b')]`); the call denotes the result
+  symbolically and does not invoke the method again. Only the contract method
+  may be called (other names such as `count` are refused with a diagnostic
+  naming both the called name and the method), calls in `Requires` and calls
+  with other arguments are refused with clear diagnostics, and `$result` is no
+  longer reserved: a method may have a parameter `$result`, which `$result` in
+  conditions refers to. Pest `Ensures` closures take the result as their first
+  parameter under any name the method does not use (`fn ($r, $a, $b) =>
+  $r === $a - $b`) and reject unknown names; attribute and closure contracts
+  canonicalize to the same fingerprint. Domain contracts use the same notation
+  including field access on call results
+  (`subtractSameCurrency($left, $right)->minorUnits`), and model-proof
+  result-dependent postconditions continue to fail closed as `unsupported`.
+  (Issue #62, Part 1)
 - Added Laravel Pint (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
   preset in `pint.json`, `composer format` and `composer lint` scripts, a PHP
   8.4 `static-analysis` CI style-check step, and README/CONTRIBUTING/quickstart
@@ -26,9 +42,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `ContractEvidenceReporter::propertyProof()` for self-verification
   typed-property proof reporting. Method-contract `modelProof()` now reports at most specification
   consistency and never claims a PHP method body, returned value or method
-  `proven`; result-dependent postconditions (`$result`) require explicit result
-  models (`$result === <expression>`), which are unsupported in 1.0 and fail
-  closed as `unsupported` (or keep the underlying Lean failure status). Reports
+  `proven`; result-dependent postconditions require explicit result models,
+  which are unsupported in 1.0 and fail closed as `unsupported` (or keep the
+  underlying Lean failure status). Reports
   serialize and parse `specification_consistent` only with `passed = false`;
   evidence/docs/API stability/support policy/manual updated, with regression
   tests for both issue rows (#41).
@@ -195,8 +211,8 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `realpath()`, so version checks and temporary-directory searches use the same
   absolute binary and cache key.
 - Model-proof contract evidence now requires the property conclusion to
-  canonically correspond to the contract `Ensures`, requires a `$result`
-  binding whenever `Ensures` references `$result`, and rejects contract
+  canonically correspond to the contract `Ensures`, requires a non-parameter
+  result binding whenever `Ensures` calls the method for its result, and rejects contract
   `Ensures` clauses used as property assumptions; corresponding
   result-independent properties are now reported as `specification_consistent`
   under #41, never as method `proven`.

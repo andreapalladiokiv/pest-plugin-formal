@@ -36,10 +36,6 @@ final readonly class MethodContract
                 throw new \InvalidArgumentException("Duplicate contract parameter: {$parameter->name}");
             }
 
-            if ($parameter->name === ContractResult::NAME) {
-                throw new \InvalidArgumentException('The parameter name "result" is reserved for the contract result reference.');
-            }
-
             $seen[$parameter->name] = true;
         }
     }
@@ -130,7 +126,6 @@ final readonly class MethodContract
                 $this->parameters,
             ),
             'result' => [
-                'name' => ContractResult::NAME,
                 'type' => $this->result->type->value,
                 'location' => $this->result->span->describe(),
             ],

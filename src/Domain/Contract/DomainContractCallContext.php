@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Pest\Formal\Domain\Contract;
+
+use Pest\Formal\Contract\ContractClauseKind;
+
+/**
+ * Method-signature context for resolving result-call notation in domain
+ * contract attributes.
+ *
+ * @internal
+ */
+final readonly class DomainContractCallContext
+{
+    /**
+     * @param  list<string>  $parameterNames
+     */
+    public function __construct(
+        public ContractClauseKind $kind,
+        public string $methodName,
+        public array $parameterNames,
+        public ?ResolvedType $resultType,
+    ) {}
+}

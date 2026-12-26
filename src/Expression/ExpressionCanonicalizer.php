@@ -13,7 +13,12 @@ use InvalidArgumentException;
   */
 final class ExpressionCanonicalizer
 {
-    public static function canonical(Expression $expression): string
+    /**
+     * @param  array<string, string>  $variableAliases  Optional canonical
+     *         replacement for specific variable names, such as a model
+     *         property's result binding.
+     */
+    public static function canonical(Expression $expression, array $variableAliases = []): string
     {
         if ($expression instanceof IntegerLiteral) {
             return 'int:' . $expression->value;
@@ -24,8 +29,16 @@ final class ExpressionCanonicalizer
         }
 
         if ($expression instanceof VariableReference) {
+            if (isset($variableAliases[$expression->name])) {
+                return $variableAliases[$expression->name];
+            }
+
             return 'var:' . $expression->name . ':' . $expression->type->value
                 . ($expression->enumClass !== null ? ':' . $expression->enumClass : '');
+        }
+
+        if ($expression instanceof ResultExpression) {
+            return self::resultMarker($expression->type, $expression->enumClass);
         }
 
         if ($expression instanceof EnumCaseReference) {
@@ -35,19 +48,24 @@ final class ExpressionCanonicalizer
         if ($expression instanceof MatchExpression) {
             $arms = array_map(
                 static fn(MatchArm $arm): string => '(' . implode(',', array_map(
-                    static fn(EnumCaseReference $case): string => self::canonical($case),
+                    static fn(EnumCaseReference $case): string => self::canonical($case, $variableAliases),
                     $arm->cases,
-                )) . '=>' . self::canonical($arm->result) . ')',
+                )) . '=>' . self::canonical($arm->result, $variableAliases) . ')',
                 $expression->arms,
             );
 
-            return 'match:' . self::canonical($expression->subject) . ':[' . implode(',', $arms) . ']';
+            return 'match:' . self::canonical($expression->subject, $variableAliases) . ':[' . implode(',', $arms) . ']';
         }
 
         if ($expression instanceof BinaryExpression) {
-            return '(' . $expression->operator->value . ' ' . self::canonical($expression->left) . ' ' . self::canonical($expression->right) . ')';
+            return '(' . $expression->operator->value . ' ' . self::canonical($expression->left, $variableAliases) . ' ' . self::canonical($expression->right, $variableAliases) . ')';
         }
 
         throw new InvalidArgumentException('Unsupported expression class for canonicalization: ' . $expression::class);
+    }
+
+    public static function resultMarker(ExpressionType $type, ?string $enumClass = null): string
+    {
+        return 'result:' . $type->value . ($enumClass !== null ? ':' . $enumClass : '');
     }
 }

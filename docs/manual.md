@@ -414,8 +414,10 @@ evidence kinds; sampled checks and experimental evidence are never upgraded to
 proofs. Contract model evidence is reported only as `specification_consistent`
 when a result-independent `Requires -> Ensures` property verifies; that status
 is not a method proof, is not successful and serializes with `passed = false`.
-Postconditions constraining `$result` require an explicit result model
-(`$result === <expression>`), which is unsupported in 1.0 and fails closed;
+Postconditions that name the returned value by calling the contract method
+(`sub($a, $b) === $a - $b`) require an explicit result model in the model
+property, which is unsupported in 1.0 and fails closed; result-independent
+postconditions are reported only as `specification_consistent`.
 `propertyProof()` is `@internal` for self-verification reporting-policy samples
 and reports typed property proof evidence only; it is not method-contract
 evidence, so typed property proofs cannot make `ContractReport::isSuccessful()`

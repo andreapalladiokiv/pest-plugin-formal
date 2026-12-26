@@ -16,6 +16,7 @@ use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableReference;
 
@@ -136,32 +137,21 @@ final readonly class DeclaredSemantics
                 throw new InvalidArgumentException("{$location}Unknown variable: {$expression->name}");
             }
 
-            $value = $environment[$expression->name];
+            return $this->typedValue($environment[$expression->name], $expression->type, $expression->enumClass, "Variable {$expression->name}");
+        }
 
-            if ($expression->type === ExpressionType::Integer && ! $value instanceof BigInteger) {
-                throw new InvalidArgumentException("Variable {$expression->name} requires an integer assignment.");
+        if ($expression instanceof ResultExpression) {
+            if (! array_key_exists(ResultExpression::ASSIGNMENT_KEY, $environment)) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException("{$location}Contract result value was not supplied for {$expression->formatDeclaration()}.");
             }
 
-            if ($expression->type === ExpressionType::Boolean && ! is_bool($value)) {
-                throw new InvalidArgumentException("Variable {$expression->name} requires a Boolean assignment.");
-            }
-
-            if ($expression->type === ExpressionType::Enum) {
-                if (! $value instanceof EnumValue) {
-                    throw new InvalidArgumentException("Variable {$expression->name} requires an enum case assignment.");
-                }
-
-                if ($value->enumClass !== $expression->enumClass) {
-                    throw new InvalidArgumentException(sprintf(
-                        'Variable %s requires enum %s, got enum %s.',
-                        $expression->name,
-                        (string) $expression->enumClass,
-                        $value->enumClass,
-                    ));
-                }
-            }
-
-            return $value;
+            return $this->typedValue(
+                $environment[ResultExpression::ASSIGNMENT_KEY],
+                $expression->type,
+                $expression->enumClass,
+                "Contract result {$expression->formatDeclaration()}",
+            );
         }
 
         if ($expression instanceof MatchExpression) {
@@ -199,6 +189,40 @@ final readonly class DeclaredSemantics
         }
 
         throw new InvalidArgumentException('Unsupported expression class: ' . $expression::class);
+    }
+
+    private function typedValue(mixed $value, ExpressionType $type, ?string $enumClass, string $label): BigInteger|bool|EnumValue
+    {
+        if ($type === ExpressionType::Integer) {
+            if (! $value instanceof BigInteger) {
+                throw new InvalidArgumentException("{$label} requires an integer assignment.");
+            }
+
+            return $value;
+        }
+
+        if ($type === ExpressionType::Boolean) {
+            if (! is_bool($value)) {
+                throw new InvalidArgumentException("{$label} requires a Boolean assignment.");
+            }
+
+            return $value;
+        }
+
+        if (! $value instanceof EnumValue) {
+            throw new InvalidArgumentException("{$label} requires an enum case assignment.");
+        }
+
+        if ($value->enumClass !== $enumClass) {
+            throw new InvalidArgumentException(sprintf(
+                '%s requires enum %s, got enum %s.',
+                $label,
+                (string) $enumClass,
+                $value->enumClass,
+            ));
+        }
+
+        return $value;
     }
 
     /**

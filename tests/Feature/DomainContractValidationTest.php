@@ -21,6 +21,7 @@ require_once __DIR__ . '/../../fixtures/domain/DomainContracts.php';
 require_once __DIR__ . '/../../fixtures/domain/InvalidDomainContracts.php';
 require_once __DIR__ . '/../../fixtures/domain/NamespaceResolutionContracts.php';
 require_once __DIR__ . '/../../fixtures/domain/InvalidDomainOperators.php';
+require_once __DIR__ . '/../../fixtures/domain/InvalidDomainCallContracts.php';
 
 function domainContractFixtureRegistry(): ValueObjectMappingRegistry
 {
@@ -288,4 +289,61 @@ it('documents shared Pest and optional PHPStan domain contract validation', func
     expect($readme)->toContain('docs/domain-contracts.md');
     expect($ci)->toContain('phpstan-passing.neon')
         ->toContain('phpstan-invalid.neon');
+});
+
+
+it('validates field access on self-call results and a parameter named result through Pest and PHPStan', function (): void {
+    $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $report = $validator->validate(\PestFormalFixture\Domain\ResultParameterMoneyLedger::class, 'sub');
+
+    expect($report->isValid())->toBeTrue($report->describe());
+    expect($report->clauseCount)->toBe(3);
+    expect(array_keys($report->parameters))->toBe(['result', 'right']);
+    expect($report->result?->className)->toBe(\PestFormalFixture\Domain\Money::class);
+
+    $passtest = runDomainPhpstan('phpstan-passing.neon');
+    expect($passtest['exit'])->toBe(0, $passtest['output']);
+});
+
+it('refuses foreign calls, resulted calls in Requires and other arguments in domain contracts', function (): void {
+    $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $cases = [
+        ['subtract', 'sub', 'the contract calls sub, the method is subtract', 12],
+        ['countCall', 'count', 'the contract calls count, the method is countCall', 18],
+        ['requiresCall', 'countCall', 'there is no result yet', 24],
+        ['otherArguments', 'otherArguments', 'calls with other arguments are not supported yet', 30],
+    ];
+
+    foreach ($cases as [$method, $called, $needle, $line]) {
+        $report = $validator->validate(\PestFormalFixture\Domain\InvalidDomainCallContracts::class, $method);
+
+        expect($report->isValid())->toBeFalse($method);
+        expect($report->diagnostics)->toHaveCount(1, $method);
+        $diagnostic = $report->diagnostics[0];
+        expect($diagnostic->code)->toBe('unsupported_call');
+        expect($diagnostic->message)->toContain($needle);
+        expect($diagnostic->message)->toContain($called);
+        expect($diagnostic->span->file)->toEndWith('fixtures/domain/InvalidDomainCallContracts.php');
+        expect($diagnostic->span->startLine)->toBe($line);
+        expect($diagnostic->span->startColumn)->toBeGreaterThan(1);
+    }
+});
+
+it('reports the same domain call diagnostics through the optional PHPStan rule', function (): void {
+    $phpstan = runDomainPhpstan('phpstan-invalid-calls.neon');
+    expect($phpstan['exit'])->toBe(1, $phpstan['output']);
+    expect($phpstan['json']['totals']['file_errors'])->toBe(4);
+
+    $file = Tools::root() . '/fixtures/domain/InvalidDomainCallContracts.php';
+    $messages = $phpstan['json']['files'][$file]['messages'];
+    expect($messages)->toHaveCount(4);
+
+    $validator = new DomainContractValidator(domainContractFixtureRegistry());
+    $methods = ['subtract', 'countCall', 'requiresCall', 'otherArguments'];
+
+    foreach ($methods as $index => $method) {
+        $diagnostic = $validator->validate(\PestFormalFixture\Domain\InvalidDomainCallContracts::class, $method)->diagnostics[0];
+        expect($messages[$index]['line'])->toBe($diagnostic->span->startLine);
+        expect($messages[$index]['message'])->toContain($diagnostic->message);
+    }
 });

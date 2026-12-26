@@ -153,7 +153,7 @@ troubleshooting in [troubleshooting.md](troubleshooting.md). It does not cover:
 Lean kernel/toolchain defects, PHP runtime/OS defects, untrusted Lean projects
 or PHP callables (those are executed by design; run untrusted code in isolated
 CI without secrets), automatic PHP source translation (no-go), method result
-models (`$result === <expression>`) or model-only contract evidence presented as
+models for result-call postconditions or model-only contract evidence presented as
 a PHP method proof (both unsupported in 1.0 and fail closed), typed-property
 `propertyProof()` as public API (internal to self-verification reporting-policy
 conformance and unable to make a `ContractReport` successful on its own), Z3 completeness

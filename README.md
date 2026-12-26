@@ -166,8 +166,12 @@ Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 
 Method contracts can be declared with Pest closures or optional PHP
-`Requires`/`Ensures` attributes and share one source-spanned representation; see
-[docs/contracts.md](docs/contracts.md). The fail-closed straight-line source
+`Requires`/`Ensures` attributes and share one source-spanned representation.
+Postconditions name the returned value by calling the method itself with its
+own parameters in order (`#[Ensures('sub($a, $b) === $a - $b')]`); Pest
+`Ensures` closures take the result as their first parameter under any name the
+method does not use (`fn ($r, $a, $b) => $r === $a - $b`), and `$result` is not
+a reserved name. See [docs/contracts.md](docs/contracts.md). The fail-closed straight-line source
 extraction boundary, method source fingerprints and explicit model adapter are
 documented in [docs/source-extraction.md](docs/source-extraction.md). Contract
 evidence reporting (model proofs, experimental translated obligations and

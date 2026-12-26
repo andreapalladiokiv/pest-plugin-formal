@@ -36,6 +36,7 @@ final class ContractExpressionParser
         string $file,
         string $fileSource,
         int $contentStartOffset,
+        ?ContractExpressionContext $context = null,
     ): Expression {
         $fallbackSpan = SourceSpan::fromOffsets(
             $file,
@@ -69,7 +70,9 @@ final class ContractExpressionParser
             return SourceSpan::fromOffsets($file, $fileSource, $start, $end);
         };
 
-        $parsed = $this->symbolic->parseNode($expressionNode, $environment, $spanResolver);
+        $parsed = $context === null
+            ? $this->symbolic->parseNode($expressionNode, $environment, $spanResolver)
+            : $this->symbolic->parseContractNode($expressionNode, $environment, $spanResolver, $context);
 
         if ($parsed->type() !== ExpressionType::Boolean) {
             throw new ParseException($parsed->span() ?? $fallbackSpan, 'Contract clause must evaluate to a Boolean expression.');

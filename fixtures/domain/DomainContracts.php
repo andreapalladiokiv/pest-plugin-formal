@@ -12,8 +12,8 @@ require_once __DIR__ . '/PositiveTraitContract.php';
 final class MoneyLedger
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('$result->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('$result->currency === $left->currency')]
+    #[Ensures('subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('subtractSameCurrency($left, $right)->currency === $left->currency')]
     public function subtractSameCurrency(Money $left, Money $right): Money
     {
         if ($left->currency !== $right->currency) {
@@ -37,4 +37,19 @@ final class LowercaseAttributeMoneyContract
 final class TraitContractConsumer
 {
     use PositiveTraitContract;
+}
+
+final class ResultParameterMoneyLedger
+{
+    #[Requires('$result->currency === $right->currency')]
+    #[Ensures('sub($result, $right)->minorUnits === $result->minorUnits - $right->minorUnits')]
+    #[Ensures('sub($result, $right)->currency === $result->currency')]
+    public function sub(Money $result, Money $right): Money
+    {
+        if ($result->currency !== $right->currency) {
+            throw new \InvalidArgumentException('Currencies must match for ledger subtraction.');
+        }
+
+        return new Money($result->minorUnits - $right->minorUnits, $result->currency);
+    }
 }

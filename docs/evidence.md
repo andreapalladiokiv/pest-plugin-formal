@@ -20,32 +20,33 @@ Model evidence displays assumptions from the contract's `Requires` clauses, the
 property's own assumption expression, and any explicit model assumptions.
 
 `modelProof()` validates that the property bindings and types correspond to the
-contract parameters/result (including a `$result` binding whenever `Ensures`
-references `$result`), the property assumption includes every contract
-`Requires` clause and introduces only `Requires` clauses (contract `Ensures`
-clauses are never accepted as assumptions), the property conclusion canonically
-corresponds to the contract `Ensures` clauses, the verification result passes
-the strengthened `isVerified()` invariants, and its declaration and expected
-proposition match the property's generated obligation; malformed, unrelated or
-mismatched properties and results are reported as `invalid_specification`.
-However, a model-only obligation cannot link the PHP method body to `$result`, so
-method-contract evidence never claims `proven`:
+contract parameters and result (a property binding not named like a method
+parameter is the result model binding when `Ensures` calls the method for its
+result), the property assumption includes every contract `Requires` clause and
+introduces only `Requires` clauses (contract `Ensures` clauses are never
+accepted as assumptions), the property conclusion canonically corresponds to
+the contract `Ensures` clauses, the verification result passes the strengthened
+`isVerified()` invariants, and its declaration and expected proposition match
+the property's generated obligation; malformed, unrelated or mismatched
+properties and results are reported as `invalid_specification`.
+However, a model-only obligation cannot link the PHP method body to the
+returned value, so method-contract evidence never claims `proven`:
 
 - A verified `Requires -> Ensures` property whose postcondition does **not**
-  constrain `$result` is reported as `specification_consistent` with
+  name the result by calling the method is reported as
+  `specification_consistent` with
   `details.claim = specification_consistency`, `details.methodVerified = false`,
   `details.resultModel = unsupported` and `details.resultConstrained = false`.
   It means only that the contract's `Requires` imply its `Ensures` over the
   typed model; it is **not** evidence about the PHP method body or returned
   value, `isSuccessful()` is false and the report entry stays `passed = false`.
-- A postcondition that references `$result` requires an explicit result model
-  (`$result === <expression>`). Method result models are unsupported in 1.0:
-  explicit result-model assumptions are rejected and a verified property for a
-  result-dependent postcondition is reported as `unsupported` with
-  `details.resultConstrained = true` and `details.resultModel = unsupported`.
-  An underlying Lean failure keeps its fail-closed status (`unknown`,
-  `timeout`, `unsupported` or `invalid_specification`) and never becomes
-  successful.
+- A postcondition that names the result by calling the method requires an
+  explicit result model in the model property. Method result models are
+  unsupported in 1.0: a verified property for a result-dependent postcondition
+  is reported as `unsupported` with `details.resultConstrained = true` and
+  `details.resultModel = unsupported`. An underlying Lean failure keeps its
+  fail-closed status (`unknown`, `timeout`, `unsupported` or
+  `invalid_specification`) and never becomes successful.
 - `propertyProof()` is `@internal` and reports a verified typed property
   obligation only (used by the self-verification reporting-policy
   conformance). It may return `proven` for the property, with

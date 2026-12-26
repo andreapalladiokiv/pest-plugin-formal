@@ -78,8 +78,12 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   partial conformance counts no longer report success. Method-contract model
   evidence now reports at most `specification_consistent` (never method
   `proven` or a passing verdict), result-dependent postconditions fail closed
-  because explicit `$result === <expression>` models are unsupported in 1.0,
-  and typed property proof evidence uses internal `propertyProof()` (#41, #47).
+  because explicit result models are unsupported in 1.0, and typed property
+  proof evidence uses internal `propertyProof()` (#41, #47). Contract
+  postconditions now name the returned value by calling the contract method
+  with its own parameters in order (for example `sub($a, $b) === $a - $b`);
+  `$result` is no longer reserved and Pest closures take the result as their
+  first parameter under any unused name (#62).
 - Fixed the README quickstart `prove('Formal.smoke')` example to pass the
   repository root containing `lean-toolchain` and `lakefile.toml`
   (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test
@@ -200,8 +204,8 @@ in [docs/release-checklist.md](docs/release-checklist.md).
 - **Lean proofs are universal only over the declared typed model** and trusted
   pinned Lean toolchain; they do not prove PHP method bodies. Method-contract
   model evidence is at most `specification_consistent` and never method
-  `proven`; explicit result models (`$result === <expression>`) are unsupported
-  in 1.0 and fail closed. Contradiction probing is limited to its supported
+  `proven`; explicit result models for result-call postconditions are
+  unsupported in 1.0 and fail closed. Contradiction probing is limited to its supported
   tactic fragment; vacuous/unsupported forms fail closed rather than silently
   approximating.
 - **Sampled PHP checks and scenario conformance are finite evidence**, not

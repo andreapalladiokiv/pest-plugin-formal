@@ -11,14 +11,21 @@ use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Tests\Support\Tools;
 use PestFormalFixture\Contracts\BooleanContract;
 use PestFormalFixture\Contracts\ConflictingSubtraction;
+use PestFormalFixture\Contracts\CountCallContract;
+use PestFormalFixture\Contracts\ForeignCallContract;
+use PestFormalFixture\Contracts\MissingArgumentCallContract;
+use PestFormalFixture\Contracts\OtherArgumentsContract;
+use PestFormalFixture\Contracts\RequiresCallContract;
+use PestFormalFixture\Contracts\ReservedResult;
+use PestFormalFixture\Contracts\ResultParameterIndependentContract;
 use PestFormalFixture\Contracts\DuplicateSubtractionAttributes;
 use PestFormalFixture\Contracts\LowercaseAttributeContract;
 use PestFormalFixture\Contracts\NoAttributes;
-use PestFormalFixture\Contracts\ReservedResult;
 use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Contracts\UnknownAttributeReference;
 use PestFormalFixture\Contracts\UnsupportedType;
@@ -55,7 +62,7 @@ function contractVariableReferences(Expression $expression): array
     return [];
 }
 
-it('discovers attributes and resolves parameters and result references with source spans', function (): void {
+it('discovers attributes and resolves parameters and result calls with source spans', function (): void {
     $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
 
     expect($contract->target())->toBe(SubtractionAttributes::class . '::sub');
@@ -85,12 +92,16 @@ it('discovers attributes and resolves parameters and result references with sour
     expect($contract->requires[0]->format())->toBe('(0 <= $b)');
     expect($contract->requires[0]->span->file)->toBe(contractFixtureFile());
     expect($contract->requires[0]->span->startLine)->toBe($contract->source->span->startLine);
-    expect($contract->ensures[0]->format())->toBe('($result === ($a - $b))');
+    expect($contract->ensures[0]->format())->toBe('(sub($a, $b) === ($a - $b))');
+    expect($contract->ensures[0]->expression)->toBeInstanceOf(BinaryExpression::class);
+    $resultExpression = $contract->ensures[0]->expression instanceof BinaryExpression ? $contract->ensures[0]->expression->left : null;
+    expect($resultExpression)->toBeInstanceOf(ResultExpression::class);
+    expect($resultExpression instanceof ResultExpression ? $resultExpression->formatDeclaration() : null)->toBe('sub($a, $b)');
     expect($contract->ensures[0]->span->startLine)->toBe($contract->source->span->startLine + 1);
 
     $references = contractVariableReferences($contract->ensures[0]->expression);
     expect(array_map(static fn(VariableReference $reference): string => $reference->name, $references))
-        ->toContain('result', 'a', 'b');
+        ->toBe(['a', 'b']);
 
     foreach ($references as $reference) {
         expect($reference->span)->not->toBeNull();
@@ -125,7 +136,7 @@ it('collapses duplicate identical clauses within and across declaration sources'
     contract(DuplicateSubtractionAttributes::class, 'sub')
         ->requires(fn($a, $b) => 0 <= $b)
         ->requires(fn($a, $b) => 0 <= $b)
-        ->ensures(fn($result, $a, $b) => $result === $a - $b);
+        ->ensures(fn($r, $a, $b) => $r === $a - $b);
 
     $merged = $discovery->discover(DuplicateSubtractionAttributes::class, 'sub');
     expect($merged->sources)->toBe([ContractSource::Pest, ContractSource::Attribute]);
@@ -141,7 +152,7 @@ it('produces the same contract representation for equivalent Pest and attribute 
 
     $pest = contract(SubtractionAttributes::class, 'sub')
         ->requires(fn($a, $b) => 0 <= $b)
-        ->ensures(fn($result, $a, $b) => $result === $a - $b);
+        ->ensures(fn($r, $a, $b) => $r === $a - $b);
     $combined = $pest->discover();
 
     expect($combined->equalsSemantically($attributeOnly))->toBeTrue();
@@ -158,7 +169,7 @@ it('produces the same contract representation for equivalent Pest and attribute 
 it('rejects conflicting Pest and attribute declarations with both locations', function (): void {
     contract(ConflictingSubtraction::class, 'sub')
         ->requires(fn($a, $b) => 0 <= $b)
-        ->ensures(fn($result, $a, $b) => $result === $a + $b);
+        ->ensures(fn($r, $a, $b) => $r === $a + $b);
 
     try {
         (new MethodContractDiscovery())->discover(ConflictingSubtraction::class, 'sub');
@@ -190,7 +201,7 @@ it('keeps attributes optional and supports the model-only contract path', functi
     expect($boolContract->parameters[0]->type)->toBe(ExpressionType::Boolean);
     expect($boolContract->result->type)->toBe(ExpressionType::Boolean);
     expect($boolContract->requires[0]->format())->toBe('$flag');
-    expect($boolContract->ensures[0]->format())->toBe('($result && $flag)');
+    expect($boolContract->ensures[0]->format())->toBe('(copyFlag($flag) && $flag)');
 
     $documentation = (string) file_get_contents(Tools::root() . '/docs/contracts.md');
     expect($documentation)->toContain('Requires');
@@ -214,6 +225,127 @@ it('rejects invalid contract references and unsupported method types with source
     }
 })->with([
     [UnsupportedType::class, 'name', 'only int and bool are supported'],
-    [ReservedResult::class, 'sub', 'reserved for the contract result reference'],
     [UnknownAttributeReference::class, 'sub', 'Unknown variable $missing'],
 ]);
+
+
+it('allows a parameter named result and treats $result in conditions as that parameter only', function (): void {
+    ContractRegistry::resetDefault();
+    $attribute = (new MethodContractDiscovery())->discover(ReservedResult::class, 'sub');
+
+    expect($attribute->parameters[0]->name)->toBe('result');
+    expect($attribute->requires[0]->format())->toBe('(0 <= $result)');
+    expect($attribute->ensures[0]->format())->toBe('(sub($result) === $result)');
+    expect($attribute->ensures[0]->canonical())->toBe('(=== result:integer var:result:integer)');
+
+    ContractRegistry::resetDefault();
+    $closure = contract(ReservedResult::class, 'sub')
+        ->requires(fn($result) => 0 <= $result)
+        ->ensures(fn($r, $result) => $r === $result)
+        ->discover();
+
+    expect($closure->fingerprint())->toBe($attribute->fingerprint());
+    expect($closure->equalsSemantically($attribute))->toBeTrue();
+});
+
+it('uses the Ensures closure first parameter as the result under any unused name', function (): void {
+    ContractRegistry::resetDefault();
+    $attribute = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+
+    foreach (['r', 'value', 'out'] as $name) {
+        ContractRegistry::resetDefault();
+        $closure = contract(SubtractionAttributes::class, 'sub')
+            ->requires(fn($a, $b) => 0 <= $b);
+        $closure->ensures(match ($name) {
+            'r' => fn($r, $a, $b) => $r === $a - $b,
+            'value' => fn($value, $a, $b) => $value === $a - $b,
+            default => fn($out, $a, $b) => $out === $a - $b,
+        });
+        $discovered = $closure->discover();
+
+        expect($discovered->fingerprint())->toBe($attribute->fingerprint(), $name);
+        expect($discovered->ensures[0]->format())->toBe('(sub($a, $b) === ($a - $b))');
+    }
+});
+
+it('refuses unknown or method-parameter closure names instead of treating them as the result', function (string $case, string $message): void {
+    ContractRegistry::resetDefault();
+    $pending = contract(SubtractionAttributes::class, 'sub');
+
+    if ($case === 'typo') {
+        $pending->ensures(fn($r, $a, $typo) => $r === $a);
+    } elseif ($case === 'method-parameter-first') {
+        $pending->ensures(fn($a, $b) => $a === $b);
+    } elseif ($case === 'unknown-second') {
+        $pending->ensures(fn($r, $a2) => $r === $a2);
+    } else {
+        $pending->requires(fn($a, $b, $extra) => $a === $b);
+    }
+
+    try {
+        $pending->discover();
+        $this->fail('Expected a parse exception.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain($message);
+        expect($exception->span?->file)->toBe(__FILE__);
+    }
+})->with([
+    ['typo', 'Unknown parameter $typo'],
+    ['method-parameter-first', 'first Ensures closure parameter is the contract result'],
+    ['unknown-second', 'Unknown parameter $a2'],
+    ['requires-unknown', 'Unknown parameter $extra'],
+]);
+
+it('refuses calls in Requires and Ensures with foreign names or other arguments', function (string $class, string $method, string $message): void {
+    try {
+        (new MethodContractDiscovery())->discover($class, $method);
+        $this->fail('Expected a parse exception.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain($message);
+        expect($exception->getMessage())->toContain(contractFixtureFile() . ':');
+        expect($exception->span?->file)->toBe(contractFixtureFile());
+    }
+})->with([
+    'rename diagnostic gives both names' => [ForeignCallContract::class, 'subtract', 'the contract calls sub, the method is subtract'],
+    'PHP function call refused' => [CountCallContract::class, 'sub', 'cannot call count()'],
+    'requires call refused' => [RequiresCallContract::class, 'sub', 'there is no result yet'],
+    'reordered arguments refused' => [OtherArgumentsContract::class, 'sub', 'calls with other arguments are not supported yet'],
+    'missing argument refused' => [MissingArgumentCallContract::class, 'sub', 'calls with other arguments are not supported yet'],
+]);
+
+it('refuses a method call inside a Requires closure with the same clear diagnostic', function (): void {
+    ContractRegistry::resetDefault();
+
+    try {
+        contract(SubtractionAttributes::class, 'sub')
+            ->requires(fn($a, $b) => sub($a, $b) >= 0)
+            ->discover();
+        $this->fail('Expected a parse exception.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain('Contract Requires for sub cannot call sub()')
+            ->toContain('there is no result yet');
+    }
+});
+
+it('keeps result-independent model properties coherent when a contract parameter is named result', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(ResultParameterIndependentContract::class, 'sub');
+    $property = (new \Pest\Formal\Dsl\PropertyParser())->parse(
+        'result parameter bound independently',
+        [
+            new \Pest\Formal\Expression\VariableBinding('result', ExpressionType::Integer),
+            new \Pest\Formal\Expression\VariableBinding('b', ExpressionType::Integer),
+        ],
+        fn($result, $b) => 0 <= $result,
+        fn($result, $b) => 0 <= $result,
+    );
+    $verification = new \Pest\Formal\Verification\VerificationResult(
+        status: \Pest\Formal\Verification\VerificationStatus::ProofFailed,
+        module: 'GeneratedObligation',
+        declaration: 'PestFormalGenerated.obligation_failed',
+        message: 'Lean could not prove the generated obligation.',
+    );
+    $evidence = (new \Pest\Formal\Report\ContractEvidenceReporter())->modelProof($contract, $property, $verification);
+
+    expect($evidence->details['correspondenceProblem'])->toBeNull();
+    expect($evidence->details['resultConstrained'])->toBeFalse();
+});

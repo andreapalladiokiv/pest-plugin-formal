@@ -15,13 +15,13 @@ final class BrokenMoneyContract
         return $left;
     }
 
-    #[Ensures('$result->minorUnit === $left->minorUnits')]
+    #[Ensures('misspelledField($left)->minorUnit === $left->minorUnits')]
     public function misspelledField(Money $left): Money
     {
         return $left;
     }
 
-    #[Ensures('$result->minorUnits === $left->currency')]
+    #[Ensures('incompatibleOperands($left)->minorUnits === $left->currency')]
     public function incompatibleOperands(Money $left): Money
     {
         return $left;
