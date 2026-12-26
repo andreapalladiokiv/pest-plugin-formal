@@ -87,25 +87,37 @@ function copyExampleTree(string $source, string $destination): void
 /**
  * @return list<string>
  */
+function composerExecutable(string $path): array
+{
+    return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
+}
+
+/**
+ * @return list<string>
+ */
 function composerCommand(): array
 {
     $configured = getenv('FORMAL_COMPOSER');
 
-    if (is_string($configured) && $configured !== '') {
-        return str_ends_with($configured, '.phar') ? [PHP_BINARY, $configured] : [$configured];
+    if (is_string($configured) && trim($configured) !== '') {
+        return composerExecutable($configured);
     }
 
-    if (is_file('/home/dev/composer.phar')) {
-        return [PHP_BINARY, '/home/dev/composer.phar'];
+    $composerBinary = getenv('COMPOSER_BINARY');
+
+    if (is_string($composerBinary) && trim($composerBinary) !== '') {
+        return composerExecutable($composerBinary);
     }
 
-    $composer = new ExecutableFinder()->find('composer');
+    foreach (['composer', 'composer.phar'] as $candidate) {
+        $found = new ExecutableFinder()->find($candidate);
 
-    if ($composer === null) {
-        releaseFail('Composer executable was not found.');
+        if ($found !== null) {
+            return composerExecutable($found);
+        }
     }
 
-    return [$composer];
+    releaseFail('Composer executable was not found. Set FORMAL_COMPOSER=/path/to/composer (or composer.phar), run via a Composer script so COMPOSER_BINARY is available, or add composer/composer.phar to PATH.');
 }
 
 /**
@@ -214,6 +226,7 @@ function inspectArchive(string $archive): void
     }
 
     $entries = [];
+    $developmentPath = '/home'.'/dev';
 
     try {
         $phar = new PharData($archive);
@@ -226,7 +239,12 @@ function inspectArchive(string $archive): void
                 releaseFail("Unable to inspect archive entry path: {$path}");
             }
 
-            $entries[] = str_replace('\\', '/', substr($path, strlen($prefix)));
+            $entry = str_replace('\\', '/', substr($path, strlen($prefix)));
+            $entries[] = $entry;
+
+            if ($file->isFile() && str_contains((string) $file->getContent(), $developmentPath)) {
+                releaseFail("Dist archive contains a development machine path in: {$entry}");
+            }
         }
     } catch (Throwable $exception) {
         releaseFail("Dist archive is not a readable zip file: {$archive} ({$exception->getMessage()})");
@@ -476,6 +494,22 @@ try {
         releaseFail('composer.json license is not MIT');
     }
 
+    $expectedRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
+    if (($package['homepage'] ?? null) !== $expectedRepository) {
+        releaseFail('composer.json homepage does not point to the canonical repository.');
+    }
+
+    foreach ([
+        'issues' => $expectedRepository.'/issues',
+        'source' => $expectedRepository,
+        'docs' => $expectedRepository.'/tree/main/docs',
+    ] as $supportKey => $supportUrl) {
+        if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
+            releaseFail("composer.json support.{$supportKey} does not point to the canonical repository.");
+        }
+    }
+
     if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
         releaseFail('The shipped examples/manual consumer project is missing.');
     }
@@ -520,7 +554,7 @@ try {
     $sha256 = hash_file('sha256', $archive);
     echo "Release ".RELEASE_VERSION." candidate validated from path repository and real composer dist archive in clean fixtures.\n";
     echo "Dist archive: {$archive} ({$archiveSize} bytes, sha256 {$sha256})\n";
-    echo "Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.\n";
+    echo "Publication, GitHub release and v1.0.0 tagging remain BLOCKED pending maintainer authorization; issue #33 was closed prematurely and needs reopening.\n";
     exit(0);
 } catch (Throwable $exception) {
     releaseFail($exception->getMessage());

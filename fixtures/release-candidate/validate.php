@@ -86,25 +86,37 @@ function copyFixture(string $source, string $destination): void
 /**
  * @return list<string>
  */
+function composerExecutable(string $path): array
+{
+    return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
+}
+
+/**
+ * @return list<string>
+ */
 function composerCommand(): array
 {
     $configured = getenv('FORMAL_COMPOSER');
 
-    if (is_string($configured) && $configured !== '') {
-        return str_ends_with($configured, '.phar') ? [PHP_BINARY, $configured] : [$configured];
+    if (is_string($configured) && trim($configured) !== '') {
+        return composerExecutable($configured);
     }
 
-    if (is_file('/home/dev/composer.phar')) {
-        return [PHP_BINARY, '/home/dev/composer.phar'];
+    $composerBinary = getenv('COMPOSER_BINARY');
+
+    if (is_string($composerBinary) && trim($composerBinary) !== '') {
+        return composerExecutable($composerBinary);
     }
 
-    $composer = new ExecutableFinder()->find('composer');
+    foreach (['composer', 'composer.phar'] as $candidate) {
+        $found = new ExecutableFinder()->find($candidate);
 
-    if ($composer === null) {
-        fail('Composer executable was not found.');
+        if ($found !== null) {
+            return composerExecutable($found);
+        }
     }
 
-    return [$composer];
+    fail('Composer executable was not found. Set FORMAL_COMPOSER=/path/to/composer (or composer.phar), run via a Composer script so COMPOSER_BINARY is available, or add composer/composer.phar to PATH.');
 }
 
 /**
@@ -210,6 +222,22 @@ try {
         fail('composer.json license is not MIT');
     }
 
+    $expectedRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
+    if (($package['homepage'] ?? null) !== $expectedRepository) {
+        fail('composer.json homepage does not point to the canonical repository');
+    }
+
+    foreach ([
+        'issues' => $expectedRepository.'/issues',
+        'source' => $expectedRepository,
+        'docs' => $expectedRepository.'/tree/main/docs',
+    ] as $supportKey => $supportUrl) {
+        if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
+            fail("composer.json support.{$supportKey} does not point to the canonical repository");
+        }
+    }
+
     removeDirectory($workDirectory);
     mkdir($workDirectory, 0o777, true);
 
@@ -272,6 +300,8 @@ try {
     echo "Release candidate ".RC_VERSION." validated in fresh Composer projects.\n";
     echo "Quickstart: normal, filtered, parallel and CLI report passed.\n";
     echo "Failing example: non-zero exit with expected Lean diagnostics.\n";
+    echo "Package metadata: canonical repository andreapalladiokiv/pest-plugin-formal (main); Composer vendor sanchous98/pest-plugin-formal.\n";
+    echo "Tag/publication remain BLOCKED; issue #33 was closed prematurely and needs reopening.\n";
     exit(0);
 } catch (Throwable $exception) {
     fail($exception->getMessage());

@@ -26,6 +26,12 @@ unbounded-integer semantics first, then optionally executes a PHP predicate and
 classifies `model_violation`, `php_divergence`, `php_failure` or
 `model_failure` separately.
 
+The Z3 binary is resolved only from the constructor `binary:` argument, the
+`FORMAL_Z3_BINARY` environment variable, or `z3` on `PATH`, in that order
+(`new Z3Solver(binary: '/path/to/z3')` or
+`FORMAL_Z3_BINARY=/path/to/z3`). There is no built-in machine-specific path;
+when nothing resolves, the solver reports `unavailable`.
+
 Relative binary paths are canonicalized with `realpath()` when resolved, so
 `version()` and `search()` use the same absolute executable even though search
 runs Z3 from a temporary directory.
