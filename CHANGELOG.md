@@ -11,10 +11,14 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Added `satisfiedBy(array $assignments)` to `PendingProof`, `ProofDefinition`
+  and `PropertySpecification` for an optional user-supplied candidate assignment
+  for property assumptions; it is rechecked by `DeclaredSemantics`, never trusted
+  blindly, and excluded from the property identity fingerprint (#45).
 - Added `VerificationOutcomeStatus::SpecificationConsistent`
-  (`specification_consistent`, a non-proof status) and
-  `ContractEvidenceReporter::propertyProof()` for typed-property proof
-  reporting. Method-contract `modelProof()` now reports at most specification
+  (`specification_consistent`, a non-proof status) and internal
+  `ContractEvidenceReporter::propertyProof()` for self-verification
+  typed-property proof reporting. Method-contract `modelProof()` now reports at most specification
   consistency and never claims a PHP method body, returned value or method
   `proven`; result-dependent postconditions (`$result`) require explicit result
   models (`$result === <expression>`), which are unsupported in 1.0 and fail
@@ -40,6 +44,31 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Property satisfiability search now finds simple satisfying assignments instead
+  of returning `satisfiability_unknown`: integer variables defined by linear
+  equalities are derived from the remaining variables (for example
+  `gross === net + 30 + 7` produces `gross = 1037` for `net = 1000`), and
+  candidate tuples are visited in a balanced deterministic order (synchronized
+  ranks, single-variable sweeps, diagonal by candidate rank) instead of holding
+  early variables at one value until the budget runs out. Both #45 regression
+  properties verify with real Lean; `satisfiability_unknown` messages now list
+  next steps (`->satisfiedBy(...)`, simplifying assumptions or the opt-in Z3
+  adapter), while impossible assumptions from #38/#39 remain fail-closed.
+- Lean failure classification no longer searches the text of Lean diagnostics
+  that belong to the checked source (or generated driver/expected-proposition
+  source), source file paths, command traces or Lake progress lines for
+  environment failure phrases. Variable, enum, case, theorem and file names
+  such as `killed`, `permission_denied` or `file_system` therefore no longer turn
+  `proof_failed` or `verified` property results into `process_failure`, while
+  real environment/I/O failures, killed processes and abnormal exits remain
+  `process_failure` and are not cached (#46).
+- Typed property proof evidence no longer makes `ContractReport` successful for
+  a method that always throws: `ContractEvidenceReporter::propertyProof()` is
+  now `@internal` (used only by self-verification reporting-policy
+  conformance), and `ContractReport::isSuccessful()`/`assertPassed()` require
+  at least one successful method-contract evidence item so typed-property
+  (`details.claim = typed_property`) and other model-only evidence cannot make
+  a contract report successful on their own (#47).
 - README quickstart now points `prove('Formal.smoke')->in(...)` at the repository root containing `lean-toolchain` and `lakefile.toml` instead of `lean/`, and a real Lean regression test runs the documented README example so its path, module and expected statement cannot drift (#43).
 - Generated Lean enum types/constructors and value-object types/fields now use
   fixed `PestFormalEnum_`/`case_` and `PestFormalValueObject_`/`field_`

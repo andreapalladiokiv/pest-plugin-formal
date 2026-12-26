@@ -71,7 +71,7 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   evidence now reports at most `specification_consistent` (never method
   `proven` or a passing verdict), result-dependent postconditions fail closed
   because explicit `$result === <expression>` models are unsupported in 1.0,
-  and typed property proof evidence uses `propertyProof()` (#41).
+  and typed property proof evidence uses internal `propertyProof()` (#41, #47).
 - Fixed the README quickstart `prove('Formal.smoke')` example to pass the
   repository root containing `lean-toolchain` and `lakefile.toml`
   (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test

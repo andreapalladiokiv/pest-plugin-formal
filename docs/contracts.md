@@ -85,5 +85,8 @@ property is reported only as `specification_consistent` (non-successful method
 evidence). Postconditions that constrain `$result` need an explicit result model
 (`$result === <expression>`); explicit method result models are unsupported in
 1.0 and fail closed as `unsupported` (or keep the underlying Lean failure
-status) rather than becoming method `proven`. `propertyProof()` reports typed
-property proof evidence only.
+status) rather than becoming method `proven`. `propertyProof()` is `@internal`
+for self-verification reporting-policy samples, reports typed property proof
+evidence only, and is not method-contract evidence: typed-property and other
+model-only proofs cannot make `ContractReport::isSuccessful()` true or
+`assertPassed()` succeed on their own.

@@ -100,6 +100,9 @@ it('marks stable public API entry points with @api and keeps cache internals int
 
     expect((new ReflectionClass(ArtifactCache::class))->getDocComment())->toContain('@internal');
     expect((new ReflectionClass(\Pest\Formal\Smt\Z3Solver::class))->getDocComment() ?? '')->not->toContain('@api');
+    $propertyProof = (new ReflectionMethod(\Pest\Formal\Report\ContractEvidenceReporter::class, 'propertyProof'))->getDocComment();
+    expect(is_string($propertyProof) && str_contains($propertyProof, '@internal'))->toBeTrue();
+    expect($propertyProof)->not->toContain('@api');
 });
 
 it('installs the current 1.0.0 candidate into fresh Composer projects and runs quickstart plus failing example', function (): void {

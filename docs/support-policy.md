@@ -46,6 +46,12 @@ authoritative tested set.
   `VerificationOutcomeStatus` includes the non-proof `specification_consistent`
   status; report parsing accepts it only for model evidence with `passed =
   false` and rejects a passing forged variant.
+- **Internal model-only evidence.** `ContractEvidenceReporter::propertyProof()`
+  is `@internal` for self-verification reporting-policy conformance only.
+  Typed-property and other model-only evidence cannot make a `ContractReport`
+  successful on their own; `ContractReport::isSuccessful()` requires at least
+  one successful method-contract evidence item and `assertPassed()` fails
+  closed.
 - **Lean theorem/scenario inputs.** Checked theorem names, expected types,
   allowed axioms and scenario formats are versioned inputs. Changing a
   reviewed theorem type or manifest entry is a reviewed change, not a silent
@@ -141,7 +147,9 @@ Lean kernel/toolchain defects, PHP runtime/OS defects, untrusted Lean projects
 or PHP callables (those are executed by design; run untrusted code in isolated
 CI without secrets), automatic PHP source translation (no-go), method result
 models (`$result === <expression>`) or model-only contract evidence presented as
-a PHP method proof (both unsupported in 1.0 and fail closed), Z3 completeness
+a PHP method proof (both unsupported in 1.0 and fail closed), typed-property
+`propertyProof()` as public API (internal to self-verification reporting-policy
+conformance and unable to make a `ContractReport` successful on its own), Z3 completeness
 or external solver behavior, Windows, or unbounded resource consumption outside
 documented timeouts/budgets. See [proof-audit.md](proof-audit.md) for the
 trusted computing base and remaining model/PHP gaps.

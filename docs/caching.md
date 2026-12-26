@@ -35,6 +35,9 @@ they carry Lean error diagnostics for source files in the checked project;
 killed processes, I/O or environment errors (for example `no space left on
 device`) and unrecognized build failures are reported as `process_failure`,
 not `elaboration_failed`/`proof_failed`, and are recomputed on the next run.
+Environment-failure detection only inspects process output outside Lean
+diagnostics for the checked source, command traces and source paths, so user
+identifiers or file names cannot change the classification.
 Cached `proof_failed` results retain their `cacheKey` and `cacheHit` metadata.
 
 ## Atomic writes, checksums and locking

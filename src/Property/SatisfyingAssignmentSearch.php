@@ -9,18 +9,28 @@ use Pest\Formal\Domain\EnumValue;
 use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BinaryExpression;
+use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchExpression;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Semantics\DeclaredSemantics;
 
 /**
  * Bounded concrete search for one assignment satisfying a property's
- * assumptions. A found assignment is rechecked independently by
- * DeclaredSemantics before it can establish satisfiability. Exhausting the
- * deterministic candidate set or budget returns null, never unsatisfiability.
+ * assumptions. A supplied assignment and every discovered assignment are
+ * rechecked independently by DeclaredSemantics before they can establish
+ * satisfiability. Exhausting the deterministic candidate set or budget returns
+ * null, never unsatisfiability.
+ *
+ * The search derives integer variables defined by linear equalities (for
+ * example `gross === net + 30 + 7`) from the remaining variables, then visits
+ * candidate tuples in a balanced deterministic order: synchronized candidate
+ * ranks, single-variable sweeps, and finally diagonal tuples ordered by total
+ * candidate rank. This avoids holding early variables at one value until the
+ * assignment budget is exhausted.
  *
  * @internal
  */
@@ -37,97 +47,162 @@ final readonly class SatisfyingAssignmentSearch
      */
     public function find(PropertySpecification $property, int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS): ?array
     {
-        if ($maxAssignments <= 0 || $property->bindings === []) {
-            return $property->bindings === [] && $maxAssignments > 0
-                ? $this->checkEmptyBindings($property)
-                : null;
+        $supplied = $property->satisfyingAssignment;
+
+        if ($supplied !== null) {
+            $replay = $this->semantics->tryReplay($property, $supplied);
+
+            if ($replay->error === null && $replay->assumptionSatisfied) {
+                return $supplied;
+            }
+        }
+
+        if ($maxAssignments <= 0) {
+            return null;
+        }
+
+        if ($property->bindings === []) {
+            return $this->checkEmptyBindings($property);
         }
 
         $literals = [];
         $this->collectIntegerLiterals($property->assumption, $literals);
+        $definitions = $this->deriveDefinitions($property->assumption, $property->bindings);
+        $derived = [];
+
+        foreach ($definitions as $definition) {
+            $derived[$definition['target']] = true;
+        }
+
         $candidates = [];
+        $positions = [];
+        $order = [];
 
         foreach ($property->bindings as $index => $binding) {
+            if (isset($derived[$binding->name])) {
+                continue;
+            }
+
             $values = $this->candidatesFor($binding, $literals);
 
             if ($values === []) {
                 return null;
             }
 
-            $candidates[$index] = $values;
+            $candidates[$binding->name] = $values;
+            $positions[$binding->name] = $index;
+            $order[] = $binding->name;
         }
 
-        $order = array_keys($property->bindings);
-        usort($order, static function (int $left, int $right) use ($candidates): int {
+        usort($order, static function (string $left, string $right) use ($candidates, $positions): int {
             $count = count($candidates[$left]) <=> count($candidates[$right]);
 
-            return $count !== 0 ? $count : $left <=> $right;
+            return $count !== 0 ? $count : $positions[$left] <=> $positions[$right];
         });
 
-        $assignment = [];
         $examined = 0;
-        $found = null;
-        $bindings = $property->bindings;
 
-        $walk = function (int $depth) use (
-            &$walk,
-            &$assignment,
-            &$examined,
-            &$found,
-            $order,
-            $candidates,
-            $bindings,
-            $property,
-            $maxAssignments,
-        ): bool {
-            if ($found !== null || $examined >= $maxAssignments) {
-                return true;
-            }
-
-            if ($depth === count($order)) {
-                $examined++;
-                $replay = $this->semantics->tryReplay($property, $assignment);
-
-                if ($replay->error === null && $replay->assumptionSatisfied) {
-                    $found = $assignment;
-
-                    return true;
-                }
-
-                return $examined >= $maxAssignments;
-            }
-
-            $index = $order[$depth];
-            $name = $bindings[$index]->name;
-
-            foreach ($candidates[$index] as $value) {
-                $assignment[$name] = $value;
-
-                if ($walk($depth + 1)) {
-                    unset($assignment[$name]);
-
-                    return true;
-                }
-            }
-
-            unset($assignment[$name]);
-
-            return false;
-        };
-
-        $walk(0);
-
-        if ($found === null) {
-            return null;
+        if ($order === []) {
+            return $this->evaluateTuple($property, [], [], [], $definitions, $examined);
         }
 
-        $replay = $this->semantics->tryReplay($property, $found);
+        $counts = [];
 
-        if ($replay->error !== null || ! $replay->assumptionSatisfied) {
-            return null;
+        foreach ($order as $name) {
+            $counts[] = count($candidates[$name]);
         }
 
-        return $found;
+        /** @var array<string, true> $visited */
+        $visited = [];
+
+        $maxLevel = max($counts);
+
+        for ($level = 0; $level < $maxLevel; $level++) {
+            if ($examined >= $maxAssignments) {
+                return null;
+            }
+
+            $indices = [];
+
+            foreach ($order as $depth => $name) {
+                $indices[$name] = min($level, $counts[$depth] - 1);
+            }
+
+            $key = $this->tupleKey($order, $indices);
+
+            if (isset($visited[$key])) {
+                continue;
+            }
+
+            $visited[$key] = true;
+            $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        $baseline = array_fill_keys($order, 0);
+
+        foreach ($order as $name) {
+            for ($index = 1, $count = count($candidates[$name]); $index < $count; $index++) {
+                if ($examined >= $maxAssignments) {
+                    return null;
+                }
+
+                $indices = $baseline;
+                $indices[$name] = $index;
+                $key = $this->tupleKey($order, $indices);
+
+                if (isset($visited[$key])) {
+                    continue;
+                }
+
+                $visited[$key] = true;
+                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        $reversedSuffixMax = [0];
+        $runningMaximum = 0;
+
+        for ($depth = count($order) - 1; $depth >= 0; $depth--) {
+            $runningMaximum += $counts[$depth] - 1;
+            $reversedSuffixMax[] = $runningMaximum;
+        }
+
+        $suffixMax = array_reverse($reversedSuffixMax);
+
+        for ($sum = 0; $sum <= $suffixMax[0]; $sum++) {
+            if ($examined >= $maxAssignments) {
+                return null;
+            }
+
+            foreach ($this->diagonalTuples($order, $counts, $suffixMax, 0, $sum, []) as $indices) {
+                if ($examined >= $maxAssignments) {
+                    return null;
+                }
+
+                $key = $this->tupleKey($order, $indices);
+
+                if (isset($visited[$key])) {
+                    continue;
+                }
+
+                $visited[$key] = true;
+                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -138,6 +213,388 @@ final readonly class SatisfyingAssignmentSearch
         $replay = $this->semantics->tryReplay($property, []);
 
         return $replay->error === null && $replay->assumptionSatisfied ? [] : null;
+    }
+
+    /**
+     * @param  list<string>  $order
+     * @param  array<string, int>  $indices
+     * @param  array<string, list<BigInteger|bool|EnumValue>>  $candidates
+     * @param  list<array{target: string, constant: BigInteger, coefficients: array<string, BigInteger>}>  $definitions
+     * @return array<string, mixed>|null
+     */
+    private function evaluateTuple(
+        PropertySpecification $property,
+        array $order,
+        array $indices,
+        array $candidates,
+        array $definitions,
+        int &$examined,
+    ): ?array {
+        $assignment = [];
+
+        foreach ($order as $name) {
+            $assignment[$name] = $candidates[$name][$indices[$name]];
+        }
+
+        foreach ($definitions as $definition) {
+            $target = $definition['target'];
+            $targetCoefficient = $definition['coefficients'][$target] ?? null;
+
+            if ($targetCoefficient === null) {
+                return null;
+            }
+
+            $sum = $definition['constant'];
+
+            foreach ($definition['coefficients'] as $name => $coefficient) {
+                if ($name === $target) {
+                    continue;
+                }
+
+                $value = $assignment[$name] ?? null;
+
+                if (! $value instanceof BigInteger) {
+                    return null;
+                }
+
+                $sum = $sum->add($coefficient->multiply($value));
+            }
+
+            if ($targetCoefficient->equals(BigInteger::fromInt(1))) {
+                $value = $sum->negate();
+            } elseif ($targetCoefficient->equals(BigInteger::fromInt(-1))) {
+                $value = $sum;
+            } else {
+                return null;
+            }
+
+            $assignment[$target] = $value;
+        }
+
+        $examined++;
+        $replay = $this->semantics->tryReplay($property, $assignment);
+
+        if ($replay->error === null && $replay->assumptionSatisfied) {
+            return $assignment;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<string>  $order
+     * @param  array<string, int>  $indices
+     */
+    private function tupleKey(array $order, array $indices): string
+    {
+        $parts = [];
+
+        foreach ($order as $name) {
+            $parts[] = (string) $indices[$name];
+        }
+
+        return implode(',', $parts);
+    }
+
+    /**
+     * Generates tuples of candidate indices whose sum is the given remaining
+     * total, in deterministic order.
+     *
+     * @param  list<string>  $order
+     * @param  list<int>  $counts
+     * @param  list<int>  $suffixMax
+     * @param  array<string, int>  $indices
+     * @return \Generator<int, array<string, int>>
+     */
+    private function diagonalTuples(
+        array $order,
+        array $counts,
+        array $suffixMax,
+        int $depth,
+        int $remaining,
+        array $indices,
+    ): \Generator {
+        if ($depth === count($order)) {
+            if ($remaining === 0) {
+                yield $indices;
+            }
+
+            return;
+        }
+
+        $name = $order[$depth];
+        $minimum = max(0, $remaining - $suffixMax[$depth + 1]);
+        $maximum = min($counts[$depth] - 1, $remaining);
+
+        for ($index = $minimum; $index <= $maximum; $index++) {
+            $indices[$name] = $index;
+
+            yield from $this->diagonalTuples(
+                $order,
+                $counts,
+                $suffixMax,
+                $depth + 1,
+                $remaining - $index,
+                $indices,
+            );
+        }
+    }
+
+    /**
+     * @param  list<VariableBinding>  $bindings
+     * @return list<array{target: string, constant: BigInteger, coefficients: array<string, BigInteger>}>
+     */
+    private function deriveDefinitions(Expression $assumption, array $bindings): array
+    {
+        $bindingMap = [];
+
+        foreach ($bindings as $binding) {
+            $bindingMap[$binding->name] = $binding;
+        }
+
+        $constraints = [];
+        $this->collectConjuncts($assumption, $constraints);
+        $candidates = [];
+
+        foreach ($constraints as $constraint) {
+            if (! $constraint instanceof BinaryExpression || $constraint->operator !== BinaryOperator::Equal) {
+                continue;
+            }
+
+            if ($constraint->left->type() !== ExpressionType::Integer
+                || $constraint->right->type() !== ExpressionType::Integer) {
+                continue;
+            }
+
+            $leftForm = $this->linearForm($constraint->left, $bindingMap);
+            $rightForm = $this->linearForm($constraint->right, $bindingMap);
+
+            if ($leftForm === null || $rightForm === null) {
+                continue;
+            }
+
+            $form = $this->subtractLinear($leftForm, $rightForm);
+            $target = $this->chooseTarget($constraint, $form, $bindings);
+
+            if ($target === null || isset($candidates[$target])) {
+                continue;
+            }
+
+            $candidates[$target] = [
+                'target' => $target,
+                'constant' => $form['constant'],
+                'coefficients' => $form['coefficients'],
+            ];
+        }
+
+        $remaining = $candidates;
+        $ordered = [];
+
+        while ($remaining !== []) {
+            $selected = null;
+
+            foreach ($remaining as $target => $definition) {
+                $blocked = false;
+
+                foreach ($definition['coefficients'] as $name => $coefficient) {
+                    if ($name !== $target && isset($remaining[$name])) {
+                        $blocked = true;
+
+                        break;
+                    }
+                }
+
+                if (! $blocked) {
+                    $selected = $target;
+
+                    break;
+                }
+            }
+
+            if ($selected === null) {
+                break;
+            }
+
+            $ordered[] = $remaining[$selected];
+            unset($remaining[$selected]);
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * @param  list<Expression>  $constraints
+     */
+    private function collectConjuncts(Expression $expression, array &$constraints): void
+    {
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::And) {
+            $this->collectConjuncts($expression->left, $constraints);
+            $this->collectConjuncts($expression->right, $constraints);
+
+            return;
+        }
+
+        $constraints[] = $expression;
+    }
+
+    /**
+     * @param  array<string, VariableBinding>  $bindings
+     * @return array{constant: BigInteger, coefficients: array<string, BigInteger>}|null
+     */
+    private function linearForm(Expression $expression, array $bindings): ?array
+    {
+        if ($expression instanceof IntegerLiteral) {
+            return [
+                'constant' => BigInteger::fromInt($expression->value),
+                'coefficients' => [],
+            ];
+        }
+
+        if ($expression instanceof VariableReference) {
+            if ($expression->type !== ExpressionType::Integer) {
+                return null;
+            }
+
+            $binding = $bindings[$expression->name] ?? null;
+
+            if ($binding === null || $binding->type !== ExpressionType::Integer) {
+                return null;
+            }
+
+            return [
+                'constant' => BigInteger::zero(),
+                'coefficients' => [$expression->name => BigInteger::fromInt(1)],
+            ];
+        }
+
+        if (! $expression instanceof BinaryExpression
+            || ($expression->operator !== BinaryOperator::Add && $expression->operator !== BinaryOperator::Subtract)) {
+            return null;
+        }
+
+        $left = $this->linearForm($expression->left, $bindings);
+        $right = $this->linearForm($expression->right, $bindings);
+
+        if ($left === null || $right === null) {
+            return null;
+        }
+
+        return $expression->operator === BinaryOperator::Add
+            ? $this->addLinear($left, $right)
+            : $this->subtractLinear($left, $right);
+    }
+
+    /**
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $left
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $right
+     * @return array{constant: BigInteger, coefficients: array<string, BigInteger>}
+     */
+    private function addLinear(array $left, array $right): array
+    {
+        return [
+            'constant' => $left['constant']->add($right['constant']),
+            'coefficients' => $this->combineCoefficients($left['coefficients'], $right['coefficients'], false),
+        ];
+    }
+
+    /**
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $left
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $right
+     * @return array{constant: BigInteger, coefficients: array<string, BigInteger>}
+     */
+    private function subtractLinear(array $left, array $right): array
+    {
+        return [
+            'constant' => $left['constant']->subtract($right['constant']),
+            'coefficients' => $this->combineCoefficients($left['coefficients'], $right['coefficients'], true),
+        ];
+    }
+
+    /**
+     * @param  array<string, BigInteger>  $left
+     * @param  array<string, BigInteger>  $right
+     * @return array<string, BigInteger>
+     */
+    private function combineCoefficients(array $left, array $right, bool $subtract): array
+    {
+        $combined = $left;
+
+        foreach ($right as $name => $coefficient) {
+            $term = $subtract ? $coefficient->negate() : $coefficient;
+            $existing = $combined[$name] ?? null;
+            $sum = $existing === null ? $term : $existing->add($term);
+
+            if ($sum->isZero()) {
+                unset($combined[$name]);
+            } else {
+                $combined[$name] = $sum;
+            }
+        }
+
+        return $combined;
+    }
+
+    /**
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $form
+     * @param  list<VariableBinding>  $bindings
+     */
+    private function chooseTarget(BinaryExpression $constraint, array $form, array $bindings): ?string
+    {
+        $coefficients = $form['coefficients'];
+        $unitCoefficient = static function (string $name) use ($coefficients): bool {
+            $coefficient = $coefficients[$name] ?? null;
+
+            return $coefficient !== null
+                && ($coefficient->equals(BigInteger::fromInt(1)) || $coefficient->equals(BigInteger::fromInt(-1)));
+        };
+
+        if ($constraint->left instanceof VariableReference
+            && $unitCoefficient($constraint->left->name)
+            && ! $this->referencesVariable($constraint->right, $constraint->left->name)) {
+            return $constraint->left->name;
+        }
+
+        if ($constraint->right instanceof VariableReference
+            && $unitCoefficient($constraint->right->name)
+            && ! $this->referencesVariable($constraint->left, $constraint->right->name)) {
+            return $constraint->right->name;
+        }
+
+        $chosen = null;
+
+        foreach ($bindings as $binding) {
+            if ($unitCoefficient($binding->name)) {
+                $chosen = $binding->name;
+            }
+        }
+
+        return $chosen;
+    }
+
+    private function referencesVariable(Expression $expression, string $name): bool
+    {
+        if ($expression instanceof VariableReference) {
+            return $expression->name === $name;
+        }
+
+        if ($expression instanceof BinaryExpression) {
+            return $this->referencesVariable($expression->left, $name)
+                || $this->referencesVariable($expression->right, $name);
+        }
+
+        if ($expression instanceof MatchExpression) {
+            if ($this->referencesVariable($expression->subject, $name)) {
+                return true;
+            }
+
+            foreach ($expression->arms as $arm) {
+                if ($this->referencesVariable($arm->result, $name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

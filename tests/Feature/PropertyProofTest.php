@@ -10,8 +10,12 @@ use Pest\Formal\Proof\ProofDefinition;
 use Pest\Formal\Property\PropertyVerifier;
 use Pest\Formal\Tests\Support\Tools;
 use Pest\Formal\Verification\VerificationStatus;
+use PestFormalFixture\Domain\KilledFileSystemOutcome;
+use PestFormalFixture\Domain\SafeOutcome;
 
 use function Pest\Formal\integer;
+
+require_once __DIR__.'/../../fixtures/domain/DangerousNames.php';
 
 /**
  * @return list<VariableBinding>
@@ -274,6 +278,86 @@ it('reports undecided bounded Diophantine assumptions as satisfiability_unknown 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::SatisfiabilityUnknown);
     expect($result->message)->toContain('satisfiability is not established');
+    expect($result->message)->toContain('->satisfiedBy');
+    expect($result->message)->toContain('Z3');
+    expect($result->message)->toContain('simplify');
+})->group('lean');
+
+it('verifies a sum of five positive variables as a property (#45)', function (): void {
+    $base = Tools::buildDirectory('property-five-positive');
+    $definition = new ProofDefinition('a sum of five positive variables is positive');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+            d: integer(),
+            e: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e
+        )
+        ->that(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a + $b + $c + $d + $e
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies a property whose equality defines gross from net (#45)', function (): void {
+    $base = Tools::buildDirectory('property-defined-gross');
+    $definition = new ProofDefinition('gross defined as net plus 37 is larger than net');
+    $definition
+        ->in($base)
+        ->forAll(
+            net: integer(),
+            gross: integer(),
+        )
+        ->assuming(
+            fn ($net, $gross) =>
+                1000 <= $net && $gross === $net + 30 + 7
+        )
+        ->that(
+            fn ($net, $gross) =>
+                $net < $gross
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it (#45)', function (): void {
+    $base = Tools::buildDirectory('property-supplied-assignment');
+    $definition = new ProofDefinition('a supplied Diophantine assignment establishes satisfiability');
+    $definition
+        ->in($base)
+        ->forAll(
+            x: integer(),
+            y: integer(),
+        )
+        ->assuming(
+            fn ($x, $y) =>
+                $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
+                + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y === 1000000007
+        )
+        ->that(
+            fn ($x, $y) =>
+                true
+        )
+        ->satisfiedBy(['x' => 90909088, 'y' => 3]);
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
@@ -405,4 +489,78 @@ SH;
     expect($result->message)->not->toContain('could not prove');
     expect($result->diagnostics)->not->toBeEmpty();
     expect($result->diagnostics[0]->message)->toContain('Unknown identifier');
+})->group('lean');
+
+it('classifies proofs with environment-like variable names without process failures', function (): void {
+    $base = Tools::buildDirectory('property-environment-like-variable-names');
+    $killedBindings = [new VariableBinding('killed', ExpressionType::Integer)];
+    $assumeZeroKilled = fn ($killed) => 0 <= $killed;
+    $concludeFiveKilled = fn ($killed) => 5 <= $killed;
+    $assumePositiveKilled = fn ($killed) => 1 <= $killed;
+    $concludeNonNegativeKilled = fn ($killed) => 0 <= $killed;
+
+    $proofFailed = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('killed proof failure', $killedBindings, $assumeZeroKilled, $concludeFiveKilled),
+        temporaryBaseDirectory: $base.'/proof-failed',
+        cacheEnabled: false,
+    );
+    expect($proofFailed->status)->toBe(VerificationStatus::ProofFailed, $proofFailed->describe());
+    expect($proofFailed->message ?? '')->not->toContain('process failed');
+
+    $xBindings = [new VariableBinding('x', ExpressionType::Integer)];
+    $assumeZeroX = fn ($x) => 0 <= $x;
+    $concludeFiveX = fn ($x) => 5 <= $x;
+    $controlProofFailed = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('ordinary proof failure', $xBindings, $assumeZeroX, $concludeFiveX),
+        temporaryBaseDirectory: $base.'/control-proof-failed',
+        cacheEnabled: false,
+    );
+    expect($controlProofFailed->status)->toBe($proofFailed->status);
+
+    $contradiction = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('killed satisfiable assumption', $killedBindings, $assumePositiveKilled, $concludeNonNegativeKilled),
+        temporaryBaseDirectory: $base.'/satisfiable',
+        cacheEnabled: false,
+    );
+    expect($contradiction->status)->toBe(VerificationStatus::Verified, $contradiction->describe());
+    expect($contradiction->isVerified())->toBeTrue();
+
+    $namedBindings = [
+        new VariableBinding('permission_denied', ExpressionType::Integer),
+        new VariableBinding('file_system', ExpressionType::Integer),
+    ];
+    $assumeNamed = fn ($permission_denied, $file_system) => 0 <= $permission_denied && 0 <= $file_system;
+    $concludeNamed = fn ($permission_denied, $file_system) => 5 <= $permission_denied;
+    $namedProofFailed = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('underscore environment words', $namedBindings, $assumeNamed, $concludeNamed),
+        temporaryBaseDirectory: $base.'/underscore-names',
+        cacheEnabled: false,
+    );
+    expect($namedProofFailed->status)->toBe(VerificationStatus::ProofFailed, $namedProofFailed->describe());
+    expect($namedProofFailed->message ?? '')->not->toContain('process failed');
+})->group('lean');
+
+it('classifies enum proof outcomes independently of enum and case names', function (): void {
+    $base = Tools::buildDirectory('property-environment-like-enum-names');
+    $safeBindings = [new VariableBinding('outcome', ExpressionType::Enum, enumClass: SafeOutcome::class)];
+    $safeAssumption = fn ($outcome) => $outcome === SafeOutcome::first;
+    $safeConclusion = fn ($outcome) => $outcome === SafeOutcome::second;
+    $dangerBindings = [new VariableBinding('outcome', ExpressionType::Enum, enumClass: KilledFileSystemOutcome::class)];
+    $dangerAssumption = fn ($outcome) => $outcome === KilledFileSystemOutcome::killed;
+    $dangerConclusion = fn ($outcome) => $outcome === KilledFileSystemOutcome::file_system;
+
+    $safe = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('safe enum outcome', $safeBindings, $safeAssumption, $safeConclusion),
+        temporaryBaseDirectory: $base.'/safe',
+        cacheEnabled: false,
+    );
+    $danger = (new PropertyVerifier)->verify(
+        (new PropertyParser)->parse('dangerous enum outcome', $dangerBindings, $dangerAssumption, $dangerConclusion),
+        temporaryBaseDirectory: $base.'/dangerous',
+        cacheEnabled: false,
+    );
+
+    expect($safe->status)->toBe(VerificationStatus::ProofFailed, $safe->describe());
+    expect($danger->status)->toBe($safe->status, $danger->describe());
+    expect($danger->status)->not->toBe(VerificationStatus::ProcessFailure);
 })->group('lean');

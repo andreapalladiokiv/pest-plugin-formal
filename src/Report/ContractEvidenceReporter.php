@@ -82,10 +82,11 @@ final class ContractEvidenceReporter
      * Reports a verified typed property obligation attached to a contract.
      * This is property proof evidence only (used by self-verification's
      * reporting policy); it makes no claim about the PHP method body or return
-     * value and is not method-contract evidence.
+     * value, is not method-contract evidence, and cannot make a
+     * `ContractReport` successful.
      *
+     * @internal
      * @param  list<string>  $extraAssumptions
-     * @api
      */
     public function propertyProof(
         MethodContract $contract,
@@ -157,7 +158,7 @@ final class ContractEvidenceReporter
                     ? VerificationOutcomeStatus::InvalidSpecification
                     : $status);
             $summary = match (true) {
-                $proven => "Lean verified typed property \"{$property->name}\" under the declared assumptions (property proof only; no claim about the PHP method body or return value).",
+                $proven => "Lean verified typed property \"{$property->name}\" under the declared assumptions (property proof only; not method-contract evidence and no claim about the PHP method body or return value).",
                 $correspondenceProblem !== null => "Model proof for \"{$property->name}\" did not verify: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
                 $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation.",
                 default => "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value),

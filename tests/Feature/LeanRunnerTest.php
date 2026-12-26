@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Pest\Formal\Lean\DeclarationKind;
+use Pest\Formal\Lean\DiagnosticClassifier;
 use Pest\Formal\Lean\DiagnosticSeverity;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Lean\LeanRunner;
@@ -238,4 +239,73 @@ it('classifies killed, I/O and unrecognized build failures as process failures',
         expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name.': '.($result->message ?? ''));
         expect($result->message)->toContain('process failed');
     }
+});
+
+it('classifies source diagnostics independently of dangerous names and paths', function (): void {
+    $base = Tools::buildDirectory('runner-dangerous-names');
+    $projectDirectory = $base.'/killed/file system/permission_denied';
+    Tools::ensureDirectory($projectDirectory.'/lean');
+    file_put_contents($projectDirectory.'/lean-toolchain', "leanprover/lean4:v4.37.1\n");
+    file_put_contents(
+        $projectDirectory.'/lakefile.toml',
+        "name = \"killed\"\nversion = \"0.1.0\"\ndefaultTargets = [\"file_system\"]\n\n[[lean_lib]]\nname = \"file_system\"\nsrcDir = \"lean\"\n",
+    );
+    file_put_contents(
+        $projectDirectory.'/lean/file_system.lean',
+        "namespace file_system\n\ntheorem permission_denied : 2 + 2 = 5 := by\n  exact killed\n\nend file_system\n",
+    );
+
+    $result = (new LeanRunner)->run(new LeanProject($projectDirectory, 'file_system'), 'file_system.permission_denied');
+
+    expect($result->status)->toBe(LeanRunStatus::ElaborationFailure, $result->message ?? $result->output());
+    expect($result->diagnostics)->not->toBeEmpty();
+    expect($result->diagnostics[0]->message)->toContain('killed');
+})->group('lean');
+
+it('keeps real environment failures as process failures even when source diagnostics are present', function (): void {
+    $base = Tools::buildDirectory('runner-environment-with-diagnostics');
+    $project = copyRunnerFixture('broken', $base.'/project');
+    $classes = [
+        'no-space' => "error: no space left on device\n",
+        'permission-denied' => "error: permission denied\n",
+        'io-error' => "error: input/output error\n",
+        'killed-message' => "Killed\n",
+        'file-system' => "error: read-only file system\n",
+    ];
+
+    foreach ($classes as $name => $failureLine) {
+        $wrapper = $base.'/'.$name.'-lake';
+        $script = "#!/bin/sh\n"
+            ."echo 'error: lean/RunnerBroken.lean:7:2: omega could not prove the goal:' >&2\n"
+            .'printf '.escapeshellarg($failureLine)." >&2\n"
+            ."exit 1\n";
+        file_put_contents($wrapper, $script);
+        chmod($wrapper, 0o755);
+
+        $result = (new LeanRunner)->run(
+            new LeanProject(
+                directory: $project,
+                module: 'RunnerBroken',
+                lakeBinary: $wrapper,
+            ),
+            'RunnerBroken.complete',
+        );
+
+        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name.': '.($result->message ?? ''));
+        expect($result->message)->toContain('process failed');
+    }
+});
+
+it('matches environment failure phrases only outside source diagnostics', function (): void {
+    $classifier = new DiagnosticClassifier;
+
+    expect($classifier->isEnvironmentFailure("a := v0_killed\npermission_denied file_system"))->toBeFalse();
+    expect($classifier->isEnvironmentFailure("/tmp/killed/file system/project"))->toBeFalse();
+    expect($classifier->isEnvironmentFailure(
+        "error: lean/GeneratedObligation.lean:6:21: omega could not prove the goal:\nwhere\n a := killed\nSome required targets logged failures:\n- killed\n",
+    ))->toBeFalse();
+    expect($classifier->isEnvironmentFailure("error: no space left on device"))->toBeTrue();
+    expect($classifier->isEnvironmentFailure("open('/tmp/file'): Permission denied"))->toBeTrue();
+    expect($classifier->isEnvironmentFailure("Killed"))->toBeTrue();
+    expect($classifier->isEnvironmentFailure("error: input/output error"))->toBeTrue();
 });

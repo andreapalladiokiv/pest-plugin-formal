@@ -68,6 +68,10 @@ Stable fields:
   include `specification_consistent`, which is accepted only with
   `passed = false`; contract model evidence never claims a PHP method body or
   result was verified and cannot be serialized as a passing `proven` verdict.
+  `ContractReport` success likewise requires at least one successful
+  method-contract evidence item: typed-property proofs (`@internal
+  propertyProof()`) and other model-only evidence cannot make a contract report
+  successful on their own.
 - `selection` records the manifest path and optional filter; `error` is set for
   usage/manifest errors or an empty selection.
 - Report output is deterministic (no timestamps) so identical runs diff cleanly.

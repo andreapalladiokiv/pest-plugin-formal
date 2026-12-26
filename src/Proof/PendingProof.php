@@ -79,4 +79,17 @@ final class PendingProof
 
         return $this;
     }
+
+    /**
+     * Supplies a concrete candidate assignment for the property assumptions,
+     * rechecked by DeclaredSemantics during verification.
+     *
+     * @param  array<string, mixed>  $assignments
+     */
+    public function satisfiedBy(array $assignments): self
+    {
+        $this->definition->satisfiedBy($assignments);
+
+        return $this;
+    }
 }

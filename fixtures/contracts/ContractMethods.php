@@ -110,3 +110,13 @@ final class ThrowingSubtractionContract
         throw new \LogicException('nope');
     }
 }
+
+final class Broken
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('0 <= $b')]
+    public function sub(int $a, int $b): int
+    {
+        throw new \LogicException('nope');
+    }
+}

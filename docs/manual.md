@@ -190,7 +190,12 @@ rejected with a `file:line:column` diagnostic. See
 
 A contradictory assumption is reported as `contradictory_assumptions` rather
 than a useful verified property when Lean's contradiction probe proves the
-assumptions unsatisfiable.
+assumptions unsatisfiable. When the probe cannot decide, deterministic bounded
+search derives equality-defined variables and rechecks any candidate with
+`DeclaredSemantics`; if satisfiability is still undecided the result is the
+fail-closed `satisfiability_unknown`, whose message explains how to supply a
+candidate with `->satisfiedBy([...])`, simplify the assumptions or use the
+opt-in Z3 adapter.
 
 ## 3. Counterexample replay
 
@@ -400,7 +405,10 @@ when a result-independent `Requires -> Ensures` property verifies; that status
 is not a method proof, is not successful and serializes with `passed = false`.
 Postconditions constraining `$result` require an explicit result model
 (`$result === <expression>`), which is unsupported in 1.0 and fails closed;
-`propertyProof()` reports typed property proof evidence only. See
+`propertyProof()` is `@internal` for self-verification reporting-policy samples
+and reports typed property proof evidence only; it is not method-contract
+evidence, so typed property proofs cannot make `ContractReport::isSuccessful()`
+true or `assertPassed()` succeed on their own. See
 [reports.md](reports.md), [evidence.md](evidence.md) and [contracts.md](contracts.md).
 
 ## 6. Feature status: stable, experimental and deferred
@@ -408,7 +416,8 @@ Postconditions constraining `$result` require an explicit result model
 **Stable for 1.0** (covered by semantic-versioning compatibility):
 
 - Pest DSL (`prove`, `integer`, `boolean`, `finiteEnum`, `forAll`, `assuming`,
-  `that`), contracts/attributes, `domainContract`, `conform`, `counterexample`;
+  `that`, `satisfiedBy`), contracts/attributes, `domainContract`, `conform`,
+  `counterexample`;
 - Lean runner/verifier with explicit `AxiomPolicy`, typed property proofs,
   bounded timeouts and diagnostics;
 - content-addressed proof cache (internal implementation, documented env/options);
