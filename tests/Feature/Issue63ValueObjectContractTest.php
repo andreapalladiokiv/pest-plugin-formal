@@ -100,7 +100,10 @@ it('discovers and checks a correct Money method with a currency enum over genera
     expect($contract->parameters[1]->valueObjectClass)->toBe(Money::class);
     expect($contract->result->type)->toBe(ExpressionType::ValueObject);
     expect($contract->result->valueObjectClass)->toBe(Money::class);
-    expect($contract->requires[0]->format())->toBe('($left->currency === $right->currency)');
+    expect($contract->requires[0]->format())
+        ->toContain('($left->currency === $right->currency)')
+        ->toContain('((-1000) <= $left->minorUnits)')
+        ->toContain('($right->minorUnits <= 1000)');
     expect($contract->ensures[0]->format())
         ->toBe('($this->subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
     expect($contract->ensures[1]->format())
@@ -375,7 +378,9 @@ it('discovers equivalent Pest closure contracts over value-object fields with ma
     $mappings = issue63Mappings();
     $attribute = (new MethodContractDiscovery(mappings: $mappings))->discover(MoneyCalculator::class, 'subtract');
     $pest = contract(MoneyCalculator::class, 'subtract', mappings: $mappings)
-        ->requires(fn($left, $right) => $left->currency === $right->currency)
+        ->requires(fn($left, $right) => $left->currency === $right->currency
+            && -1000 <= $left->minorUnits && $left->minorUnits <= 1000
+            && -1000 <= $right->minorUnits && $right->minorUnits <= 1000)
         ->ensures(fn($r, $left, $right) => $r->minorUnits === $left->minorUnits - $right->minorUnits)
         ->ensures(fn($r, $left, $right) => $r->currency === $left->currency)
         ->discover();
@@ -388,7 +393,9 @@ it('discovers equivalent Pest closure contracts over value-object fields with ma
     ContractRegistry::resetDefault();
     $chained = contract(MoneyCalculator::class, 'subtract')
         ->mappings($mappings)
-        ->requires(fn($left, $right) => $left->currency === $right->currency)
+        ->requires(fn($left, $right) => $left->currency === $right->currency
+            && -1000 <= $left->minorUnits && $left->minorUnits <= 1000
+            && -1000 <= $right->minorUnits && $right->minorUnits <= 1000)
         ->ensures(fn($r, $left, $right) => $r->minorUnits === $left->minorUnits - $right->minorUnits)
         ->ensures(fn($r, $left, $right) => $r->currency === $left->currency)
         ->discover();

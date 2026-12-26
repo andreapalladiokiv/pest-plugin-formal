@@ -33,7 +33,15 @@ final class ContractCallNotation
         array $parameterNames,
         bool $methodIsStatic = false,
         ?string $receiverVariableName = null,
+        bool $thisSyntaxAllowed = true,
     ): ?string {
+        if (! $thisSyntaxAllowed
+            && $call instanceof Expr\MethodCall
+            && $call->var instanceof Expr\Variable
+            && $call->var->name === 'this') {
+            return '$this in a contract() closure would be the test object in PHP, not the method receiver; declare a receiver parameter with ->receiver(\'subject\') and use that name in the closure, or use an attribute for $this.';
+        }
+
         if ($kind === ContractClauseKind::Requires) {
             $description = self::callDescription($call);
 

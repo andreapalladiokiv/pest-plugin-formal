@@ -284,15 +284,19 @@ checkContract(Subtraction::class, 'sub')->seed(1234);
 
 `checkContract()` generates deterministic inputs that satisfy `Requires`
 (including boundaries such as `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX` and
-bounds/literals named in `Requires`), calls the real method and evaluates
-`Ensures` on its actual result. Failures show the seed, the smallest failing
-input found, the method result, the failed condition and its source location.
-Exceptions or a result of the wrong type (for example a `float` after integer
-overflow) fail the test. Too few inputs satisfying `Requires` fail rather than
-pass silently; add inputs with `->withInputs([...])`/`->addInput([...])`. A
-contract without `Ensures` is refused. The output reports the number of checked
-inputs and labels the run as sampled test evidence, not a proof, and counts as
-`sampled_php_check` evidence in `ContractReport`.
+bounds/literals named in `Requires` or `Ensures`, for scalar parameters and for
+value-object receiver/parameter/nested fields), calls the real method and
+evaluates `Ensures` on its actual result. Failures show the seed, the smallest
+failing input found, the method result, the failed condition and its source
+location. Exceptions, PHP `Error`s during construction or a result of the
+wrong type (for example a `float` after integer overflow) fail the test; only
+deliberate `Exception` constructor/factory refusals are discarded and counted.
+Fewer than eight checked inputs fail as "Too few inputs" unless the finite
+input domain was exhausted; add inputs with
+`->withInputs([...])`/`->addInput([...])`. A contract without `Ensures` is
+refused. The output reports the number of checked inputs and labels the run as
+sampled test evidence, not a proof, and counts as `sampled_php_check` evidence
+in `ContractReport`.
 
 What can be done with the attributes depends on the method's types:
 
@@ -349,9 +353,18 @@ What can be done with the attributes depends on the method's types:
 - **Value objects** are mapped field by field. A mapping can construct objects
   through the constructor or a named/closure factory, support nested value
   objects and enum fields, and name an accessor method per field so classes
-  with hidden fields (such as `Money\Money`) can be used without a wrapper.
-  Constructor/factory refusals discard the input and are counted/shown. A
-  failing input is shrunk field by field and shown readably.
+  with hidden fields (including the real `Money\Money` class from
+  `moneyphp/money`) can be used without a wrapper. Traits with no state are
+  allowed; traits contributing properties are rejected. Integer fields can use
+  a canonical decimal-string accessor (lossless, non-canonical strings
+  rejected), unmapped optional constructor parameters use their defaults, and
+  classes without constructors are built from private/default properties
+  through reflection. Deliberate `Exception` constructor/factory refusals
+  discard the input (counted/shown); PHP `Error`s such as `TypeError` or an
+  undefined function fail the check as `php_error`. A failing input is shrunk
+  field by field and shown readably. Object and nested fields also receive the
+  integer boundary values, and checks with fewer than eight non-exhaustive
+  checked inputs fail as "Too few inputs" (exhaustive finite domains pass).
 - **Other types**, such as `string`, `float`, arrays, nullable and union types,
   are rejected. Samples and proofs also reject parameters with a default value.
 - Production code may carry the attributes while the package stays in
@@ -446,7 +459,7 @@ shipped manual is validated separately from path and dist installs by
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
-| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires`, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, constructor/factory-refused inputs (including receiver construction) discarded and counted, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
+| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires`, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, deliberate `Exception` constructor/factory refusals (including receiver construction) discarded and counted while PHP construction `Error`s fail, at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
 | Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 

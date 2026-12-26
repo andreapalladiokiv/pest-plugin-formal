@@ -170,6 +170,27 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- PR #65 review follow-ups: generated contract inputs now try integer
+  boundaries (`PHP_INT_MIN`, `PHP_INT_MAX`, literals from `Requires` and
+  `Ensures`) for value-object receiver, parameter and nested fields, and
+  `checkContract()` reports PHP integer overflow in object operations as a
+  failure. Constructor/factory refusals discard inputs only for deliberate
+  `Exception` refusals; PHP `Error`s such as `TypeError` or undefined functions
+  are reported as failures. Value-object mappings support real
+  `Money\Money` (`moneyphp/money`) through traits that contribute no state,
+  private immutable non-readonly properties, static properties ignored,
+  canonical decimal-string integer accessors (lossless conversion, non-canonical
+  strings rejected) and factories that supply unmapped properties. Unmapped
+  constructor parameters with defaults use their defaults while required
+  unmapped parameters remain rejected. Checks with fewer than eight
+  non-exhaustive checked inputs fail as `unsupported`, finite boolean/enum and
+  bounded integer domains derived from `Requires` are detected as exhaustive,
+  and bounded deterministic near-accepted-value inputs are generated after
+  constructor/factory refusals. Contract closures using `$this` in method calls
+  are refused with the receiver-parameter diagnostic; no-constructor receiver
+  classes with private default fields are built via reflection. Docs, README,
+  PHPStan/Pint and regression tests updated.
+
 - `satisfiedBy()` assignments with unnamed/positional keys (for example
   `satisfiedBy([5])`) or a mix of named and unnamed values now fail closed as
   `invalid_statement`, showing the assignment and explaining that values must

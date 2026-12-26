@@ -443,13 +443,18 @@ checkContract(Subtraction::class, 'sub')
 
 `checkContract()` also accepts named `seed:`, `inputs:` and `mappings:`
 arguments. Generated inputs are deterministic for a seed and include `0`, `1`,
-`-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires`,
-seeded combinations and bounded-search assignments. For instance methods it
-also generates the receiver object that the method is called on (every enum
-case for an enum method, mapped objects through the mapping constructor or
-factory, reflected fields otherwise), shows the receiver in failures, discards
-and counts receiver construction refusals, and shrinks receiver fields as part
-of the failing input; static methods need no receiver. Contracts on enum and
+`-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires` or
+`Ensures`, seeded combinations and bounded-search assignments (including for
+value-object receiver/parameter/nested fields). For instance methods it also
+generates the receiver object that the method is called on (every enum case
+for an enum method, mapped objects through the mapping constructor or factory,
+reflected fields or reflection for no-constructor private/default fields
+otherwise), shows the receiver in failures, discards and counts deliberate
+`Exception` receiver/argument construction refusals (PHP `Error`s fail), and
+shrinks receiver fields as part of the failing input; static methods need no
+receiver. Fewer than eight checked inputs fail as "Too few inputs" unless the
+finite input domain was exhausted; maps may omit defaulted constructor
+parameters and traits with no state are allowed. Contracts on enum and
 trait methods work, trait contracts resolve `$this`, `self` and `static` as the
 class using the trait, and attributes read receiver fields (`$this->field`,
 including private fields; `Ensures` only for `readonly` fields until Remember
@@ -482,10 +487,13 @@ parameters and results (`$left->minorUnits`,
 fields. Objects are built from generated field values through the mapped
 constructor, a named static factory (`->factory('of')`) or a closure factory;
 a field may name an accessor method (`accessor: 'amount'`) to read private
-fields without a wrapper. If a constructor/factory refuses a generated
-combination, that input is discarded (counted and shown). Failing inputs are
-shrunk field by field, recursively for nested value objects, and shown
-readably. User inputs may be mapped objects or associative arrays of field
+fields without a wrapper. If a constructor/factory throws a deliberate `Exception` refusal for a
+generated combination, that input is discarded (counted and shown); a PHP
+`Error` fails the check. Unmapped optional constructor parameters use their
+defaults. Failing inputs are shrunk field by field, recursively for nested
+value objects, and shown readably. The real `Money\Money` class works without a
+wrapper through a canonical numeric string accessor such as `getAmount()` and a
+factory; traits contributing no state are allowed. User inputs may be mapped objects or associative arrays of field
 values. `checkContract()` runs only the checked concrete calls: it does not
 prove the body, does not cover ungenerated inputs, and value-object conditions
 fail closed in `modelProof()` (no Lean translation). Conditions may multiply by

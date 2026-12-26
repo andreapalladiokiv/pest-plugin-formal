@@ -362,10 +362,24 @@ it('refuses bare calls to the contract method and foreign bare calls in closures
 
     ContractRegistry::resetDefault();
     $closure = contract(SubtractionAttributes::class, 'sub')
-        ->requires(fn($a, $b) => 0 <= $b)
-        ->ensures(fn($r, $a, $b) => $this->sub($a, $b) === $a - $b)
+        ->receiver('subject')
+        ->requires(fn($subject, $a, $b) => 0 <= $b)
+        ->ensures(fn($r, $subject, $a, $b) => $r === $a - $b)
         ->discover();
     expect($closure->ensures[0]->format())->toBe('($this->sub($a, $b) === ($a - $b))');
+
+    ContractRegistry::resetDefault();
+
+    try {
+        contract(SubtractionAttributes::class, 'sub')
+            ->ensures(fn($r, $a, $b) => $r === $this->sub($a, $b))
+            ->discover();
+        $this->fail('Expected a closure $this refusal.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain('$this in a contract() closure')
+            ->toContain('test object')
+            ->toContain('->receiver(\'subject\')');
+    }
 });
 
 it('accepts other-argument Ensures calls, nested calls and closure equivalence', function (): void {
@@ -390,7 +404,8 @@ it('accepts other-argument Ensures calls, nested calls and closure equivalence',
 
     ContractRegistry::resetDefault();
     $closure = contract(NestedCallContract::class, 'normalize')
-        ->ensures(fn($r, $x) => $this->normalize($this->normalize($x)) === $r)
+        ->receiver('subject')
+        ->ensures(fn($r, $subject, $x) => $subject->normalize($subject->normalize($x)) === $r)
         ->discover();
     expect($closure->fingerprint())->toBe($nested->fingerprint());
     expect($closure->ensures[0]->canonical())->toBe($nested->ensures[0]->canonical());
@@ -419,12 +434,25 @@ it('refuses a method call inside a Requires closure with the same clear diagnost
 
     try {
         contract(SubtractionAttributes::class, 'sub')
-            ->requires(fn($a, $b) => $this->sub($a, $b) >= 0)
+            ->receiver('subject')
+            ->requires(fn($subject, $a, $b) => $subject->sub($a, $b) >= 0)
             ->discover();
         $this->fail('Expected a parse exception.');
     } catch (ParseException $exception) {
-        expect($exception->getMessage())->toContain('Contract Requires for sub cannot call $this->sub()')
+        expect($exception->getMessage())->toContain('Contract Requires for sub cannot call $subject->sub()')
             ->toContain('there is no result yet');
+    }
+
+    ContractRegistry::resetDefault();
+
+    try {
+        contract(SubtractionAttributes::class, 'sub')
+            ->requires(fn($a, $b) => $this->sub($a, $b) >= 0)
+            ->discover();
+        $this->fail('Expected a closure $this refusal.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain('$this in a contract() closure')
+            ->toContain('->receiver(\'subject\')');
     }
 });
 

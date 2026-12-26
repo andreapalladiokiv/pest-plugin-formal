@@ -136,8 +136,20 @@ closure the first parameter is the result, under any name the method does not
 use (`$r` above); an unknown name after it is still rejected instead of being
 taken for the result. `Requires` closures only take method parameters and keep
 the existing syntax. Method calls in `Ensures` closures use the same PHP
-notation as attributes (for example
-`fn ($r, $a, $b) => $r === $this->sub($b, $a)`), and canonicalize to the same
+notation as attributes, but the receiver must be passed as an explicit closure
+parameter declared with `->receiver('subject')` (never `$this`):
+
+```php
+$contract = contract(Subtraction::class, 'sub')
+    ->receiver('subject')
+    ->requires(fn ($subject, $a, $b) => 0 <= $b)
+    ->ensures(fn ($r, $subject, $a, $b) => $subject->sub($b, $a) === $a - $b)
+    ->discover();
+```
+
+Directly referring to `$this` in a `contract()` closure is refused with a
+diagnostic pointing to `->receiver('subject')`, because PHP would bind it to
+the test object. The receiver form canonicalizes to `$this` and gives the same
 expression/fingerprint as the attribute notation.
 
 ## PHP attributes (optional)
@@ -252,13 +264,25 @@ static), have a contract with at least one `Ensures` clause (`ContractCheckRefus
 otherwise), and be free of side effects because it is called many times.
 Generated inputs are deterministic for a seed and include `0`, `1`, `-1`,
 `PHP_INT_MIN`, `PHP_INT_MAX`, integer literals and derived bounds named in
-`Requires` where `Requires` allows them, seeded pseudo-random combinations, and
-inputs from `SatisfyingAssignmentSearch` (including linear equalities,
-constant literal multiplication and propagated bounds). `Requires` filters
-every generated candidate. User inputs are strictly normalized (ints, bools,
-unit/backed enum cases; enum backing scalars are not coerced) and added to the
-run. Too few inputs satisfying `Requires` (zero checked inputs) fails the test
-instead of passing silently; add inputs or relax `Requires`.
+`Requires` or `Ensures` where `Requires` allows them, seeded pseudo-random
+combinations, and inputs from `SatisfyingAssignmentSearch` (including linear
+equalities, constant literal multiplication and propagated bounds). The same
+extremes and boundaries are generated for value-object fields, receiver fields
+and nested value-object fields, so PHP integer overflow in object operations is
+caught as a failure rather than hidden. `Requires` filters every generated
+candidate. User inputs are strictly normalized (ints, bools, unit/backed enum
+cases; enum backing scalars are not coerced) and added to the run.
+
+A sampled check fails closed as `unsupported` ("Too few inputs") when fewer than
+the documented minimum of eight inputs were actually checked (and zero always
+fails), unless the finite input domain was exhausted: booleans, enums and
+bounded integer ranges derived from `Requires` are enumerated and compared with
+the inputs attempted, allowing small exhaustive domains such as a single enum
+case or a bounded `0..5` range to pass. When a constructor or factory refuses
+many inputs, bounded deterministic neighbours around accepted and rejected
+integer values are generated so defects at the accepted boundary are exercised
+before the minimum is applied. Add inputs or relax `Requires` if a contract
+genuinely has a tiny non-exhaustive domain.
 
 ### Value-object contracts
 
@@ -289,7 +313,13 @@ values, satisfy `Requires`, and construct objects through the mapped
 constructor by default. A mapping can instead name a public static factory
 method (`->factory('of')`) or a closure factory (`->factory(fn (...) => ...)`),
 and each field can name a public accessor method to read hidden/private fields
-without a wrapper:
+without a wrapper. The real `Money\Money` class from `moneyphp/money` works this
+way: a mapping can map its `amount` as an integer field through the
+`getAmount()` accessor (canonical decimal strings are converted losslessly at
+the mapping boundary and non-canonical strings are rejected), supply the
+`currency` through a closure factory, and leave the constructor's unmapped
+currency property to the factory. Traits are allowed when they contribute no
+properties/state; traits contributing state are still rejected:
 
 ```php
 ValueObjectMapping::define(HiddenMoney::class)
@@ -297,26 +327,41 @@ ValueObjectMapping::define(HiddenMoney::class)
     ->field('currency', MappedType::enum(Currency::class), accessor: 'currency')
     ->factory('of')
     ->build($registry);
+
+ValueObjectMapping::define(\Money\Money::class)
+    ->field('amount', MappedType::integer(), property: 'amount', accessor: 'getAmount')
+    ->factory(fn (int $amount): \Money\Money => new \Money\Money($amount, new \Money\Currency('USD')))
+    ->build($registry);
 ```
 
 User inputs through `withInputs()`/`addInput()` may be runtime object instances
 of the mapped class or associative arrays of mapped field values (nested arrays
 and enum cases for nested value objects/enum fields); enum backing scalars are
-never coerced. If a constructor or factory refuses a generated combination of
-field values (for example a negative amount), that input is discarded rather
-than failed: discarded inputs are counted (`discardedSamples`) and listed in
-the output with the readable fields and refusal error. A failing input is
-shrunk field by field (recursively for nested value objects) while preserving
+never coerced. A deliberate domain refusal thrown as an `Exception` by a
+constructor or factory (for example a negative amount rejected with
+`InvalidArgumentException`) discards that generated input rather than failing:
+discarded inputs are counted (`discardedSamples`) and listed in the output with
+the readable fields and refusal error. A PHP `Error` from construction (such as
+`TypeError` or a call to an undefined function) is a broken constructor/factory
+and fails the sampled check as `php_error`; it is never discarded. Mapped
+constructors may have unmapped optional parameters when they declare defaults
+(the default is used); required unmapped constructor parameters still fail
+closed. Classes without a constructor that carry mapped private properties
+(including defaulted properties) are instantiated without calling a constructor
+and their mapped properties are initialized through reflection. A failing input
+is shrunk field by field (recursively for nested value objects) while preserving
 the same failure; the minimized input, result and calls are shown readably with
 structural fields, not object identity hashes.
 
 What is checked and what is not: For an instance method `checkContract()` also generates the receiver object
 that the method is called on: enum receivers generate every enum case, mapped
 value-object receivers are constructed through the mapping constructor or
-factory, and other receivers use reflected fields. Receiver construction
-refusals are discarded and counted like parameter refusals, receiver fields are
-shown and shrunk as part of the failing input, and a failure shows the receiver
-readably (for example `receiver Money{minorUnits: 51, currency: Currency::USD}`
+factory, and other receivers use reflected fields (including no-constructor
+classes whose private/default properties are initialized through reflection).
+Deliberate `Exception` receiver construction refusals are discarded and counted
+like parameter refusals, while PHP `Error`s fail as `php_error`; receiver fields
+are shown and shrunk as part of the failing input, and a failure shows the
+receiver readably (for example `receiver Money{minorUnits: 51, currency: Currency::USD}`
 or `receiver OrderState::Confirmed`). Static methods need no receiver. User
 inputs may supply the receiver under the `$this` assignment key when needed.
 

@@ -455,7 +455,7 @@ final class SymbolicExpressionParser
                 if (! $context->thisSyntaxAllowed) {
                     throw new ParseException(
                         $span,
-                        '$this in a contract() closure would be the test object in PHP, not the method receiver; declare a receiver parameter with ->receiver(\'$name\') and use that name in the closure, or use an attribute for $this.',
+                        '$this in a contract() closure would be the test object in PHP, not the method receiver; declare a receiver parameter with ->receiver(\'subject\') and use that name in the closure, or use an attribute for $this.',
                     );
                 }
 
@@ -531,6 +531,7 @@ final class SymbolicExpressionParser
                 $context->parameterNames(),
                 $context->isStatic,
                 $context->receiverVariableName,
+                $context->thisSyntaxAllowed,
             );
 
             if ($problem !== null) {

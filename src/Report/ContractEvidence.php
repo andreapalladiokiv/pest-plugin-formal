@@ -41,6 +41,10 @@ final readonly class ContractEvidence
         }
 
         if ($this->kind === ContractEvidenceKind::SampledPhpCheck) {
+            if ($this->status !== VerificationOutcomeStatus::Unknown) {
+                return false;
+            }
+
             $checked = $this->details['checkedSamples'] ?? 0;
             $failed = $this->details['failedSamples'] ?? 1;
 

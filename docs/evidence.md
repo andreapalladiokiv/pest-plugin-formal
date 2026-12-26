@@ -74,16 +74,18 @@ also generated and evaluated: enum methods generate enum cases, mapped
 value-object receivers are built through the mapping constructor/factory, and
 other receivers use reflected class fields (private fields included). The
 receiver is normalized into the sample under the `$this` assignment key and
-evaluated as `ThisExpression`; a receiver construction refusal discards and
-counts the input like a parameter refusal. Non-readonly `$this->field` reads in
+evaluated as `ThisExpression`; a deliberate `Exception` receiver construction
+refusal discards and counts the input like a parameter refusal (a PHP `Error`
+fails as `php_error`). Non-readonly `$this->field` reads in
 `Ensures` are refused at discovery, domain validation/PHPStan and at runtime
 before samples run; only `readonly` fields are allowed there (Remember/Later is
 not implemented). Static methods have no receiver. Mapped value-object samples are normalized to
 structural values, constructed through the mapping constructor/factory for the
 real call, and read back through mapped properties/accessor methods for the
-result; constructor/factory refusals discard that input as a counted `Discarded
-input: ... constructor/factory for ... refused: ...` entry rather than a
-failure. Conditions read mapped fields of parameters and results (including
+result; deliberate `Exception` constructor/factory refusals discard that input
+as a counted `Discarded input: ... constructor/factory for ... refused: ...`
+entry, while PHP `Error`s (`TypeError`, undefined functions and other broken
+constructor/factory failures) are reported as `php_error` failures. Conditions read mapped fields of parameters and results (including
 nested fields and `$this->method(...)->field` call notation), and literal constant
 multiplication is evaluated with the same restriction as parser/domain
 contracts; non-literal products are rejected fail-closed.
@@ -97,9 +99,15 @@ assignments), includes receiver fields in minimization (`original` /
 `minimized` values under `$this`), and shrinks them as part of the input; enum
 receivers show the case name and mapped receivers show readable fields. Static
 methods need no receiver. A contract without `Ensures`
-is refused (`ContractCheckRefused`); zero inputs meeting `Requires` fails with
-a "Too few inputs" diagnostic rather than passing silently; exceptions and
-wrong result types (such as a `float` after overflow) are failures. A failing
+is refused (`ContractCheckRefused`); fewer than eight checked inputs (including
+zero) fail with a "Too few inputs" diagnostic as `unsupported` rather than
+passing silently unless a finite boolean/enum/bounded-integer domain from
+`Requires` was exhaustively tried; constructor/factory refusals generate bounded
+deterministic neighbours near accepted/rejected values; exceptions, PHP
+`Error`s from construction and wrong result types (such as a `float` after
+overflow) are failures. Value-object and nested fields receive the same
+integer boundaries (`PHP_INT_MIN`/`PHP_INT_MAX` and contract literals) as
+scalars. A failing
 run is minimized while preserving the same failure and shows the smallest
 failing input, actual result, failed condition and its condition/attribute
 source location (the method declaration remains the evidence failure location).

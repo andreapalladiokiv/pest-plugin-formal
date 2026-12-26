@@ -48,6 +48,57 @@ final readonly class SatisfyingAssignmentSearch
      * assignment is returned as null; an invalid or non-satisfying one returns
      * a fail-closed diagnostic naming the assignment and the reason.
      */
+    /**
+     * Propagates sound finite integer bounds described by linear constraints
+     * in the property assumption. Returns null when any integer binding is
+     * unbounded or outside PHP int range. @internal
+     *
+     * @return array<string, array{lower: int, upper: int}>|null
+     */
+    public function finiteIntegerBounds(PropertySpecification $property): ?array
+    {
+        if ($property->bindings === []) {
+            return [];
+        }
+
+        $constraints = $this->linearConstraints($property->assumption, $property->bindings);
+        $bounds = $this->propagateBounds($property->bindings, $constraints);
+
+        if ($bounds['inconsistent']) {
+            return null;
+        }
+
+        $result = [];
+
+        foreach ($property->bindings as $binding) {
+            if ($binding->type !== ExpressionType::Integer) {
+                continue;
+            }
+
+            $lower = $bounds['lower'][$binding->name] ?? null;
+            $upper = $bounds['upper'][$binding->name] ?? null;
+
+            if ($lower === null || $upper === null) {
+                return null;
+            }
+
+            try {
+                $low = $lower->toInt();
+                $high = $upper->toInt();
+            } catch (\InvalidArgumentException) {
+                return null;
+            }
+
+            if ($low > $high) {
+                return null;
+            }
+
+            $result[$binding->name] = ['lower' => $low, 'upper' => $high];
+        }
+
+        return $result;
+    }
+
     public function validateSuppliedAssignment(PropertySpecification $property): ?string
     {
         $supplied = $property->satisfyingAssignment;

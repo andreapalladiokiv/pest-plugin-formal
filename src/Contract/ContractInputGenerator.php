@@ -98,6 +98,11 @@ final class ContractInputGenerator
 
         $literals = [];
         $this->collectIntegerLiterals($assumption, $literals);
+
+        foreach ($contract->ensures as $clause) {
+            $this->collectIntegerLiterals($clause->expression, $literals);
+        }
+
         $pools = [];
 
         foreach ($bindings as $binding) {
@@ -147,6 +152,175 @@ final class ContractInputGenerator
         }
 
         return $results;
+    }
+
+    /**
+     * Returns the size of the conservative finite cartesian domain described
+     * by Requires for leaf bindings, or null when any leaf is unbounded. Used
+     * to distinguish an exhaustively enumerated small domain from a sampled
+     * check with too few inputs. @internal
+     */
+    public function finiteDomainSize(MethodContract $contract): ?int
+    {
+        $receiver = ContractReceiver::forContract($contract, $this->mappings);
+        $registry = $this->mappings ?? new ValueObjectMappingRegistry();
+        $leafBindings = [];
+        $assumptionExpression = $this->conjunction(array_map(
+            static fn(ContractClause $clause): Expression => $clause->expression,
+            $contract->requires,
+        ));
+
+        if ($receiver !== null) {
+            if ($receiver->isEnum) {
+                $leafBindings[] = new VariableBinding(
+                    ThisExpression::ASSIGNMENT_KEY,
+                    ExpressionType::Enum,
+                    $contract->source->span,
+                    $receiver->class,
+                );
+            } elseif ($receiver->mapping !== null) {
+                $this->collectMappingLeafBindings(
+                    $receiver->mapping,
+                    ThisExpression::ASSIGNMENT_KEY,
+                    $contract->source->span,
+                    $registry,
+                    $leafBindings,
+                );
+            }
+        }
+
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject) {
+                $this->collectLeafBindings(
+                    $parameter->name,
+                    (string) $parameter->valueObjectClass,
+                    $parameter->span,
+                    $registry,
+                    $leafBindings,
+                );
+
+                continue;
+            }
+
+            $leafBindings[] = new VariableBinding(
+                $parameter->name,
+                $parameter->type,
+                $parameter->span,
+                $parameter->enumClass,
+                $parameter->valueObjectClass,
+            );
+        }
+
+        if ($leafBindings === []) {
+            return 1;
+        }
+
+        $flattenedAssumption = $this->flattenExpression($assumptionExpression);
+        $property = new PropertySpecification(
+            name: 'contract domain for ' . $contract->target(),
+            bindings: $leafBindings,
+            assumption: $flattenedAssumption,
+            conclusion: new BooleanLiteral(true),
+        );
+        $bounds = $this->search->finiteIntegerBounds($property);
+
+        if ($bounds === null) {
+            return null;
+        }
+
+        /** @var list<list<int|bool|\UnitEnum>> $valueSets */
+        $valueSets = [];
+        $total = 1;
+
+        foreach ($leafBindings as $leaf) {
+            if ($leaf->type === ExpressionType::Boolean) {
+                $values = [false, true];
+            } elseif ($leaf->type === ExpressionType::Enum) {
+                $class = (string) $leaf->enumClass;
+                $values = [];
+
+                foreach ($class::cases() as $case) {
+                    $values[] = $case;
+                }
+            } elseif ($leaf->type === ExpressionType::Integer) {
+                $range = $bounds[$leaf->name] ?? null;
+
+                if ($range === null) {
+                    return null;
+                }
+
+                $span = BigInteger::fromInt($range['upper'])
+                    ->subtract(BigInteger::fromInt($range['lower']))
+                    ->add(BigInteger::fromInt(1));
+
+                if ($span->compareTo(BigInteger::fromInt(1025)) > 0) {
+                    return null;
+                }
+
+                $values = [];
+                $count = $span->toInt();
+
+                for ($offset = 0; $offset < $count; $offset++) {
+                    $candidate = BigInteger::fromInt($range['lower'])->add(BigInteger::fromInt($offset))->toInt();
+                    $values[] = $candidate;
+                }
+            } else {
+                return null;
+            }
+
+            $count = count($values);
+
+            if ($count === 0) {
+                return 0;
+            }
+
+            if ($total > intdiv(1024, $count)) {
+                return null;
+            }
+
+            $total *= $count;
+            $valueSets[] = $values;
+        }
+
+        $names = [];
+
+        foreach ($leafBindings as $leaf) {
+            $names[] = $leaf->name;
+        }
+
+        $satisfying = 0;
+
+        foreach ($this->cartesianValues($names, $valueSets, 0, []) as $assignment) {
+            $replay = $this->semantics->tryReplay($property, $assignment);
+
+            if ($replay->error === null && $replay->assumptionSatisfied) {
+                $satisfying++;
+            }
+        }
+
+        return $satisfying;
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @param  list<list<int|bool|\UnitEnum>>  $valueSets
+     * @param  array<string, int|bool|\UnitEnum>  $prefix
+     * @return \Generator<int, array<string, int|bool|\UnitEnum>>
+     */
+    private function cartesianValues(array $names, array $valueSets, int $depth, array $prefix): \Generator
+    {
+        if ($depth >= count($valueSets)) {
+            yield $prefix;
+
+            return;
+        }
+
+        foreach ($valueSets[$depth] as $value) {
+            $next = $prefix;
+            $next[$names[$depth]] = $value;
+
+            yield from $this->cartesianValues($names, $valueSets, $depth + 1, $next);
+        }
     }
 
     private function contractHasValueObjects(MethodContract $contract): bool
@@ -252,19 +426,15 @@ final class ContractInputGenerator
         );
         $literals = [];
         $this->collectIntegerLiterals($flattenedAssumption, $literals);
+
+        foreach ($contract->ensures as $clause) {
+            $this->collectIntegerLiterals($clause->expression, $literals);
+        }
+
         $pools = [];
 
         foreach ($leafBindings as $leaf) {
-            $pool = $this->candidatePool($leaf, $literals);
-
-            if (str_contains($leaf->name, '.') && $leaf->type === ExpressionType::Integer) {
-                $pool = array_values(array_filter(
-                    $pool,
-                    static fn(int|bool|\UnitEnum $value): bool => $value !== PHP_INT_MIN && $value !== PHP_INT_MAX,
-                ));
-            }
-
-            $pools[$leaf->name] = $pool;
+            $pools[$leaf->name] = $this->candidatePool($leaf, $literals);
         }
 
         $foundFlat = [];
@@ -303,7 +473,6 @@ final class ContractInputGenerator
                     $pools[$leaf->name],
                     $seed,
                     $index,
-                    ! str_contains($leaf->name, '.'),
                 );
             }
 

@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Pest\Formal\Contract\ContractClause;
 use Pest\Formal\Contract\ContractFailureDescription;
 use Pest\Formal\Contract\ContractInputDiscarded;
+use Pest\Formal\Contract\ContractInputGenerator;
 use Pest\Formal\Contract\ContractMemberResolver;
 use Pest\Formal\Contract\ContractMethodCallFailed;
 use Pest\Formal\Contract\ContractReceiver;
@@ -59,6 +60,8 @@ use Throwable;
   */
 final class ContractEvidenceReporter
 {
+    public const int MINIMUM_CHECKED_SAMPLES = 8;
+
     public function __construct(
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
         private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator(),
@@ -483,7 +486,9 @@ final class ContractEvidenceReporter
         $discarded = 0;
         $constructionDiscarded = 0;
         $discardedEntries = [];
+        $attemptedKeys = [];
         $failure = null;
+        $exhaustiveDomainSize = (new ContractInputGenerator(mappings: $this->mappings))->finiteDomainSize($contract);
 
         foreach ($samples as $index => $sample) {
             if (! is_array($sample)) {
@@ -503,6 +508,7 @@ final class ContractEvidenceReporter
                 continue;
             }
 
+            $attemptedKeys[json_encode($printableAssignments, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)] = true;
             $arguments = [];
 
             foreach ($contract->parameters as $parameter) {
@@ -515,6 +521,28 @@ final class ContractEvidenceReporter
                 try {
                     $runtimeReceiver = $this->runtimeReceiver($receiver, $receiverModel);
                 } catch (Throwable $exception) {
+                    if (! $exception instanceof \Exception) {
+                        $error = $exception::class . ': ' . $exception->getMessage();
+                        $checked++;
+                        $failed++;
+                        $failure = [
+                            'index' => $index,
+                            'kind' => 'php_error',
+                            'assignments' => $printableAssignments,
+                            ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                            'error' => $error,
+                            'problem' => 'constructor/factory for $this failed with PHP error: ' . $error,
+                            'calls' => [[
+                                'kind' => 'construction',
+                                'call' => '$this',
+                                'arguments' => [],
+                                'error' => $error,
+                            ]],
+                        ];
+
+                        break;
+                    }
+
                     $discarded++;
                     $constructionDiscarded++;
                     $discardedEntries[] = [
@@ -529,13 +557,38 @@ final class ContractEvidenceReporter
                 }
             }
 
+            $failedConstructionCall = $contract->source->methodName;
+
             try {
                 $runtimeArguments = [];
 
                 foreach ($contract->parameters as $parameter) {
+                    $failedConstructionCall = '$' . $parameter->name;
                     $runtimeArguments[] = $this->runtimeArgument($parameter, $normalized[$parameter->name]);
                 }
             } catch (Throwable $exception) {
+                if (! $exception instanceof \Exception) {
+                    $error = $exception::class . ': ' . $exception->getMessage();
+                    $checked++;
+                    $failed++;
+                    $failure = [
+                        'index' => $index,
+                        'kind' => 'php_error',
+                        'assignments' => $printableAssignments,
+                        ...($receiverPrintable !== null ? ['receiver' => $receiverPrintable] : []),
+                        'error' => $error,
+                        'problem' => 'constructor/factory for ' . $failedConstructionCall . ' failed with PHP error: ' . $error,
+                        'calls' => [[
+                            'kind' => 'construction',
+                            'call' => $failedConstructionCall,
+                            'arguments' => [],
+                            'error' => $error,
+                        ]],
+                    ];
+
+                    break;
+                }
+
                 $discarded++;
                 $constructionDiscarded++;
                 $discardedEntries[] = [
@@ -730,6 +783,7 @@ final class ContractEvidenceReporter
             $passed++;
         }
 
+        $exhaustive = $exhaustiveDomainSize !== null && count($attemptedKeys) >= $exhaustiveDomainSize;
         $baseDetails = [
             'checkedSamples' => $checked,
             'passedSamples' => $passed,
@@ -737,6 +791,8 @@ final class ContractEvidenceReporter
             'skippedSamples' => $skipped,
             'discardedSamples' => $discarded,
             'inputCount' => $totalInputs,
+            'minimumCheckedSamples' => self::MINIMUM_CHECKED_SAMPLES,
+            'exhaustiveDomain' => $exhaustive,
             ...($seed !== null ? ['seed' => $seed] : []),
         ];
 
@@ -782,6 +838,28 @@ final class ContractEvidenceReporter
                 summary: sprintf(
                     'Too few inputs satisfied the contract preconditions for %s: checked=0 skipped=%d discarded=%d inputs=%d%s; no sampled PHP evidence was produced. This is a test with sampled evidence, not a proof.',
                     $contract->target(),
+                    $skipped,
+                    $discarded,
+                    $totalInputs,
+                    $seed !== null ? ' seed=' . $seed : '',
+                ),
+                failureLocation: $contract->source->span,
+                experimental: false,
+                details: $baseDetails,
+            );
+        }
+
+        if ($inputCount !== null && ! $exhaustive && $checked < self::MINIMUM_CHECKED_SAMPLES) {
+            return new ContractEvidence(
+                kind: ContractEvidenceKind::SampledPhpCheck,
+                status: VerificationOutcomeStatus::Unsupported,
+                contract: $contract,
+                assumptions: $assumptions,
+                summary: sprintf(
+                    'Too few inputs satisfied the contract preconditions for %s: checked=%d minimum=%d skipped=%d discarded=%d inputs=%d%s; the finite input domain was not exhausted and no sampled PHP evidence was accepted. Add inputs, widen accepted constructor/factory inputs or relax Requires. This is a test with sampled evidence, not a proof.',
+                    $contract->target(),
+                    $checked,
+                    self::MINIMUM_CHECKED_SAMPLES,
                     $skipped,
                     $discarded,
                     $totalInputs,

@@ -16,6 +16,7 @@ use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\ExpressionType;
+use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\VariableBinding;
@@ -41,6 +42,10 @@ use ReflectionMethod;
  */
 final class ContractChecker
 {
+    private const int ADAPTIVE_ROUNDS = 2;
+
+    private const int ADAPTIVE_MAX_SAMPLES = 48;
+
     private readonly MethodContractDiscovery $discovery;
 
     private readonly ContractInputGenerator $generator;
@@ -143,23 +148,58 @@ final class ContractChecker
             $samples[] = ContractSampleNormalizer::normalize($contract, $input, $this->mappings);
         }
 
-        $inputCount = count($samples);
+        $generatedCount = count($generated);
         $extraAssumptions = [
             'checkContract(): deterministic generated inputs (seed ' . $seed . ')',
             'sampled PHP test evidence only; not a proof',
         ];
+        $evidence = null;
 
-        $evidence = $this->reporter->sampledPhpCheck(
-            $contract,
-            $method,
-            $samples,
-            $extraAssumptions,
-            null,
-            $seed,
-            $inputCount,
-            $receiverMethod,
-        );
+        for ($round = 0; $round <= self::ADAPTIVE_ROUNDS; $round++) {
+            $inputCount = count($samples);
+            $evidence = $this->reporter->sampledPhpCheck(
+                $contract,
+                $method,
+                $samples,
+                $extraAssumptions,
+                null,
+                $seed,
+                $inputCount,
+                $receiverMethod,
+            );
+
+            if ($evidence->status === VerificationOutcomeStatus::Refuted || $round === self::ADAPTIVE_ROUNDS) {
+                break;
+            }
+
+            $constructionDiscards = 0;
+
+            foreach ($evidence->details['discarded'] ?? [] as $discarded) {
+                if (is_array($discarded) && ($discarded['kind'] ?? null) === 'construction') {
+                    $constructionDiscards++;
+                }
+            }
+
+            if ($constructionDiscards === 0) {
+                break;
+            }
+
+            $additional = $this->adaptiveSamples($contract, $samples, $evidence->details);
+
+            if ($additional === []) {
+                break;
+            }
+
+            $samples = [...$samples, ...$additional];
+            $generatedCount += count($additional);
+        }
+
+        $inputCount = count($samples);
         $minimization = null;
+
+        if (! $evidence instanceof ContractEvidence) {
+            throw new \LogicException('Contract check did not produce sampled evidence.');
+        }
 
         if ($evidence->status === VerificationOutcomeStatus::Refuted) {
             $minimization = $this->minimizeFailure($contract, $method, $evidence, $seed, $receiverMethod);
@@ -179,7 +219,7 @@ final class ContractChecker
             contract: $contract,
             evidence: $evidence,
             seed: $seed,
-            generatedInputs: count($generated),
+            generatedInputs: $generatedCount,
             inputCount: $inputCount,
             minimization: $minimization,
         );
@@ -695,6 +735,272 @@ final class ContractChecker
             experimental: false,
             details: $details,
         );
+    }
+
+    /**
+     * Generates bounded deterministic neighbours around accepted and rejected
+     * integer field values after constructor/factory refusals, so defects at
+     * accepted-domain boundaries are exercised instead of only small values.
+     *
+     * @param  list<array<array-key, mixed>>  $samples
+     * @param  array<string, mixed>  $details
+     * @return list<array<string, mixed>>
+     */
+    private function adaptiveSamples(MethodContract $contract, array $samples, array $details): array
+    {
+        $discardedIndices = [];
+
+        foreach ($details['discarded'] ?? [] as $discarded) {
+            if (! is_array($discarded) || ($discarded['kind'] ?? null) !== 'construction') {
+                continue;
+            }
+
+            $index = $discarded['index'] ?? null;
+
+            if (is_int($index)) {
+                $discardedIndices[$index] = true;
+            }
+        }
+
+        $existingKeys = [];
+        $normalizedSamples = [];
+
+        foreach ($samples as $index => $sample) {
+            try {
+                $normalized = ContractSampleNormalizer::normalize($contract, $sample, $this->mappings);
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+
+            $key = $this->sampleKey($normalized);
+
+            if (isset($existingKeys[$key])) {
+                continue;
+            }
+
+            $existingKeys[$key] = true;
+            $normalizedSamples[$index] = $normalized;
+        }
+
+        /** @var array<string, array{base: array<string, mixed>, path: list<int|string>, accepted: array<int, true>, rejected: array<int, true>}> $leaves */
+        $leaves = [];
+
+        foreach ($normalizedSamples as $index => $normalized) {
+            $sampleLeaves = [];
+            $this->collectIntegerLeaves($normalized, [], $sampleLeaves);
+            $isRejected = isset($discardedIndices[$index]);
+
+            foreach ($sampleLeaves as $leaf) {
+                $pathKey = implode('\0', array_map(static fn(int|string $part): string => (string) $part, $leaf['path']));
+
+                if (! isset($leaves[$pathKey])) {
+                    $leaves[$pathKey] = [
+                        'base' => $normalized,
+                        'path' => $leaf['path'],
+                        'accepted' => [],
+                        'rejected' => [],
+                    ];
+                }
+
+                if ($isRejected) {
+                    $leaves[$pathKey]['rejected'][$leaf['value']] = true;
+                } else {
+                    $leaves[$pathKey]['accepted'][$leaf['value']] = true;
+                }
+            }
+        }
+
+        $results = [];
+        $candidatesPerLeaf = [];
+
+        foreach ($leaves as $leafIndex => $leaf) {
+            $candidatesPerLeaf[$leafIndex] = $this->nearbyIntegerCandidates(array_keys($leaf['accepted']), array_keys($leaf['rejected']));
+        }
+
+        $offset = 0;
+
+        while (count($results) < self::ADAPTIVE_MAX_SAMPLES) {
+            $added = false;
+
+            foreach ($leaves as $leafIndex => $leaf) {
+                $candidates = $candidatesPerLeaf[$leafIndex];
+                $value = $candidates[$offset] ?? null;
+
+                if ($value === null) {
+                    continue;
+                }
+
+                $added = true;
+                $candidate = $this->replaceIntegerLeaf($leaf['base'], $leaf['path'], $value);
+                $key = $this->sampleKey($candidate);
+
+                if (! isset($existingKeys[$key])) {
+                    $existingKeys[$key] = true;
+                    $results[] = $candidate;
+
+                    if (count($results) >= self::ADAPTIVE_MAX_SAMPLES) {
+                        break;
+                    }
+                }
+            }
+
+            if (! $added) {
+                break;
+            }
+
+            $offset++;
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  list<int>  $accepted
+     * @param  list<int>  $rejected
+     * @return list<int>
+     */
+    private function nearbyIntegerCandidates(array $accepted, array $rejected): array
+    {
+        sort($accepted);
+        sort($rejected);
+        $candidates = [];
+        $candidateSet = [];
+
+        $add = function (int $value) use (&$candidates, &$candidateSet): void {
+            if (! isset($candidateSet[$value])) {
+                $candidateSet[$value] = true;
+                $candidates[] = $value;
+            }
+        };
+
+        foreach ($accepted as $value) {
+            foreach ([1, -1, 2, -2] as $delta) {
+                $next = $this->addIntOffset($value, $delta);
+
+                if ($next !== null) {
+                    $add($next);
+                }
+            }
+        }
+
+        foreach ($rejected as $value) {
+            foreach ([1, -1] as $delta) {
+                $next = $this->addIntOffset($value, $delta);
+
+                if ($next !== null) {
+                    $add($next);
+                }
+            }
+        }
+
+        if ($accepted !== [] && $rejected !== []) {
+            $minAccepted = $accepted[0];
+            $maxAccepted = $accepted[count($accepted) - 1];
+
+            foreach ($rejected as $value) {
+                if ($value > $maxAccepted) {
+                    $midpoint = $this->midpoint($maxAccepted, $value);
+                    $add($midpoint);
+                } elseif ($value < $minAccepted) {
+                    $midpoint = $this->midpoint($minAccepted, $value);
+                    $add($midpoint);
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    private function addIntOffset(int $value, int $delta): ?int
+    {
+        if ($delta > 0) {
+            if ($value > PHP_INT_MAX - $delta) {
+                return null;
+            }
+        } elseif ($value < PHP_INT_MIN - $delta) {
+            return null;
+        }
+
+        return $value + $delta;
+    }
+
+    private function midpoint(int $left, int $right): int
+    {
+        $sum = BigInteger::fromInt($left)->add(BigInteger::fromInt($right));
+
+        return $sum->truncatedQuotient(BigInteger::fromInt(2))->toInt();
+    }
+
+    /**
+     * @param  array<string, mixed>  $sample
+     */
+    private function sampleKey(array $sample): string
+    {
+        return json_encode(ContractSampleNormalizer::printableAssignments($sample), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @param  list<int|string>  $path
+     * @param  list<array{path: list<int|string>, value: int}>  $leaves
+     */
+    private function collectIntegerLeaves(mixed $value, array $path, array &$leaves): void
+    {
+        if (is_int($value)) {
+            $leaves[] = ['path' => $path, 'value' => $value];
+
+            return;
+        }
+
+        if ($value instanceof ValueObjectValue) {
+            foreach ($value->mapping->fields as $field) {
+                if (! array_key_exists($field->name, $value->fields)) {
+                    continue;
+                }
+
+                $this->collectIntegerLeaves(
+                    $value->fields[$field->name],
+                    [...$path, $field->name],
+                    $leaves,
+                );
+            }
+
+            return;
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $this->collectIntegerLeaves($item, [...$path, $key], $leaves);
+            }
+        }
+    }
+
+    /**
+     * @param  list<int|string>  $path
+     */
+    private function replaceIntegerLeaf(mixed $value, array $path, int $newValue, int $depth = 0): mixed
+    {
+        if ($depth >= count($path)) {
+            return $newValue;
+        }
+
+        $key = $path[$depth];
+
+        if ($value instanceof ValueObjectValue) {
+            $fields = $value->fields;
+            $name = (string) $key;
+            $fields[$name] = $this->replaceIntegerLeaf($fields[$name] ?? null, $path, $newValue, $depth + 1);
+
+            return new ValueObjectValue($value->mapping, $fields);
+        }
+
+        if (is_array($value)) {
+            $copy = $value;
+            $copy[$key] = $this->replaceIntegerLeaf($copy[$key] ?? null, $path, $newValue, $depth + 1);
+
+            return $copy;
+        }
+
+        return $value;
     }
 
     /**

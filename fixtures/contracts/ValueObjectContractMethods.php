@@ -23,7 +23,7 @@ final readonly class Money
 
 final class MoneyCalculator
 {
-    #[Requires('$left->currency === $right->currency')]
+    #[Requires('$left->currency === $right->currency && -1000 <= $left->minorUnits && $left->minorUnits <= 1000 && -1000 <= $right->minorUnits && $right->minorUnits <= 1000')]
     #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
     #[Ensures('$this->subtract($left, $right)->currency === $left->currency')]
     public function subtract(Money $left, Money $right): Money
