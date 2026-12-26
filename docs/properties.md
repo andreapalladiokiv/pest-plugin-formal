@@ -91,7 +91,8 @@ The search improves on plain depth-first enumeration in three ways:
   after that recheck. An invalid assignment fails the check closed as
   `invalid_statement` and its message shows both the supplied assignment and
   the reason: it does not satisfy the assumptions, is missing a variable,
-  contains an unknown variable or has a value of the wrong type. An invalid
+  contains an unknown variable, has a value of the wrong type, or uses
+  unnamed/positional keys instead of values keyed by variable name. An invalid
   supplied assignment is never silently ignored and never falls back to the
   bounded search. A supplied assignment is not part of the property
   identity/fingerprint, so existing witnesses remain fresh.
@@ -117,8 +118,8 @@ prove('net gross inequality')
   does not compile is reported as `elaboration_failed`, not `proof_failed`.
 - `invalid_statement`: the property could not be generated or a supplied
   `->satisfiedBy([...])` assignment is invalid (non-satisfying, missing,
-  unknown or wrong type); the message shows the assignment and reason, and no
-  fallback search is run.
+  unknown, wrong type, or not keyed by variable name); the message shows the
+  assignment and reason, and no fallback search is run.
 - `satisfiability_unknown`: the main implication verified, but the contradiction
   probe neither proved the assumptions contradictory nor produced a concrete
   satisfying assignment rechecked by `DeclaredSemantics`. This includes Lean

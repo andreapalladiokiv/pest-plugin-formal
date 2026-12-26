@@ -70,6 +70,10 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- `satisfiedBy()` assignments with unnamed/positional keys (for example
+  `satisfiedBy([5])`) or a mix of named and unnamed values now fail closed as
+  `invalid_statement`, showing the assignment and explaining that values must
+  be keyed by variable name instead of crashing with a `TypeError` (#57).
 - Supplying an invalid `->satisfiedBy(...)` assignment now fails the check
   closed as `invalid_statement` instead of being silently ignored and replaced
   by bounded search. The message shows the supplied assignment and the reason

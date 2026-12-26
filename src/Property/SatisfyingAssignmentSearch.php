@@ -56,6 +56,17 @@ final readonly class SatisfyingAssignmentSearch
             return null;
         }
 
+        /** @var array<array-key, mixed> $rawAssignment */
+        $rawAssignment = $supplied;
+
+        if (! $this->hasOnlyStringKeys($rawAssignment)) {
+            return sprintf(
+                'Supplied satisfying assignment %s for property "%s" is invalid: assignment values must be keyed by variable name.',
+                $this->describeAssignment($rawAssignment),
+                $property->name,
+            );
+        }
+
         $replay = $this->semantics->tryReplay($property, $supplied);
 
         if ($replay->error !== null) {
@@ -1013,13 +1024,33 @@ final readonly class SatisfyingAssignmentSearch
     }
 
     /**
-     * @param  array<string, mixed>  $assignments
+     * @param  array<array-key, mixed>  $assignments
+     */
+    private function hasOnlyStringKeys(array $assignments): bool
+    {
+        foreach (array_keys($assignments) as $name) {
+            if (! is_string($name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $assignments
      */
     private function describeAssignment(array $assignments): string
     {
         $parts = [];
 
         foreach ($assignments as $name => $value) {
+            if (! is_string($name)) {
+                $parts[] = $this->describeAssignmentValue($value);
+
+                continue;
+            }
+
             $parts[] = sprintf(
                 "'%s' => %s",
                 addcslashes($name, "'\\"),

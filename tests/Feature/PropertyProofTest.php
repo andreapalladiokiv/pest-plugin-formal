@@ -459,6 +459,27 @@ it('reports invalid supplied assignments with reasons instead of searching (#50)
     }
 });
 
+it('reports satisfiedBy() assignments without variable names instead of crashing (#57)', function (array $assignment, string $shown): void {
+    $definition = new ProofDefinition('positive x implies nonnegative x');
+    $definition
+        ->forAll(x: integer())
+        ->assuming(fn($x) => 0 < $x)
+        ->that(fn($x) => 0 <= $x)
+        ->satisfiedBy($assignment);
+
+    $result = $definition->verify();
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->message)
+        ->toContain($shown)
+        ->toContain('must be keyed by variable name')
+        ->toContain('positive x implies nonnegative x');
+})->with([
+    'list without names' => [[5], '[5]'],
+    'mixed named and unnamed' => [['x' => 1, 5], "['x' => 1, 5]"],
+]);
+
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
     $base = Tools::buildDirectory('property-temporary-build-failure');
     $realLake = (new \Pest\Formal\Lean\ProcessRunner())->resolveExecutable('lake', Tools::root());
