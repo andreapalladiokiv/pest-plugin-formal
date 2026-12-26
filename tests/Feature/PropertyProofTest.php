@@ -412,6 +412,53 @@ it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it 
     expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
+it('fails closed when satisfiedBy() assignment does not satisfy the assumptions (#50)', function (): void {
+    $definition = new ProofDefinition('positive x implies nonnegative x');
+    $definition
+        ->forAll(x: integer())
+        ->assuming(fn ($x) => 0 < $x)
+        ->that(fn ($x) => 0 <= $x)
+        ->satisfiedBy(['x' => -5]);
+
+    $result = $definition->verify();
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->message)->toContain("['x' => -5]")
+        ->toContain('does not satisfy the assumptions')
+        ->toContain('positive x implies nonnegative x');
+});
+
+it('reports invalid supplied assignments with reasons instead of searching (#50)', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser)->parse(
+        'invalid supplied assignment reasons',
+        $bindings,
+        fn ($x, $y) => 0 < $x && 0 < $y,
+        fn ($x, $y) => true,
+    );
+    $verifier = new PropertyVerifier;
+
+    $cases = [
+        'non-satisfying' => [$property->satisfiedBy(['x' => 1, 'y' => -2]), "['x' => 1, 'y' => -2]", 'does not satisfy the assumptions'],
+        'missing' => [$property->satisfiedBy(['x' => 1]), "['x' => 1]", 'Missing assignment for variable y.'],
+        'unknown' => [$property->satisfiedBy(['x' => 1, 'y' => 1, 'z' => 1]), "['x' => 1, 'y' => 1, 'z' => 1]", 'Unknown assignment variable: z'],
+        'wrong type' => [$property->satisfiedBy(['x' => 1.5, 'y' => 1]), "['x' => 1.5, 'y' => 1]", 'Assignment for integer variable x must be an integer or decimal string.'],
+        'malformed integer string' => [$property->satisfiedBy(['x' => 'not-an-integer', 'y' => 1]), "['x' => 'not-an-integer', 'y' => 1]", 'Invalid decimal integer: not-an-integer'],
+    ];
+
+    foreach ($cases as $name => [$invalid, $assignment, $reason]) {
+        $result = $verifier->verify($invalid);
+
+        expect($result->isVerified())->toBeFalse($name);
+        expect($result->status)->toBe(VerificationStatus::InvalidStatement, $name);
+        expect((string) $result->message)->toContain($assignment)->toContain($reason);
+    }
+});
+
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
     $base = Tools::buildDirectory('property-temporary-build-failure');
     $realLake = (new \Pest\Formal\Lean\ProcessRunner)->resolveExecutable('lake', Tools::root());

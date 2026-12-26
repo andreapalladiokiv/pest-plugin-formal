@@ -44,6 +44,12 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Supplying an invalid `->satisfiedBy(...)` assignment now fails the check
+  closed as `invalid_statement` instead of being silently ignored and replaced
+  by bounded search. The message shows the supplied assignment and the reason
+  (does not satisfy the assumptions, missing variable, unknown variable or
+  wrong value type); valid assignments are still rechecked by
+  `DeclaredSemantics` and remain excluded from the property fingerprint (#50).
 - Property satisfiability search now propagates lower and upper integer bounds
   derived from linear inequalities (including offsets and equality-defined
   chains) to prune and order candidate assignments, and prunes tuples that

@@ -44,6 +44,41 @@ final readonly class SatisfyingAssignmentSearch
     ) {}
 
     /**
+     * Validates an explicit assigned candidate when present. A valid
+     * assignment is returned as null; an invalid or non-satisfying one returns
+     * a fail-closed diagnostic naming the assignment and the reason.
+     */
+    public function validateSuppliedAssignment(PropertySpecification $property): ?string
+    {
+        $supplied = $property->satisfyingAssignment;
+
+        if ($supplied === null) {
+            return null;
+        }
+
+        $replay = $this->semantics->tryReplay($property, $supplied);
+
+        if ($replay->error !== null) {
+            return sprintf(
+                'Supplied satisfying assignment %s for property "%s" is invalid: %s',
+                $this->describeAssignment($supplied),
+                $property->name,
+                $replay->error,
+            );
+        }
+
+        if (! $replay->assumptionSatisfied) {
+            return sprintf(
+                'Supplied satisfying assignment %s for property "%s" is invalid: the assignment does not satisfy the assumptions under DeclaredSemantics.',
+                $this->describeAssignment($supplied),
+                $property->name,
+            );
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function find(PropertySpecification $property, int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS): ?array
@@ -51,11 +86,7 @@ final readonly class SatisfyingAssignmentSearch
         $supplied = $property->satisfyingAssignment;
 
         if ($supplied !== null) {
-            $replay = $this->semantics->tryReplay($property, $supplied);
-
-            if ($replay->error === null && $replay->assumptionSatisfied) {
-                return $supplied;
-            }
+            return $this->validateSuppliedAssignment($property) === null ? $supplied : null;
         }
 
         if ($maxAssignments <= 0) {
@@ -979,6 +1010,61 @@ final readonly class SatisfyingAssignmentSearch
         }
 
         return $values;
+    }
+
+    /**
+     * @param  array<string, mixed>  $assignments
+     */
+    private function describeAssignment(array $assignments): string
+    {
+        $parts = [];
+
+        foreach ($assignments as $name => $value) {
+            $parts[] = sprintf(
+                "'%s' => %s",
+                addcslashes($name, "'\\"),
+                $this->describeAssignmentValue($value),
+            );
+        }
+
+        return '['.implode(', ', $parts).']';
+    }
+
+    private function describeAssignmentValue(mixed $value): string
+    {
+        if ($value instanceof BigInteger) {
+            return $value->toDecimal();
+        }
+
+        if ($value instanceof EnumValue) {
+            return $value->describe();
+        }
+
+        if ($value instanceof \UnitEnum) {
+            return $value::class.'::'.$value->name;
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        if (is_int($value)) {
+            return (string) $value;
+        }
+
+        if (is_string($value)) {
+            return "'".addcslashes($value, "'\\")."'";
+        }
+
+        if ($value === null) {
+            return 'null';
+        }
+
+        if (is_float($value)) {
+            return var_export($value, true);
+        }
+
+        return get_debug_type($value);
     }
 
     /**

@@ -7,6 +7,7 @@ use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Property\SatisfyingAssignmentSearch;
+use Pest\Formal\Witness\PropertyIdentity;
 
 /**
  * @return array<string, string>
@@ -188,4 +189,89 @@ it('rechecks a supplied assignment with DeclaredSemantics before accepting it', 
     expect($search->find($property->satisfiedBy(['x' => 0, 'y' => 0])))->toBeNull();
     expect($search->find($property->satisfiedBy(['x' => 90909088]), maxAssignments: 0))->toBeNull();
     expect($search->find($property->satisfiedBy(['x' => 'not-an-integer', 'y' => 3]), maxAssignments: 0))->toBeNull();
+});
+
+it('rejects an invalid supplied assignment without falling back to bounded search (#50)', function (): void {
+    $property = (new PropertyParser)->parse(
+        'positive x',
+        [new VariableBinding('x', ExpressionType::Integer)],
+        fn ($x) => 0 < $x,
+        fn ($x) => 0 <= $x,
+    );
+    $search = new SatisfyingAssignmentSearch;
+
+    expect(decimalAssignment($search->find($property)))->toBe(['x' => '1']);
+
+    $invalid = $property->satisfiedBy(['x' => -5]);
+    expect($search->find($invalid))->toBeNull();
+    expect($search->find($invalid, maxAssignments: 20000))->toBeNull();
+
+    $reason = $search->validateSuppliedAssignment($invalid);
+    expect($reason)->toBeString()
+        ->toContain("['x' => -5]")
+        ->toContain('does not satisfy the assumptions')
+        ->toContain('positive x');
+    expect($search->validateSuppliedAssignment($property->satisfiedBy(['x' => 1])))->toBeNull();
+});
+
+it('reports missing, unknown and mistyped supplied assignment reasons (#50)', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser)->parse(
+        'two positive variables',
+        $bindings,
+        fn ($x, $y) => 0 < $x && 0 < $y,
+        fn ($x, $y) => true,
+    );
+    $search = new SatisfyingAssignmentSearch;
+
+    $missing = $search->validateSuppliedAssignment($property->satisfiedBy(['x' => 1]));
+    expect($missing)->toBeString()
+        ->toContain("['x' => 1]")
+        ->toContain('Missing assignment for variable y.');
+
+    $unknown = $search->validateSuppliedAssignment($property->satisfiedBy(['x' => 1, 'y' => 1, 'z' => 1]));
+    expect($unknown)->toBeString()
+        ->toContain('Unknown assignment variable: z');
+
+    $wrongInteger = $search->validateSuppliedAssignment(
+        $property->satisfiedBy(['x' => 1.5, 'y' => 1]),
+    );
+    expect($wrongInteger)->toBeString()
+        ->toContain("['x' => 1.5, 'y' => 1]")
+        ->toContain('Assignment for integer variable x must be an integer or decimal string.');
+
+    $malformedInteger = $search->validateSuppliedAssignment(
+        $property->satisfiedBy(['x' => 'not-an-integer', 'y' => 1]),
+    );
+    expect($malformedInteger)->toBeString()
+        ->toContain("['x' => 'not-an-integer', 'y' => 1]")
+        ->toContain('Invalid decimal integer: not-an-integer');
+
+    $booleanProperty = (new PropertyParser)->parse(
+        'boolean flag',
+        [new VariableBinding('flag', ExpressionType::Boolean)],
+        fn ($flag) => $flag,
+        fn ($flag) => true,
+    );
+    $wrongBoolean = $search->validateSuppliedAssignment($booleanProperty->satisfiedBy(['flag' => 'yes']));
+    expect($wrongBoolean)->toBeString()
+        ->toContain("['flag' => 'yes']")
+        ->toContain('Assignment for Boolean variable flag must be a bool.');
+});
+
+it('keeps supplied assignments out of the property fingerprint (#50)', function (): void {
+    $property = (new PropertyParser)->parse(
+        'positive x fingerprint',
+        [new VariableBinding('x', ExpressionType::Integer)],
+        fn ($x) => 0 < $x,
+        fn ($x) => 0 <= $x,
+    );
+
+    expect(PropertyIdentity::fromSpecification($property->satisfiedBy(['x' => 1]))->fingerprint)
+        ->toBe(PropertyIdentity::fromSpecification($property)->fingerprint);
+    expect(PropertyIdentity::fromSpecification($property->satisfiedBy(['x' => -5]))->fingerprint)
+        ->toBe(PropertyIdentity::fromSpecification($property)->fingerprint);
 });

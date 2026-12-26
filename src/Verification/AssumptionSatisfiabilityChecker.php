@@ -58,6 +58,20 @@ final readonly class AssumptionSatisfiabilityChecker
             new BooleanLiteral(true),
             $satisfyingAssignment,
         );
+        $suppliedError = $this->search->validateSuppliedAssignment($property);
+
+        if ($suppliedError !== null) {
+            return new AssumptionSatisfiabilityResult(
+                status: AssumptionSatisfiabilityStatus::Failure,
+                probe: new VerificationResult(
+                    status: VerificationStatus::InvalidStatement,
+                    module: LeanObligationGenerator::DEFAULT_MODULE,
+                    declaration: '',
+                    message: $suppliedError,
+                ),
+                message: $suppliedError,
+            );
+        }
 
         try {
             $probe = $this->generator->contradictionProbe($property);

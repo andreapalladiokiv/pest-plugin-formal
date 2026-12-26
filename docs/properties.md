@@ -85,12 +85,16 @@ The search improves on plain depth-first enumeration in three ways:
 - **Supplied assignment candidate:** `PropertySpecification::satisfiedBy()`,
   `ProofDefinition::satisfiedBy()` and `PendingProof::satisfiedBy()` accept an
   optional assignment map, for example
-  `->satisfiedBy(['net' => 1000, 'gross' => 1037])`. It is checked by
-  `DeclaredSemantics` first and is only returned when it satisfies the
-  assumptions; missing, unknown, mistyped or non-satisfying values are rejected
-  and never establish satisfiability. A supplied assignment is a search hint,
-  not part of the property identity/fingerprint, so existing witnesses remain
-  fresh.
+  `->satisfiedBy(['net' => 1000, 'gross' => 1037])`. When supplied, the
+  assignment is rechecked by `DeclaredSemantics` before Lean or bounded search.
+  A valid assignment still has to satisfy the assumptions and is only accepted
+  after that recheck. An invalid assignment fails the check closed as
+  `invalid_statement` and its message shows both the supplied assignment and
+  the reason: it does not satisfy the assumptions, is missing a variable,
+  contains an unknown variable or has a value of the wrong type. An invalid
+  supplied assignment is never silently ignored and never falls back to the
+  bounded search. A supplied assignment is not part of the property
+  identity/fingerprint, so existing witnesses remain fresh.
 
 ```php
 prove('net gross inequality')
@@ -111,6 +115,10 @@ prove('net gross inequality')
   reported a genuine tactic failure). This is only a failed proof attempt; no
   counterexample or refuting assignment is produced. Generated Lean source that
   does not compile is reported as `elaboration_failed`, not `proof_failed`.
+- `invalid_statement`: the property could not be generated or a supplied
+  `->satisfiedBy([...])` assignment is invalid (non-satisfying, missing,
+  unknown or wrong type); the message shows the assignment and reason, and no
+  fallback search is run.
 - `satisfiability_unknown`: the main implication verified, but the contradiction
   probe neither proved the assumptions contradictory nor produced a concrete
   satisfying assignment rechecked by `DeclaredSemantics`. This includes Lean
