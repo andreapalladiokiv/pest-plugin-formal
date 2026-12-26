@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
+use Pest\Formal\Expression\BigInteger;
 use ReflectionClass;
+use ReflectionFunction;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionType;
 
 /**
  * Structural representation of one explicitly mapped immutable value object.
@@ -95,7 +101,7 @@ final readonly class ValueObjectValue
                     );
                 }
 
-                $values[$field->name] = $method->invoke($object);
+                $values[$field->name] = self::normalizeReadValue($field, $method->invoke($object), $mapping);
 
                 continue;
             }
@@ -109,7 +115,7 @@ final readonly class ValueObjectValue
 
             $property = $reflection->getProperty($field->property);
             $property->setAccessible(true);
-            $values[$field->name] = $property->getValue($object);
+            $values[$field->name] = self::normalizeReadValue($field, $property->getValue($object), $mapping);
         }
 
         return self::of($mapping, $values, $registry);
@@ -165,12 +171,9 @@ final readonly class ValueObjectValue
             $values[$field->name] = $value;
         }
 
-        $ordered = array_map(
-            static fn(ValueObjectField $field): mixed => $values[$field->name],
-            $this->mapping->fields,
-        );
-
         if ($this->mapping->factoryClosure !== null) {
+            $function = new ReflectionFunction($this->mapping->factoryClosure);
+            $ordered = $this->orderedFactoryArguments($function->getParameters(), $values);
             $object = ($this->mapping->factoryClosure)(...$ordered);
         } elseif ($this->mapping->factoryMethod !== null) {
             $factory = [$this->mapping->class, $this->mapping->factoryMethod];
@@ -182,6 +185,8 @@ final readonly class ValueObjectValue
                 );
             }
 
+            $method = new ReflectionMethod($this->mapping->class, $this->mapping->factoryMethod);
+            $ordered = $this->orderedFactoryArguments($method->getParameters(), $values);
             $object = \Closure::fromCallable($factory)(...$ordered);
         } else {
             /** @var class-string $class */
@@ -190,19 +195,36 @@ final readonly class ValueObjectValue
             $constructor = $reflection->getConstructor();
 
             if ($constructor === null) {
-                if ($this->mapping->fields !== []) {
-                    throw new DomainDefinitionException(
-                        $this->mapping->span,
-                        "Value object {$this->mapping->class} has no constructor; declare a factory in the mapping.",
+                $object = $reflection->newInstanceWithoutConstructor();
+
+                foreach ($this->mapping->fields as $field) {
+                    if (! $reflection->hasProperty($field->property)) {
+                        throw new DomainDefinitionException(
+                            $this->mapping->span,
+                            "Mapped field {$field->name} on {$this->mapping->class} refers to unknown property \${$field->property}.",
+                        );
+                    }
+
+                    $property = $reflection->getProperty($field->property);
+                    $property->setAccessible(true);
+
+                    if ($property->isReadOnly() && $property->isInitialized($object)) {
+                        continue;
+                    }
+
+                    $propertyType = $property->getType();
+                    $property->setValue(
+                        $object,
+                        self::valueForPhpType($field, $values[$field->name], $propertyType),
                     );
                 }
-
-                $object = $reflection->newInstance();
             } else {
                 $byProperty = [];
+                $fieldByProperty = [];
 
                 foreach ($this->mapping->fields as $field) {
                     $byProperty[$field->property] = $values[$field->name];
+                    $fieldByProperty[$field->property] = $field;
                 }
 
                 $arguments = [];
@@ -211,13 +233,32 @@ final readonly class ValueObjectValue
                     $name = $parameter->getName();
 
                     if (! array_key_exists($name, $byProperty)) {
+                        if ($parameter->isDefaultValueAvailable()) {
+                            $arguments[] = $parameter->getDefaultValue();
+
+                            continue;
+                        }
+
                         throw new DomainDefinitionException(
                             $this->mapping->span,
                             "Constructor parameter \${$name} of {$this->mapping->class} is not covered by the explicit value-object mapping.",
                         );
                     }
 
-                    $arguments[] = $byProperty[$name];
+                    $field = $fieldByProperty[$name] ?? null;
+
+                    if (! $field instanceof ValueObjectField) {
+                        throw new DomainDefinitionException(
+                            $this->mapping->span,
+                            "Constructor parameter \${$name} of {$this->mapping->class} is not covered by the explicit value-object mapping.",
+                        );
+                    }
+
+                    $arguments[] = self::valueForPhpType(
+                        $field,
+                        $byProperty[$name],
+                        $parameter->getType(),
+                    );
                 }
 
                 $object = $reflection->newInstanceArgs($arguments);
@@ -314,6 +355,95 @@ final readonly class ValueObjectValue
             $rightValue = $right instanceof self ? $right : self::fromObject($right, $registry);
 
             return $leftValue->equals($rightValue, $registry);
+        }
+
+        return false;
+    }
+
+    private static function normalizeReadValue(
+        ValueObjectField $field,
+        mixed $value,
+        ValueObjectMapping $mapping,
+    ): mixed {
+        if ($field->type->kind !== MappedTypeKind::Integer || ! is_string($value)) {
+            return $value;
+        }
+
+        if (preg_match('/^-?(0|[1-9][0-9]*)$/', $value) !== 1 || $value === '-0') {
+            throw new DomainDefinitionException(
+                $field->span,
+                "Field {$field->name} on {$mapping->class} returned non-canonical integer string "
+                . var_export($value, true) . '; canonical decimal strings must match -?(0|[1-9][0-9]*).',
+            );
+        }
+
+        try {
+            return BigInteger::fromDecimal($value)->toInt($field->name);
+        } catch (\InvalidArgumentException) {
+            throw new DomainDefinitionException(
+                $field->span,
+                "Field {$field->name} on {$mapping->class} returned integer string outside PHP int range: {$value}.",
+            );
+        }
+    }
+
+    /**
+     * @param  list<ReflectionParameter>  $parameters
+     * @param  array<string, mixed>  $values
+     * @return list<mixed>
+     */
+    private function orderedFactoryArguments(array $parameters, array $values): array
+    {
+        $ordered = [];
+
+        foreach ($this->mapping->fields as $index => $field) {
+            if (! array_key_exists($field->name, $values)) {
+                throw new DomainDefinitionException(
+                    $field->span,
+                    "Missing mapped field {$field->name} for value object {$this->mapping->class}.",
+                );
+            }
+
+            $parameter = $parameters[$index] ?? null;
+
+            if (! $parameter instanceof ReflectionParameter) {
+                throw new DomainDefinitionException(
+                    $this->mapping->span,
+                    "Factory for {$this->mapping->class} does not declare parameter #" . ($index + 1) . " for mapped field {$field->name}.",
+                );
+            }
+
+            $ordered[] = self::valueForPhpType($field, $values[$field->name], $parameter->getType());
+        }
+
+        return $ordered;
+    }
+
+    private static function valueForPhpType(ValueObjectField $field, mixed $value, ?ReflectionType $type): mixed
+    {
+        if ($field->type->kind === MappedTypeKind::Integer && is_int($value) && self::typeRequiresString($type)) {
+            return (string) $value;
+        }
+
+        return $value;
+    }
+
+    private static function typeRequiresString(?ReflectionType $type): bool
+    {
+        if ($type instanceof ReflectionNamedType) {
+            return $type->getName() === 'string';
+        }
+
+        if ($type instanceof \ReflectionUnionType) {
+            $names = [];
+
+            foreach ($type->getTypes() as $member) {
+                if ($member instanceof ReflectionNamedType) {
+                    $names[] = $member->getName();
+                }
+            }
+
+            return in_array('string', $names, true) && ! in_array('int', $names, true);
         }
 
         return false;

@@ -12,7 +12,9 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt\TraitUse;
+use PhpParser\NodeFinder;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionMethod;
@@ -80,25 +82,33 @@ final class ValueObjectMappingValidator
 
         foreach ($classNode->stmts as $statement) {
             if ($statement instanceof TraitUse) {
-                $traitNames = implode(', ', array_map(
-                    static fn(Name $trait): string => $trait->toString(),
-                    $statement->traits,
-                ));
+                $stateTraits = [];
 
-                throw new DomainDefinitionException(
-                    $this->locator->nodeSpan($located, $statement),
-                    "Value object {$class} uses trait {$traitNames}; trait state is not supported by explicit value-object mappings because structural equality must cover every field.",
-                );
+                foreach ($statement->traits as $trait) {
+                    $contributor = $this->traitStateContributor(ltrim($trait->toString(), '\\'));
+
+                    if ($contributor !== null) {
+                        $stateTraits[] = $contributor;
+                    }
+                }
+
+                if ($stateTraits !== []) {
+                    $traitNames = implode(', ', array_unique($stateTraits));
+
+                    throw new DomainDefinitionException(
+                        $this->locator->nodeSpan($located, $statement),
+                        "Value object {$class} uses trait {$traitNames}; trait state is not supported by explicit value-object mappings because structural equality must cover every field.",
+                    );
+                }
+
+                continue;
             }
 
             if ($statement instanceof Property) {
                 $propertySpan = $this->locator->nodeSpan($located, $statement);
 
                 if ($statement->isStatic()) {
-                    throw new DomainDefinitionException(
-                        $propertySpan,
-                        'Static properties are not immutable value-object state and cannot be mapped.',
-                    );
+                    continue;
                 }
 
                 foreach ($statement->props as $propertyItem) {
@@ -106,10 +116,12 @@ final class ValueObjectMappingValidator
                     $readonly = $readonlyClass || $statement->isReadonly();
 
                     if (! $readonly) {
-                        throw new DomainDefinitionException(
-                            $propertySpan,
-                            "Mutable field \${$name} on {$class} is not readonly; value objects reject mutable fields.",
-                        );
+                        if (! $statement->isPrivate() || $this->propertyMutatedOutsideConstructor($classNode, $name)) {
+                            throw new DomainDefinitionException(
+                                $propertySpan,
+                                "Mutable field \${$name} on {$class} is not readonly; value objects reject mutable fields.",
+                            );
+                        }
                     }
 
                     if ($statement->type === null) {
@@ -153,13 +165,6 @@ final class ValueObjectMappingValidator
                         );
                     }
 
-                    if ($param->default !== null) {
-                        throw new DomainDefinitionException(
-                            $paramSpan,
-                            "Constructor parameter \${$name} must not have a default value; map every field explicitly.",
-                        );
-                    }
-
                     if ($param->type === null) {
                         throw new DomainDefinitionException(
                             $paramSpan,
@@ -185,12 +190,14 @@ final class ValueObjectMappingValidator
                             'typeSpan' => $type['span'],
                             'type' => $type,
                             'promoted' => true,
+                            'optional' => $param->default !== null,
                         ];
                     } else {
                         $constructorParams[$name] = [
                             'name' => $name,
                             'span' => $paramSpan,
                             'type' => $type,
+                            'hasDefault' => $param->default !== null,
                         ];
                     }
                 }
@@ -233,10 +240,18 @@ final class ValueObjectMappingValidator
             }
 
             $property = $properties[$mapping->property];
-            $this->assertTypeMatches($mapping->type, $property['type'], $property['typeSpan'], $mapping->name, $class);
+            $allowCanonicalString = $mapping->type->kind === MappedTypeKind::Integer && $mapping->accessor !== null;
+            $this->assertTypeMatches(
+                $mapping->type,
+                $property['type'],
+                $property['typeSpan'],
+                $mapping->name,
+                $class,
+                $allowCanonicalString,
+            );
 
             if ($mapping->accessor !== null) {
-                $this->assertAccessorMatches($reflection, $mapping, $class);
+                $this->assertAccessorMatches($reflection, $mapping, $class, $allowCanonicalString);
             }
 
             $mappedProperties[$mapping->property] = true;
@@ -251,8 +266,14 @@ final class ValueObjectMappingValidator
             );
         }
 
+        $hasFactory = $factoryMethod !== null || $factoryClosure !== null;
+
         foreach ($properties as $name => $property) {
             if (! isset($mappedProperties[$name])) {
+                if ($hasFactory || ($property['optional'] ?? false)) {
+                    continue;
+                }
+
                 throw new DomainDefinitionException(
                     $property['span'],
                     "Property \${$name} on {$class} is not covered by the explicit value-object mapping.",
@@ -260,26 +281,39 @@ final class ValueObjectMappingValidator
             }
         }
 
-        foreach ($constructorParams as $name => $param) {
-            if (! isset($mappedProperties[$name]) || ! isset($seenProperties[$name])) {
-                throw new DomainDefinitionException(
-                    $param['span'],
-                    "Constructor parameter \${$name} on {$class} is not covered by the explicit value-object mapping.",
-                );
-            }
+        if (! $hasFactory) {
+            foreach ($constructorParams as $name => $param) {
+                if (! isset($mappedProperties[$name]) || ! isset($seenProperties[$name])) {
+                    if ($param['hasDefault']) {
+                        continue;
+                    }
 
-            $field = null;
-
-            foreach ($fields as $candidate) {
-                if ($candidate->property === $name) {
-                    $field = $candidate;
-
-                    break;
+                    throw new DomainDefinitionException(
+                        $param['span'],
+                        "Constructor parameter \${$name} on {$class} is not covered by the explicit value-object mapping.",
+                    );
                 }
-            }
 
-            if ($field !== null) {
-                $this->assertTypeMatches($field->type, $param['type'], $param['span'], $field->name, $class);
+                $field = null;
+
+                foreach ($fields as $candidate) {
+                    if ($candidate->property === $name) {
+                        $field = $candidate;
+
+                        break;
+                    }
+                }
+
+                if ($field !== null) {
+                    $this->assertTypeMatches(
+                        $field->type,
+                        $param['type'],
+                        $param['span'],
+                        $field->name,
+                        $class,
+                        $field->type->kind === MappedTypeKind::Integer && $field->accessor !== null,
+                    );
+                }
             }
         }
 
@@ -296,10 +330,96 @@ final class ValueObjectMappingValidator
         );
     }
 
+    private function traitStateContributor(string $traitName): ?string
+    {
+        $seen = [];
+        $pending = [$traitName];
+
+        while ($pending !== []) {
+            $current = array_shift($pending);
+            $normalized = ltrim($current, '\\');
+
+            if (isset($seen[$normalized])) {
+                continue;
+            }
+
+            $seen[$normalized] = true;
+
+            if (! trait_exists($normalized)) {
+                continue;
+            }
+
+            $reflection = new ReflectionClass($normalized);
+
+            if ($reflection->getProperties() !== []) {
+                return $reflection->getName();
+            }
+
+            foreach ($reflection->getTraitNames() as $nested) {
+                $pending[] = $nested;
+            }
+        }
+
+        return null;
+    }
+
+    private function propertyMutatedOutsideConstructor(Class_ $classNode, string $property): bool
+    {
+        $finder = new NodeFinder();
+
+        foreach ($classNode->stmts as $statement) {
+            if (! $statement instanceof ClassMethod
+                || strtolower($statement->name->toString()) === '__construct'
+                || $statement->stmts === null) {
+                continue;
+            }
+
+            $mutations = $finder->find(
+                $statement->stmts,
+                function (Node $node) use ($property): bool {
+                    if ($node instanceof Expr\Assign
+                        || $node instanceof Expr\AssignOp
+                        || $node instanceof Expr\AssignRef
+                        || $node instanceof Expr\PreInc
+                        || $node instanceof Expr\PostInc
+                        || $node instanceof Expr\PreDec
+                        || $node instanceof Expr\PostDec) {
+                        return $node->var instanceof Expr\PropertyFetch
+                            && $this->isThisProperty($node->var, $property);
+                    }
+
+                    if ($node instanceof \PhpParser\Node\Stmt\Unset_) {
+                        foreach ($node->vars as $var) {
+                            if ($var instanceof Expr\PropertyFetch && $this->isThisProperty($var, $property)) {
+                                return true;
+                            }
+                        }
+                    }
+
+                    return false;
+                },
+            );
+
+            if ($mutations !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isThisProperty(Expr\PropertyFetch $fetch, string $property): bool
+    {
+        return $fetch->var instanceof Expr\Variable
+            && $fetch->var->name === 'this'
+            && $fetch->name instanceof Identifier
+            && $fetch->name->toString() === $property;
+    }
+
     /**
      * @param  ReflectionClass<object>  $reflection
      */
-    private function assertAccessorMatches(ReflectionClass $reflection, FieldMapping $mapping, string $class): void
+    private function assertAccessorMatches(ReflectionClass $reflection, FieldMapping $mapping, string $class, bool $allowCanonicalString = false): void
     {
         $accessor = (string) $mapping->accessor;
 
@@ -326,7 +446,7 @@ final class ValueObjectMappingValidator
             );
         }
 
-        if (! $this->reflectionTypeMatches($mapping->type, $method->getReturnType(), $class)) {
+        if (! $this->reflectionTypeMatches($mapping->type, $method->getReturnType(), $class, $allowCanonicalString)) {
             throw new DomainDefinitionException(
                 $mapping->span,
                 "Accessor method {$accessor}() for mapped field {$mapping->name} on {$class} must declare return type {$mapping->type->describe()}.",
@@ -380,10 +500,7 @@ final class ValueObjectMappingValidator
         $constructor = $reflection->getConstructor();
 
         if ($constructor === null) {
-            throw new DomainDefinitionException(
-                $span,
-                "Value object {$class} has no constructor; declare a public constructor or a factory in the mapping.",
-            );
+            return;
         }
 
         if (! $constructor->isPublic()) {
@@ -417,7 +534,9 @@ final class ValueObjectMappingValidator
 
             $field = $fields[$index];
 
-            if (! $this->reflectionTypeMatches($field->type, $parameter->getType(), $class)) {
+            $allowCanonicalString = $field->type->kind === MappedTypeKind::Integer && $field->accessor !== null;
+
+            if (! $this->reflectionTypeMatches($field->type, $parameter->getType(), $class, $allowCanonicalString)) {
                 throw new DomainDefinitionException(
                     $field->mappingSpan,
                     "{$label} for {$class} parameter \${$parameter->getName()} must have type {$field->type->describe()} for mapped field {$field->name}.",
@@ -426,8 +545,12 @@ final class ValueObjectMappingValidator
         }
     }
 
-    private function reflectionTypeMatches(MappedType $mapped, ?ReflectionType $type, string $selfClass): bool
-    {
+    private function reflectionTypeMatches(
+        MappedType $mapped,
+        ?ReflectionType $type,
+        string $selfClass,
+        bool $allowCanonicalString = false,
+    ): bool {
         if (! $type instanceof ReflectionNamedType || $type->allowsNull()) {
             return false;
         }
@@ -435,7 +558,7 @@ final class ValueObjectMappingValidator
         $name = $type->getName();
 
         if ($mapped->kind === MappedTypeKind::Integer) {
-            return $name === 'int';
+            return $name === 'int' || ($allowCanonicalString && $name === 'string');
         }
 
         if ($mapped->kind === MappedTypeKind::Boolean) {
@@ -464,6 +587,7 @@ final class ValueObjectMappingValidator
             return match ($name) {
                 'int' => ['kind' => 'int', 'className' => null, 'label' => 'int', 'span' => $span],
                 'bool' => ['kind' => 'bool', 'className' => null, 'label' => 'bool', 'span' => $span],
+                'string' => ['kind' => 'string', 'className' => null, 'label' => 'string', 'span' => $span],
                 'self', 'static' => ['kind' => 'class', 'className' => $selfClass, 'label' => 'self', 'span' => $span],
                 default => ['kind' => 'other', 'className' => null, 'label' => $typeNode->toString(), 'span' => $span],
             };
@@ -501,9 +625,11 @@ final class ValueObjectMappingValidator
         SourceSpan $span,
         string $fieldName,
         string $class,
+        bool $allowCanonicalString = false,
     ): void {
         $matches = match ($mapped->kind) {
-            MappedTypeKind::Integer => $declared['kind'] === 'int',
+            MappedTypeKind::Integer => $declared['kind'] === 'int'
+                || ($allowCanonicalString && $declared['kind'] === 'string'),
             MappedTypeKind::Boolean => $declared['kind'] === 'bool',
             MappedTypeKind::Enum => $declared['kind'] === 'enum'
                 && $declared['className'] !== null
