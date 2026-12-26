@@ -20,7 +20,7 @@ final class Tools
 
     public static function buildDirectory(string $name): string
     {
-        $directory = self::root().'/build/tests/'.$name;
+        $directory = self::root() . '/build/tests/' . $name;
 
         self::removeDirectory($directory);
         self::ensureDirectory($directory);
@@ -47,7 +47,7 @@ final class Tools
 
         foreach ($items as $item) {
             $relative = substr($item->getPathname(), strlen(rtrim($source, DIRECTORY_SEPARATOR)) + 1);
-            $target = rtrim($destination, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$relative;
+            $target = rtrim($destination, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $relative;
 
             if ($item->isDir()) {
                 self::ensureDirectory($target);

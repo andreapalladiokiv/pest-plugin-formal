@@ -51,7 +51,7 @@ final class StatefulObligationGenerator
         $lines[] = '';
 
         if ($model->opens !== []) {
-            $lines[] = 'open '.implode(' ', $model->opens);
+            $lines[] = 'open ' . implode(' ', $model->opens);
             $lines[] = '';
         }
 
@@ -88,7 +88,7 @@ final class StatefulObligationGenerator
                     $model,
                     $baseHeader === ''
                         ? $baseProposition
-                        : '∀'.$baseHeader.', '.$baseProposition,
+                        : '∀' . $baseHeader . ', ' . $baseProposition,
                 );
                 $lines[] = "-- Base obligation for initial state {$initial->name}: invariant holds.";
                 $lines[] = "theorem {$baseTheorem}{$baseHeader} :";
@@ -105,10 +105,10 @@ final class StatefulObligationGenerator
             }
 
             $preservationBinders = " (s : {$model->stateType}) (command : {$model->commandType})"
-                ." (outcome : {$model->outcomeType}) (h : {$invariant->leanExpression})";
+                . " (outcome : {$model->outcomeType}) (h : {$invariant->leanExpression})";
             $preservationType = $this->expectedProposition(
                 $model,
-                '∀'.$preservationBinders.', '.$preservationProposition,
+                '∀' . $preservationBinders . ', ' . $preservationProposition,
             );
             $lines[] = '-- Preservation obligation: invariant is preserved by every admissible command/outcome event transition.';
             $lines[] = "theorem {$preservationTheorem} (s : {$model->stateType}) (command : {$model->commandType})";
@@ -143,7 +143,7 @@ final class StatefulObligationGenerator
             return $proposition;
         }
 
-        return 'open '.implode(' ', $model->opens).' in '.$proposition;
+        return 'open ' . implode(' ', $model->opens) . ' in ' . $proposition;
     }
 
     private function initialStateExpression(StatefulLeanModel $model, InitialState $initial, int $initialCount): string
@@ -174,7 +174,7 @@ final class StatefulObligationGenerator
         $part = preg_replace('/[^A-Za-z0-9_]/', '_', $name) ?? 'state';
 
         if ($part === '' || preg_match('/^[0-9]/', $part) === 1) {
-            $part = 'state_'.$part;
+            $part = 'state_' . $part;
         }
 
         return $part;
@@ -208,6 +208,6 @@ final class StatefulObligationGenerator
             $lines = [];
         }
 
-        return implode("\n", array_map(static fn (string $line): string => '  '.$line, $lines));
+        return implode("\n", array_map(static fn(string $line): string => '  ' . $line, $lines));
     }
 }

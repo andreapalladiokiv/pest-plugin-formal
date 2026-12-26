@@ -75,7 +75,7 @@ final readonly class StatefulProofReport
     {
         $passed = count(array_filter(
             $this->results,
-            static fn (VerificationResult $result): bool => $result->isVerified(),
+            static fn(VerificationResult $result): bool => $result->isVerified(),
         ));
 
         return sprintf(
@@ -88,7 +88,7 @@ final readonly class StatefulProofReport
     public function describe(): string
     {
         $lines = [
-            'Basis: '.$this->basis->value,
+            'Basis: ' . $this->basis->value,
             $this->summary(),
         ];
 
@@ -96,7 +96,7 @@ final readonly class StatefulProofReport
             $lines[] = "  - {$declaration}: {$result->status->value}";
 
             if (! $result->isVerified() && $result->message !== '') {
-                $lines[] = '    '.$result->message;
+                $lines[] = '    ' . $result->message;
             }
         }
 

@@ -15,7 +15,7 @@ use Pest\Formal\Arithmetic\PhpArithmeticOutcome;
  */
 final readonly class RoundingDivisionModel implements ArithmeticModel
 {
-    public function __construct(private PhpArithmeticModel $base = new PhpArithmeticModel) {}
+    public function __construct(private PhpArithmeticModel $base = new PhpArithmeticModel()) {}
 
     public function evaluate(ArithmeticOperation $operation, int $left, int $right): PhpArithmeticOutcome
     {
@@ -39,7 +39,7 @@ final readonly class RoundingDivisionModel implements ArithmeticModel
  */
 final readonly class BoundMutationModel implements ArithmeticModel
 {
-    public function __construct(private PhpArithmeticModel $base = new PhpArithmeticModel) {}
+    public function __construct(private PhpArithmeticModel $base = new PhpArithmeticModel()) {}
 
     public function evaluate(ArithmeticOperation $operation, int $left, int $right): PhpArithmeticOutcome
     {

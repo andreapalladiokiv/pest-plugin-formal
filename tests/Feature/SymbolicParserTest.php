@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+/*
+ * @php-cs-fixer-ignore no_multiple_statements_per_line
+ *
+ * The ambiguous closure location test intentionally declares two arrow
+ * functions on one line to exercise the parser diagnostic.
+ */
+
 use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Dsl\SymbolicExpressionParser;
@@ -42,7 +49,7 @@ function referencedVariables(Expression $expression): array
 }
 
 it('maps named variables consistently across both refund closures without executing them', function (): void {
-    $parser = new PropertyParser;
+    $parser = new PropertyParser();
 
     $property = $parser->parse(
         'an accepted refund preserves the captured amount limit',
@@ -65,26 +72,26 @@ it('maps named variables consistently across both refund closures without execut
 });
 
 it('preserves source spans and handles several properties in one file', function (): void {
-    $parser = new PropertyParser;
+    $parser = new PropertyParser();
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
 
     $first = $parser->parse(
         'first property',
         $bindings,
-        fn ($x) => 0 < $x,
-        fn ($x) => 0 <= $x,
+        fn($x) => 0 < $x,
+        fn($x) => 0 <= $x,
     );
     $second = $parser->parse(
         'second property',
         $bindings,
-        fn ($x) => $x <= 10,
-        fn ($x) => $x - 1 < $x,
+        fn($x) => $x <= 10,
+        fn($x) => $x - 1 < $x,
     );
 
     expect($first->assumption->span()?->startLine)->not->toBe($second->assumption->span()?->startLine);
     expect($first->conclusion->span()?->startLine)->not->toBe($second->conclusion->span()?->startLine);
-    expect($first->assumption->span()?->format())->toContain(__FILE__.':');
-    expect($second->assumption->span()?->format())->toContain(__FILE__.':');
+    expect($first->assumption->span()?->format())->toContain(__FILE__ . ':');
+    expect($second->assumption->span()?->format())->toContain(__FILE__ . ':');
     expect($first->name)->not->toBe($second->name);
 });
 
@@ -95,18 +102,18 @@ it('rejects calls without executing the closure expression', function (): void {
 
         return true;
     };
-    $closure = fn ($x) => $trigger();
+    $closure = fn($x) => $trigger();
 
     $environment = new VariableEnvironment([new VariableBinding('x', ExpressionType::Integer)]);
 
     try {
-        (new SymbolicExpressionParser)->parse($closure, $environment);
+        (new SymbolicExpressionParser())->parse($closure, $environment);
         $this->fail('Expected a parse exception.');
     } catch (ParseException $exception) {
         expect($exception->getMessage())->toContain('calls are not supported');
-        expect($exception->getMessage())->toContain(__FILE__.':');
+        expect($exception->getMessage())->toContain(__FILE__ . ':');
         expect($exception->span)->not->toBeNull();
-        expect($exception->span?->format())->toContain(__FILE__.':');
+        expect($exception->span?->format())->toContain(__FILE__ . ':');
     }
 
     expect($sideEffect)->toBeFalse();
@@ -114,9 +121,9 @@ it('rejects calls without executing the closure expression', function (): void {
 
 it('rejects mutations', function (): void {
     $environment = new VariableEnvironment([new VariableBinding('x', ExpressionType::Integer)]);
-    $closure = fn ($x) => $x++ > 0;
+    $closure = fn($x) => $x++ > 0;
 
-    expect(fn () => (new SymbolicExpressionParser)->parse($closure, $environment))
+    expect(fn() => (new SymbolicExpressionParser())->parse($closure, $environment))
         ->toThrow(ParseException::class, 'Mutations and assignments are not supported');
 });
 
@@ -127,17 +134,17 @@ it('rejects implicit coercions and type errors', function (string $kind, string 
     ]);
 
     $closure = match ($kind) {
-        'loose-comparison' => fn ($x) => $x == 1,
-        'cast' => fn ($x) => (int) $x === 1,
-        'concat' => fn ($x) => $x . '1',
-        'string' => fn ($x) => '1',
-        'float' => fn ($x) => 1.5 < $x,
-        'type' => fn ($x, $flag) => $x + $flag,
-        'unknown' => fn ($x) => $x + $unknown,
+        'loose-comparison' => fn($x) => $x == 1,
+        'cast' => fn($x) => (int) $x === 1,
+        'concat' => fn($x) => $x . '1',
+        'string' => fn($x) => '1',
+        'float' => fn($x) => 1.5 < $x,
+        'type' => fn($x, $flag) => $x + $flag,
+        'unknown' => fn($x) => $x + $unknown,
         default => throw new LogicException('unknown case'),
     };
 
-    expect(fn () => (new SymbolicExpressionParser)->parse($closure, $environment))
+    expect(fn() => (new SymbolicExpressionParser())->parse($closure, $environment))
         ->toThrow(ParseException::class, $message);
 })->with([
     ['loose-comparison', 'Loose comparison == performs implicit coercion'],
@@ -151,20 +158,20 @@ it('rejects implicit coercions and type errors', function (string $kind, string 
 
 it('rejects ambiguous closure locations with a precise diagnostic', function (): void {
     $environment = new VariableEnvironment([new VariableBinding('x', ExpressionType::Integer)]);
-    $first = fn ($x) => $x === 1; $second = fn ($x) => $x === 2;
+    $first = fn($x) => $x === 1; $second = fn($x) => $x === 2;
 
-    expect(fn () => (new SymbolicExpressionParser)->parse($first, $environment))
+    expect(fn() => (new SymbolicExpressionParser())->parse($first, $environment))
         ->toThrow(ParseException::class, 'Ambiguous closure location');
 
-    expect(fn () => (new SymbolicExpressionParser)->parse($second, $environment))
+    expect(fn() => (new SymbolicExpressionParser())->parse($second, $environment))
         ->toThrow(ParseException::class, 'Place each property closure on its own line');
 });
 
 it('requires assumption and conclusion closures to be Boolean', function (): void {
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 < $x;
-    $bad = fn ($x) => $x + 1;
-    $parser = new PropertyParser;
+    $assumption = fn($x) => 0 < $x;
+    $bad = fn($x) => $x + 1;
+    $parser = new PropertyParser();
 
     try {
         $parser->parse('bad', $bindings, $assumption, $bad);
@@ -176,7 +183,7 @@ it('requires assumption and conclusion closures to be Boolean', function (): voi
 
 it('does not reuse a cached AST after a same-size source rewrite', function (): void {
     $directory = Tools::buildDirectory('symbolic-parser-cache');
-    $sourceFile = $directory.'/RewriteProperty.php';
+    $sourceFile = $directory . '/RewriteProperty.php';
     $source = "<?php\n\nreturn fn (\$x) => 0 < \$x;\n";
     $replacement = "<?php\n\nreturn fn (\$x) => 0 > \$x;\n";
     expect(strlen($replacement))->toBe(strlen($source));
@@ -184,7 +191,7 @@ it('does not reuse a cached AST after a same-size source rewrite', function (): 
     file_put_contents($sourceFile, $source);
     $mtime = filemtime($sourceFile);
     $bindings = new VariableEnvironment([new VariableBinding('x', ExpressionType::Integer)]);
-    $parser = new SymbolicExpressionParser;
+    $parser = new SymbolicExpressionParser();
 
     $firstClosure = require $sourceFile;
     $first = $parser->parse($firstClosure, $bindings);

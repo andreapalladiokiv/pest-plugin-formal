@@ -73,7 +73,7 @@ final class FiniteEnum
         }
 
         $reflectedNames = array_map(
-            static fn (\ReflectionEnumUnitCase $case): string => $case->getName(),
+            static fn(\ReflectionEnumUnitCase $case): string => $case->getName(),
             $reflection->getCases(),
         );
         $file = $reflection->getFileName();
@@ -88,7 +88,7 @@ final class FiniteEnum
             throw new InvalidArgumentException("Unable to read source file for enum {$normalized}.");
         }
 
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
             $statements = $parser->parse($source);
@@ -100,12 +100,12 @@ final class FiniteEnum
             throw new InvalidArgumentException("Unable to parse enum {$normalized} source.");
         }
 
-        $traverser = new NodeTraverser;
-        $traverser->addVisitor(new NameResolver);
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
         $statements = $traverser->traverse($statements);
         $enumNode = null;
 
-        foreach ((new NodeFinder)->findInstanceOf($statements, Enum_::class) as $candidate) {
+        foreach ((new NodeFinder())->findInstanceOf($statements, Enum_::class) as $candidate) {
             if ($candidate->namespacedName !== null
                 && strcasecmp($candidate->namespacedName->toString(), $normalized) === 0) {
                 $enumNode = $candidate;
@@ -174,7 +174,7 @@ final class FiniteEnum
      */
     public function caseNames(): array
     {
-        return array_map(static fn (EnumCaseDefinition $case): string => $case->name, $this->cases);
+        return array_map(static fn(EnumCaseDefinition $case): string => $case->name, $this->cases);
     }
 
     public function hasCase(string $name): bool
@@ -210,10 +210,10 @@ final class FiniteEnum
             }
 
             if (preg_match('/^[0-9]/', $sanitized) === 1) {
-                $sanitized = 'Enum_'.$sanitized;
+                $sanitized = 'Enum_' . $sanitized;
             }
 
-            $this->leanTypeName = self::LEAN_TYPE_PREFIX.ucfirst($sanitized);
+            $this->leanTypeName = self::LEAN_TYPE_PREFIX . ucfirst($sanitized);
         }
 
         return $this->leanTypeName;
@@ -237,15 +237,15 @@ final class FiniteEnum
                 }
 
                 if (preg_match('/^[0-9]/', $base) === 1) {
-                    $base = 'case_'.$base;
+                    $base = 'case_' . $base;
                 }
 
-                $base = self::LEAN_CONSTRUCTOR_PREFIX.$base;
+                $base = self::LEAN_CONSTRUCTOR_PREFIX . $base;
                 $candidate = $base;
 
                 while (isset($used[$candidate])) {
                     $index++;
-                    $candidate = $base.'_'.$index;
+                    $candidate = $base . '_' . $index;
                 }
 
                 $used[$candidate] = true;
@@ -261,7 +261,7 @@ final class FiniteEnum
 
     public function leanConstructor(string $caseName): string
     {
-        return $this->leanTypeName().'.'.$this->leanConstructorName($caseName);
+        return $this->leanTypeName() . '.' . $this->leanConstructorName($caseName);
     }
 
     /**
@@ -272,7 +272,7 @@ final class FiniteEnum
         $lines = ["inductive {$this->leanTypeName()} where"];
 
         foreach ($this->cases as $case) {
-            $lines[] = '  | '.$this->leanConstructorName($case->name);
+            $lines[] = '  | ' . $this->leanConstructorName($case->name);
         }
 
         $lines[] = '  deriving DecidableEq, BEq, Repr';

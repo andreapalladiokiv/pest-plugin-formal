@@ -15,7 +15,7 @@ use RuntimeException;
 final class SelfVerificationExporter
 {
     public function __construct(
-        private readonly ProcessRunner $processes = new ProcessRunner,
+        private readonly ProcessRunner $processes = new ProcessRunner(),
         private readonly ?string $projectDirectory = null,
         private readonly float $timeoutSeconds = 120.0,
     ) {}
@@ -28,7 +28,7 @@ final class SelfVerificationExporter
     public function exportJson(): string
     {
         $projectDirectory = $this->projectDirectory ?? dirname(__DIR__, 2);
-        $script = $projectDirectory.'/lean/Formal/SelfVerificationFixture.lean';
+        $script = $projectDirectory . '/lean/Formal/SelfVerificationFixture.lean';
 
         if (! is_file($script)) {
             throw new RuntimeException("Lean self-verification exporter not found: {$script}");
@@ -46,7 +46,7 @@ final class SelfVerificationExporter
             $details = $outcome->combinedOutput();
 
             throw new RuntimeException(
-                'Lean self-verification export failed'.($details !== '' ? ": {$details}" : '.'),
+                'Lean self-verification export failed' . ($details !== '' ? ": {$details}" : '.'),
             );
         }
 
@@ -64,7 +64,7 @@ final class SelfVerificationExporter
 
         SelfVerificationFixture::fromArray($decoded);
 
-        return $json."\n";
+        return $json . "\n";
     }
 
     private function buildModel(string $projectDirectory): void
@@ -79,7 +79,7 @@ final class SelfVerificationExporter
             $details = $outcome->combinedOutput();
 
             throw new RuntimeException(
-                'Lean self-verification model build failed'.($details !== '' ? ": {$details}" : '.'),
+                'Lean self-verification model build failed' . ($details !== '' ? ": {$details}" : '.'),
             );
         }
     }

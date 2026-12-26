@@ -31,7 +31,7 @@ final readonly class GeneratedArithmeticSafety
     {
         return array_values(array_filter(
             $this->obligations,
-            static fn (ArithmeticSafetyObligation $obligation): bool => $obligation->kind === ArithmeticObligationKind::Range,
+            static fn(ArithmeticSafetyObligation $obligation): bool => $obligation->kind === ArithmeticObligationKind::Range,
         ));
     }
 
@@ -42,7 +42,7 @@ final readonly class GeneratedArithmeticSafety
     {
         return array_values(array_filter(
             $this->obligations,
-            static fn (ArithmeticSafetyObligation $obligation): bool => $obligation->kind === ArithmeticObligationKind::ValidDivisor,
+            static fn(ArithmeticSafetyObligation $obligation): bool => $obligation->kind === ArithmeticObligationKind::ValidDivisor,
         ));
     }
 }

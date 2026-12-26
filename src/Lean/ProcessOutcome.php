@@ -25,6 +25,6 @@ final readonly class ProcessOutcome
 
     public function combinedOutput(): string
     {
-        return trim(implode("\n", array_filter([$this->stdout, $this->stderr], static fn (string $part): bool => $part !== '')));
+        return trim(implode("\n", array_filter([$this->stdout, $this->stderr], static fn(string $part): bool => $part !== '')));
     }
 }

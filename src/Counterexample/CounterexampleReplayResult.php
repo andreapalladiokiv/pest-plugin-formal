@@ -71,33 +71,33 @@ final readonly class CounterexampleReplayResult
     public function describe(): string
     {
         $lines = [
-            'Status: '.$this->status->value,
+            'Status: ' . $this->status->value,
             "Property: {$this->property->name} ({$this->property->fingerprint})",
-            'Witness: '.json_encode(WitnessDisplay::values($this->originalWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            'Minimized: '.json_encode(WitnessDisplay::values($this->minimizedWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Witness: ' . json_encode(WitnessDisplay::values($this->originalWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Minimized: ' . json_encode(WitnessDisplay::values($this->minimizedWitness->values()), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
         ];
 
         if ($this->minimization !== null) {
-            $lines[] = 'Minimization: '.$this->minimization->describe();
+            $lines[] = 'Minimization: ' . $this->minimization->describe();
         }
 
         if ($this->replayReport !== null) {
-            $lines[] = 'Model replay: '.$this->replayReport->modelReplay->describe();
+            $lines[] = 'Model replay: ' . $this->replayReport->modelReplay->describe();
 
             if ($this->replayReport->phpError !== null) {
-                $lines[] = 'PHP failure: '.$this->replayReport->phpError;
+                $lines[] = 'PHP failure: ' . $this->replayReport->phpError;
             } elseif ($this->replayReport->phpValue !== null) {
-                $lines[] = 'PHP predicate: '.($this->replayReport->phpValue ? 'true' : 'false');
+                $lines[] = 'PHP predicate: ' . ($this->replayReport->phpValue ? 'true' : 'false');
             }
 
-            $lines[] = 'Replay classification: '.$this->replayReport->classification->value;
+            $lines[] = 'Replay classification: ' . $this->replayReport->classification->value;
         }
 
         if ($this->message !== '') {
-            $lines[] = 'Message: '.$this->message;
+            $lines[] = 'Message: ' . $this->message;
         }
 
-        $lines[] = 'Replay: '.$this->replayCommand;
+        $lines[] = 'Replay: ' . $this->replayCommand;
 
         return implode("\n", $lines);
     }

@@ -40,7 +40,7 @@ final readonly class SatisfyingAssignmentSearch
     private const int DEFAULT_MAX_ASSIGNMENTS = 20000;
 
     public function __construct(
-        private DeclaredSemantics $semantics = new DeclaredSemantics,
+        private DeclaredSemantics $semantics = new DeclaredSemantics(),
     ) {}
 
     /**
@@ -1027,7 +1027,7 @@ final readonly class SatisfyingAssignmentSearch
             );
         }
 
-        return '['.implode(', ', $parts).']';
+        return '[' . implode(', ', $parts) . ']';
     }
 
     private function describeAssignmentValue(mixed $value): string
@@ -1041,7 +1041,7 @@ final readonly class SatisfyingAssignmentSearch
         }
 
         if ($value instanceof \UnitEnum) {
-            return $value::class.'::'.$value->name;
+            return $value::class . '::' . $value->name;
         }
 
         if (is_bool($value)) {
@@ -1053,7 +1053,7 @@ final readonly class SatisfyingAssignmentSearch
         }
 
         if (is_string($value)) {
-            return "'".addcslashes($value, "'\\")."'";
+            return "'" . addcslashes($value, "'\\") . "'";
         }
 
         if ($value === null) {

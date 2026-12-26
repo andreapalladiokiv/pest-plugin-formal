@@ -28,7 +28,7 @@ final readonly class AxiomPolicy
 
     public static function standard(): self
     {
-        return new self;
+        return new self();
     }
 
     public function isAllowed(string $axiom): bool

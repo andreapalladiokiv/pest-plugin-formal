@@ -33,7 +33,7 @@ final readonly class ValueObjectMapping
             throw new InvalidArgumentException('Value-object class name must not be empty.');
         }
 
-        return new ValueObjectMappingBuilder($normalized, $locator ?? new ClassSourceLocator);
+        return new ValueObjectMappingBuilder($normalized, $locator ?? new ClassSourceLocator());
     }
 
     /**
@@ -49,7 +49,7 @@ final readonly class ValueObjectMapping
      */
     public function fieldNames(): array
     {
-        return array_map(static fn (ValueObjectField $field): string => $field->name, $this->fields);
+        return array_map(static fn(ValueObjectField $field): string => $field->name, $this->fields);
     }
 
     public function hasField(string $name): bool
@@ -94,15 +94,15 @@ final readonly class ValueObjectMapping
         }
 
         if (preg_match('/^[0-9]/', $sanitized) === 1) {
-            $sanitized = 'ValueObject_'.$sanitized;
+            $sanitized = 'ValueObject_' . $sanitized;
         }
 
-        return self::LEAN_TYPE_PREFIX.ucfirst($sanitized);
+        return self::LEAN_TYPE_PREFIX . ucfirst($sanitized);
     }
 
     public function describe(): string
     {
-        $fields = implode(', ', array_map(static fn (ValueObjectField $field): string => $field->name.': '.$field->type->describe(), $this->fields));
+        $fields = implode(', ', array_map(static fn(ValueObjectField $field): string => $field->name . ': ' . $field->type->describe(), $this->fields));
 
         return "value object {$this->class} [{$fields}] at {$this->span->format()}";
     }

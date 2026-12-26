@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
-use Pest\Formal\Expression\SourceSpan;
 use ReflectionClass;
 
 /**
@@ -36,7 +35,7 @@ final readonly class ValueObjectValue
                 throw new DomainDefinitionException(
                     $mapping->span,
                     "Unknown field {$name} for mapped value object {$mapping->class}; expected fields: "
-                    .implode(', ', $mapping->fieldNames()).'.',
+                    . implode(', ', $mapping->fieldNames()) . '.',
                 );
             }
         }
@@ -69,7 +68,7 @@ final readonly class ValueObjectValue
             $span = $registered !== null ? $registered->span : $mapping->span;
             throw new DomainDefinitionException(
                 $span,
-                "Expected object of mapped value-object class {$mapping->class}, got ".$object::class.".",
+                "Expected object of mapped value-object class {$mapping->class}, got " . $object::class . ".",
             );
         }
 
@@ -132,7 +131,7 @@ final readonly class ValueObjectValue
             if ($value instanceof self) {
                 $fields[$name] = $value->toArray();
             } elseif ($value instanceof \UnitEnum) {
-                $fields[$name] = $value::class.'::'.$value->name;
+                $fields[$name] = $value::class . '::' . $value->name;
             } else {
                 $fields[$name] = $value;
             }
@@ -182,14 +181,14 @@ final readonly class ValueObjectValue
                 : throw new DomainDefinitionException(
                     $field->span,
                     "Field {$field->name} on {$mapping->class} expects int minor units/values strictly; "
-                    .get_debug_type($value).' is rejected because implicit conversions outside the explicit mapping are not allowed.',
+                    . get_debug_type($value) . ' is rejected because implicit conversions outside the explicit mapping are not allowed.',
                 ),
             MappedTypeKind::Boolean => is_bool($value)
                 ? $value
                 : throw new DomainDefinitionException(
                     $field->span,
-                    "Field {$field->name} on {$mapping->class} expects bool strictly; got ".get_debug_type($value)
-                    .' (implicit conversions outside the mapping are rejected).',
+                    "Field {$field->name} on {$mapping->class} expects bool strictly; got " . get_debug_type($value)
+                    . ' (implicit conversions outside the mapping are rejected).',
                 ),
             MappedTypeKind::Enum => self::normalizeEnum($field, $mapping, $value),
             MappedTypeKind::ValueObject => self::normalizeValueObject($field, $mapping, $value, $registry),
@@ -206,7 +205,7 @@ final readonly class ValueObjectValue
         }
 
         if ($value instanceof EnumValue && $value->enumClass === $enumClass) {
-            $constant = $enumClass.'::'.$value->caseName;
+            $constant = $enumClass . '::' . $value->caseName;
 
             if (defined($constant)) {
                 $case = constant($constant);
@@ -220,7 +219,7 @@ final readonly class ValueObjectValue
         throw new DomainDefinitionException(
             $field->span,
             "Field {$field->name} on {$mapping->class} expects enum case {$enumClass} with strict case identity; got "
-            .get_debug_type($value).' (backing scalars and implicit conversions outside the mapping are rejected).',
+            . get_debug_type($value) . ' (backing scalars and implicit conversions outside the mapping are rejected).',
         );
     }
 
@@ -257,7 +256,7 @@ final readonly class ValueObjectValue
         throw new DomainDefinitionException(
             $field->span,
             "Field {$field->name} on {$mapping->class} expects mapped value object {$targetClass}; got "
-            .get_debug_type($value).' without implicit conversion.',
+            . get_debug_type($value) . ' without implicit conversion.',
         );
     }
 }

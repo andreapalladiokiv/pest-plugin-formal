@@ -33,13 +33,13 @@ it('finds five positive variables quickly instead of holding early variables at 
         $bindings[] = new VariableBinding($name, ExpressionType::Integer);
     }
 
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'five positive variables',
         $bindings,
-        fn ($a, $b, $c, $d, $e) => 0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e,
-        fn ($a, $b, $c, $d, $e) => 0 < $a + $b + $c + $d + $e,
+        fn($a, $b, $c, $d, $e) => 0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e,
+        fn($a, $b, $c, $d, $e) => 0 < $a + $b + $c + $d + $e,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     expect(decimalAssignment($search->find($property, maxAssignments: 10)))->toBe([
         'a' => '1',
@@ -57,13 +57,13 @@ it('derives a variable defined by a linear equality from the other variables', f
         new VariableBinding('net', ExpressionType::Integer),
         new VariableBinding('gross', ExpressionType::Integer),
     ];
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'gross defined by net',
         $bindings,
-        fn ($net, $gross) => 1000 <= $net && $gross === $net + 30 + 7,
-        fn ($net, $gross) => $net < $gross,
+        fn($net, $gross) => 1000 <= $net && $gross === $net + 30 + 7,
+        fn($net, $gross) => $net < $gross,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     expect(decimalAssignment($search->find($property, maxAssignments: 20)))->toBe([
         'net' => '1000',
@@ -71,11 +71,11 @@ it('derives a variable defined by a linear equality from the other variables', f
     ]);
     expect($search->find($property, maxAssignments: 5))->toBeNull();
 
-    $reversed = (new PropertyParser)->parse(
+    $reversed = (new PropertyParser())->parse(
         'gross defined on the right-hand side',
         $bindings,
-        fn ($net, $gross) => 1000 <= $net && $net + 30 + 7 === $gross,
-        fn ($net, $gross) => $net < $gross,
+        fn($net, $gross) => 1000 <= $net && $net + 30 + 7 === $gross,
+        fn($net, $gross) => $net < $gross,
     );
 
     expect(decimalAssignment($search->find($reversed, maxAssignments: 20)))->toBe([
@@ -91,14 +91,14 @@ it('derives candidate values from bounds propagated through strict inequality ch
         $bindings[] = new VariableBinding($name, ExpressionType::Integer);
     }
 
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'strict inequality chain',
         $bindings,
-        fn ($a, $b, $c, $d, $e) =>
-            0 < $a && $a < $b && $b < $c && $c < $d && $d < $e,
-        fn ($a, $b, $c, $d, $e) => $a < $e,
+        fn($a, $b, $c, $d, $e)
+            => 0 < $a && $a < $b && $b < $c && $c < $d && $d < $e,
+        fn($a, $b, $c, $d, $e) => $a < $e,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
     $values = decimalAssignment($search->find($property, maxAssignments: 20));
     ksort($values);
 
@@ -117,14 +117,14 @@ it('derives candidate values from bounds propagated through offset inequalities'
         new VariableBinding('b', ExpressionType::Integer),
         new VariableBinding('c', ExpressionType::Integer),
     ];
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'offset inequality chain',
         $bindings,
-        fn ($a, $b, $c) =>
-            1000 <= $a && $a + 500 <= $b && $b + 500 <= $c,
-        fn ($a, $b, $c) => $a < $c,
+        fn($a, $b, $c)
+            => 1000 <= $a && $a + 500 <= $b && $b + 500 <= $c,
+        fn($a, $b, $c) => $a < $c,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
     $values = decimalAssignment($search->find($property, maxAssignments: 20));
     ksort($values);
 
@@ -140,17 +140,17 @@ it('keeps an unsuccessful bounded search fast and deterministic', function (): v
         new VariableBinding('x', ExpressionType::Integer),
         new VariableBinding('y', ExpressionType::Integer),
     ];
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'unsuccessful bounded search',
         $bindings,
-        fn ($x, $y) =>
-            27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
+        fn($x, $y)
+            => 27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
             && $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y <= 45
             && -10 <= $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y
             && $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4,
-        fn ($x, $y) => true,
+        fn($x, $y) => true,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     $started = hrtime(true);
     $first = $search->find($property);
@@ -166,15 +166,15 @@ it('rechecks a supplied assignment with DeclaredSemantics before accepting it', 
         new VariableBinding('x', ExpressionType::Integer),
         new VariableBinding('y', ExpressionType::Integer),
     ];
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'supplied Diophantine assignment',
         $bindings,
-        fn ($x, $y) =>
-            $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
+        fn($x, $y)
+            => $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
             + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y === 1000000007,
-        fn ($x, $y) => true,
+        fn($x, $y) => true,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     expect($search->find($property))->toBeNull();
     expect($search->find($property->satisfiedBy(['x' => 90909088, 'y' => 3]), maxAssignments: 0))->toBe([
@@ -192,13 +192,13 @@ it('rechecks a supplied assignment with DeclaredSemantics before accepting it', 
 });
 
 it('rejects an invalid supplied assignment without falling back to bounded search (#50)', function (): void {
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'positive x',
         [new VariableBinding('x', ExpressionType::Integer)],
-        fn ($x) => 0 < $x,
-        fn ($x) => 0 <= $x,
+        fn($x) => 0 < $x,
+        fn($x) => 0 <= $x,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     expect(decimalAssignment($search->find($property)))->toBe(['x' => '1']);
 
@@ -219,13 +219,13 @@ it('reports missing, unknown and mistyped supplied assignment reasons (#50)', fu
         new VariableBinding('x', ExpressionType::Integer),
         new VariableBinding('y', ExpressionType::Integer),
     ];
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'two positive variables',
         $bindings,
-        fn ($x, $y) => 0 < $x && 0 < $y,
-        fn ($x, $y) => true,
+        fn($x, $y) => 0 < $x && 0 < $y,
+        fn($x, $y) => true,
     );
-    $search = new SatisfyingAssignmentSearch;
+    $search = new SatisfyingAssignmentSearch();
 
     $missing = $search->validateSuppliedAssignment($property->satisfiedBy(['x' => 1]));
     expect($missing)->toBeString()
@@ -250,11 +250,11 @@ it('reports missing, unknown and mistyped supplied assignment reasons (#50)', fu
         ->toContain("['x' => 'not-an-integer', 'y' => 1]")
         ->toContain('Invalid decimal integer: not-an-integer');
 
-    $booleanProperty = (new PropertyParser)->parse(
+    $booleanProperty = (new PropertyParser())->parse(
         'boolean flag',
         [new VariableBinding('flag', ExpressionType::Boolean)],
-        fn ($flag) => $flag,
-        fn ($flag) => true,
+        fn($flag) => $flag,
+        fn($flag) => true,
     );
     $wrongBoolean = $search->validateSuppliedAssignment($booleanProperty->satisfiedBy(['flag' => 'yes']));
     expect($wrongBoolean)->toBeString()
@@ -263,11 +263,11 @@ it('reports missing, unknown and mistyped supplied assignment reasons (#50)', fu
 });
 
 it('keeps supplied assignments out of the property fingerprint (#50)', function (): void {
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'positive x fingerprint',
         [new VariableBinding('x', ExpressionType::Integer)],
-        fn ($x) => 0 < $x,
-        fn ($x) => 0 <= $x,
+        fn($x) => 0 < $x,
+        fn($x) => 0 <= $x,
     );
 
     expect(PropertyIdentity::fromSpecification($property->satisfiedBy(['x' => 1]))->fingerprint)

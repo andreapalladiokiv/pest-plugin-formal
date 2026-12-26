@@ -52,6 +52,6 @@ final readonly class EnumCaseReference implements Expression
 
     public function label(): string
     {
-        return $this->enumClass.'::'.$this->caseName;
+        return $this->enumClass . '::' . $this->caseName;
     }
 }

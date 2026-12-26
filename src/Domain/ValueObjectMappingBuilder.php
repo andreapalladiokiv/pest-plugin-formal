@@ -16,7 +16,7 @@ final class ValueObjectMappingBuilder
 
     public function __construct(
         private readonly string $class,
-        private readonly ClassSourceLocator $locator = new ClassSourceLocator,
+        private readonly ClassSourceLocator $locator = new ClassSourceLocator(),
     ) {}
 
     /**
@@ -82,7 +82,7 @@ final class ValueObjectMappingBuilder
                 continue;
             }
 
-            if (str_contains($frame['file'], DIRECTORY_SEPARATOR.'src'.DIRECTORY_SEPARATOR.'Domain'.DIRECTORY_SEPARATOR)) {
+            if (str_contains($frame['file'], DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'Domain' . DIRECTORY_SEPARATOR)) {
                 continue;
             }
 

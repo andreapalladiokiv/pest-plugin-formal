@@ -26,7 +26,7 @@ final readonly class Z3CounterexampleSearch
     public const string GENERATOR = 'z3-smt-v1';
 
     public function __construct(
-        private Z3Solver $solver = new Z3Solver,
+        private Z3Solver $solver = new Z3Solver(),
     ) {}
 
     public function search(PropertySpecification $property, ?float $timeoutSeconds = null): SearchResult
@@ -133,7 +133,7 @@ final readonly class Z3CounterexampleSearch
             return new SearchResult(
                 outcome: VerificationOutcome::unknown(
                     $property,
-                    'Z3 candidate could not be converted into a replayable witness: '.$exception->getMessage(),
+                    'Z3 candidate could not be converted into a replayable witness: ' . $exception->getMessage(),
                     ['smtStatus' => $result->status->value],
                 ),
                 generator: self::GENERATOR,

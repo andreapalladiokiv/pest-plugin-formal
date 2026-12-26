@@ -11,7 +11,6 @@ use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Lean\DiagnosticClassifier;
 use Pest\Formal\Lean\LeanProject;
-use Pest\Formal\Lean\LeanRunner;
 use Pest\Formal\Obligation\LeanObligationGenerator;
 use Pest\Formal\Property\SatisfyingAssignmentSearch;
 use Pest\Formal\Support\TemporaryDirectory;
@@ -31,8 +30,8 @@ final readonly class AssumptionSatisfiabilityChecker
     public function __construct(
         private TheoremVerifier $verifier,
         private LeanObligationGenerator $generator,
-        private DiagnosticClassifier $classifier = new DiagnosticClassifier,
-        private SatisfyingAssignmentSearch $search = new SatisfyingAssignmentSearch,
+        private DiagnosticClassifier $classifier = new DiagnosticClassifier(),
+        private SatisfyingAssignmentSearch $search = new SatisfyingAssignmentSearch(),
     ) {}
 
     /**
@@ -150,7 +149,7 @@ final readonly class AssumptionSatisfiabilityChecker
 
     private function writeProject(string $directory, string $module, string $source, ?string $leanToolchain): void
     {
-        $leanDirectory = $directory.DIRECTORY_SEPARATOR.'lean';
+        $leanDirectory = $directory . DIRECTORY_SEPARATOR . 'lean';
 
         if (! mkdir($leanDirectory, 0o777, true) && ! is_dir($leanDirectory)) {
             throw new RuntimeException("Unable to create generated Lean directory: {$leanDirectory}");
@@ -167,16 +166,16 @@ name = "{$module}"
 srcDir = "lean"
 TOML;
 
-        if (file_put_contents($directory.DIRECTORY_SEPARATOR.'lean-toolchain', $toolchain."\n") === false
-            || file_put_contents($directory.DIRECTORY_SEPARATOR.'lakefile.toml', $lakefile."\n") === false
-            || file_put_contents($leanDirectory.DIRECTORY_SEPARATOR.$module.'.lean', $source) === false) {
+        if (file_put_contents($directory . DIRECTORY_SEPARATOR . 'lean-toolchain', $toolchain . "\n") === false
+            || file_put_contents($directory . DIRECTORY_SEPARATOR . 'lakefile.toml', $lakefile . "\n") === false
+            || file_put_contents($leanDirectory . DIRECTORY_SEPARATOR . $module . '.lean', $source) === false) {
             throw new RuntimeException("Unable to write generated Lean project in {$directory}.");
         }
     }
 
     private function defaultToolchain(): string
     {
-        $path = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'lean-toolchain';
+        $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'lean-toolchain';
 
         if (is_file($path)) {
             $contents = trim((string) file_get_contents($path));

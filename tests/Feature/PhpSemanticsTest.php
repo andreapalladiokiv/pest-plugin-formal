@@ -10,10 +10,10 @@ use Pest\Formal\Tests\Support\Tools;
 
 function phpSemanticsObservations(): array
 {
-    $fixture = Tools::root().'/fixtures/php-semantics';
-    $process = Tools::run([PHP_BINARY, $fixture.'/observe.php'], Tools::root(), 60);
+    $fixture = Tools::root() . '/fixtures/php-semantics';
+    $process = Tools::run([PHP_BINARY, $fixture . '/observe.php'], Tools::root(), 60);
 
-    expect($process->getExitCode())->toBe(0, $process->getOutput().$process->getErrorOutput());
+    expect($process->getExitCode())->toBe(0, $process->getOutput() . $process->getErrorOutput());
 
     $decoded = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
     expect($decoded)->toBeArray();
@@ -34,11 +34,11 @@ it('declares the PHP 8.4 64-bit target platform and rejects other targets', func
     expect($platform->matchesRuntime())->toBeTrue();
     expect($platform->describe())->toContain('PHP 8.4')->toContain('strict_types=1');
 
-    expect(fn () => new PhpTargetPlatform(phpSeries: '8.3'))
+    expect(fn() => new PhpTargetPlatform(phpSeries: '8.3'))
         ->toThrow(InvalidArgumentException::class, 'Unsupported PHP target series');
-    expect(fn () => new PhpTargetPlatform(intBits: 32))
+    expect(fn() => new PhpTargetPlatform(intBits: 32))
         ->toThrow(InvalidArgumentException::class, 'signed 64-bit');
-    expect(fn () => new PhpTargetPlatform(strictTypes: false))
+    expect(fn() => new PhpTargetPlatform(strictTypes: false))
         ->toThrow(InvalidArgumentException::class, 'strict_types=1');
 });
 
@@ -56,9 +56,9 @@ it('rejects runtimes that do not match the declared PHP 8.4 64-bit target', func
         intMax: PhpTargetPlatform::INT_MAX_VALUE,
     ));
     expect($wrongVersion->matchesRuntime())->toBeFalse();
-    expect(fn () => $wrongVersion->assertRuntimeMatches())
+    expect(fn() => $wrongVersion->assertRuntimeMatches())
         ->toThrow(RuntimeException::class, 'does not match the declared target');
-    expect(fn () => new SourceTranslationAssessment(platform: $wrongVersion))
+    expect(fn() => new SourceTranslationAssessment(platform: $wrongVersion))
         ->toThrow(RuntimeException::class, 'does not match the declared target');
 
     $wrongBounds = new PhpTargetPlatform(runtime: new PhpRuntimeSnapshot(
@@ -68,7 +68,7 @@ it('rejects runtimes that do not match the declared PHP 8.4 64-bit target', func
         intMax: PhpTargetPlatform::INT_MAX_VALUE,
     ));
     expect($wrongBounds->matchesRuntime())->toBeFalse();
-    expect(fn () => new SourceTranslationAssessment(platform: $wrongBounds))
+    expect(fn() => new SourceTranslationAssessment(platform: $wrongBounds))
         ->toThrow(RuntimeException::class, 'does not match the declared target');
 
     $current = SourceTranslationAssessment::current();
@@ -127,7 +127,7 @@ it('records the no-go source translation decision, supported syntax and fail-clo
     expect($assessment->describe())->toContain('Decision: no_go');
     expect($assessment->describe())->toContain('PHP 8.4');
 
-    $adr = (string) file_get_contents(Tools::root().'/docs/adr/0001-php-source-translation.md');
+    $adr = (string) file_get_contents(Tools::root() . '/docs/adr/0001-php-source-translation.md');
 
     expect($adr)->toContain('NO-GO');
     expect($adr)->toContain('PHP 8.4');

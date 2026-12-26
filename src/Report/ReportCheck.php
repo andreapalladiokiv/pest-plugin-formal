@@ -164,8 +164,8 @@ final readonly class ReportCheck
             'passed' => $this->passed,
             'evidenceKind' => $this->evidenceKind->value,
             'evidenceKindDescription' => $this->evidenceKind->describe(),
-            'locations' => array_map(static fn (ReportLocation $location): array => $location->toArray(), $this->locations),
-            'diagnostics' => array_map(static fn (ReportDiagnostic $diagnostic): array => $diagnostic->toArray(), $this->diagnostics),
+            'locations' => array_map(static fn(ReportLocation $location): array => $location->toArray(), $this->locations),
+            'diagnostics' => array_map(static fn(ReportDiagnostic $diagnostic): array => $diagnostic->toArray(), $this->diagnostics),
             'replay' => $this->replay?->toArray(),
             'message' => $this->message,
             'details' => $this->details,
@@ -193,23 +193,23 @@ final readonly class ReportCheck
             }
 
             foreach ($messageLines as $line) {
-                $lines[] = '  '.$line;
+                $lines[] = '  ' . $line;
             }
         }
 
         foreach ($this->locations as $location) {
-            $lines[] = '  location: '.$location->format();
+            $lines[] = '  location: ' . $location->format();
         }
 
         foreach ($this->diagnostics as $diagnostic) {
-            $lines[] = '  diagnostic: '.$diagnostic->format();
+            $lines[] = '  diagnostic: ' . $diagnostic->format();
         }
 
         if ($this->replay !== null) {
-            $lines[] = '  replay: '.$this->replay->command;
+            $lines[] = '  replay: ' . $this->replay->command;
 
             if ($this->replay->hint !== null) {
-                $lines[] = '  replay hint: '.$this->replay->hint;
+                $lines[] = '  replay hint: ' . $this->replay->hint;
             }
         }
 
@@ -363,16 +363,16 @@ final readonly class ReportCheck
     private static function allowedStatuses(ReportEvidenceKind $evidenceKind): array
     {
         $verification = array_map(
-            static fn (VerificationStatus $status): string => $status->value,
+            static fn(VerificationStatus $status): string => $status->value,
             VerificationStatus::cases(),
         );
         $outcome = array_map(
-            static fn (VerificationOutcomeStatus $status): string => $status->value,
+            static fn(VerificationOutcomeStatus $status): string => $status->value,
             VerificationOutcomeStatus::cases(),
         );
         $nonProofOutcome = array_values(array_filter(
             $outcome,
-            static fn (string $status): bool => $status !== VerificationOutcomeStatus::Proven->value,
+            static fn(string $status): bool => $status !== VerificationOutcomeStatus::Proven->value,
         ));
 
         return match ($evidenceKind) {

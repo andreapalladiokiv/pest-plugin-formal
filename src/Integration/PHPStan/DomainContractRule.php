@@ -57,7 +57,7 @@ final class DomainContractRule implements Rule
                 $provider = new $providerClass();
 
                 if (! $provider instanceof ValueObjectMappingProvider) {
-                    throw new \RuntimeException("Value-object mapping provider {$providerClass} must implement ".ValueObjectMappingProvider::class.'.');
+                    throw new \RuntimeException("Value-object mapping provider {$providerClass} must implement " . ValueObjectMappingProvider::class . '.');
                 }
 
                 $provider->register($registry);
@@ -110,7 +110,7 @@ final class DomainContractRule implements Rule
 
             foreach ($report->diagnostics as $diagnostic) {
                 $errors[] = RuleErrorBuilder::message($diagnostic->describe())
-                    ->identifier('pestFormal.'.str_replace('_', '.', $diagnostic->code))
+                    ->identifier('pestFormal.' . str_replace('_', '.', $diagnostic->code))
                     ->file($diagnostic->span->file)
                     ->line($diagnostic->span->startLine)
                     ->build();

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/src/ArithmeticMethods.php';
+require_once __DIR__ . '/src/ArithmeticMethods.php';
 
 use PestFormalFixture\PhpSemantics\AverageCalculation;
 use PestFormalFixture\PhpSemantics\DivisionMethod;
@@ -36,9 +36,9 @@ function observe(callable $operation, array $arguments): array
     }
 }
 
-$subtraction = new SubtractionMethod;
-$average = new AverageCalculation;
-$division = new DivisionMethod;
+$subtraction = new SubtractionMethod();
+$average = new AverageCalculation();
+$division = new DivisionMethod();
 
 $observations = [
     'phpVersion' => PHP_VERSION,

@@ -33,8 +33,8 @@ function mixedRefundSteps(): array
 
 it('proves replay, snapshot and optimized accounting paths agree in PHP for duplicates, declines and missing outcomes', function (): void {
     $steps = mixedRefundSteps();
-    $replayer = new RefundReplayer;
-    $implementation = new RefundMachine;
+    $replayer = new RefundReplayer();
+    $implementation = new RefundMachine();
     $initial = RefundMachine::initialState(1000);
     $live = $replayer->live($initial, $steps);
     $full = $replayer->fullReplay(1000, $steps, $implementation);
@@ -65,12 +65,12 @@ it('proves replay, snapshot and optimized accounting paths agree in PHP for dupl
         expect($splitReplay->finalState()->equals($full->finalState))->toBeTrue("split {$split} suffix replay");
     }
 
-    $optimized = (new OptimizedRefundAccounting)->replay(1000, $steps);
+    $optimized = (new OptimizedRefundAccounting())->replay(1000, $steps);
     expect($optimized->totalMatchesSum())->toBeTrue();
     expect($optimized->runningTotal)->toBe(650);
     expect($optimized->processedTotal)->toBe(650);
     expect($optimized->finalState->equals($full->finalState))->toBeTrue();
-    expect(array_map(static fn ($step) => $step->kind, $optimized->steps))->toBe($full->kinds());
+    expect(array_map(static fn($step) => $step->kind, $optimized->steps))->toBe($full->kinds());
 
     $snapshot = RefundSnapshot::capture($full->steps[2]->state);
     expect(RefundSnapshot::fromArray($snapshot->toArray())->equals($snapshot))->toBeTrue();
@@ -90,14 +90,14 @@ it('verifies Lean event, snapshot, optimized replay and mixed-stream equivalence
         'Formal.Refund.optimized_running_total_eq_sum' => 'Formal.Replay',
         'Formal.Refund.mixed_outcomes_paths_agree' => 'Formal.Replay',
     ];
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
     $projects = [];
 
     foreach ($theorems as $declaration => $module) {
         $project = $projects[$module] ??= new LeanProject(Tools::root(), $module);
         $result = $verifier->verify($project, $declaration);
 
-        expect($result->status)->toBe(VerificationStatus::Verified, $declaration.': '.$result->describe());
+        expect($result->status)->toBe(VerificationStatus::Verified, $declaration . ': ' . $result->describe());
         expect($result->isVerified())->toBeTrue($declaration);
         expect($result->disallowedAxioms)->toBe([], $declaration);
     }
@@ -111,7 +111,7 @@ it('verifies Lean event, snapshot, optimized replay and mixed-stream equivalence
 })->group('lean');
 
 it('documents valid-stream assumptions for the replay equivalence', function (): void {
-    $docs = (string) file_get_contents(Tools::root().'/docs/stateful.md');
+    $docs = (string) file_get_contents(Tools::root() . '/docs/stateful.md');
 
     expect($docs)->toContain('Valid-stream assumptions')
         ->toContain('captured')
@@ -123,7 +123,7 @@ it('documents valid-stream assumptions for the replay equivalence', function ():
 });
 
 it('handles signed 64-bit boundary sums exactly in refund machine and optimized accounting', function (): void {
-    $machine = new RefundMachine;
+    $machine = new RefundMachine();
     $overflowState = new RefundState(PHP_INT_MAX, PHP_INT_MAX - 1);
     $overRequest = new RefundRequest(1, 2);
 
@@ -138,8 +138,8 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
         new RefundStep(new RefundRequest(1, PHP_INT_MAX - 1), Outcome::Processed),
         new RefundStep(new RefundRequest(2, 2), Outcome::Processed),
     ];
-    $optimized = (new OptimizedRefundAccounting)->replay(PHP_INT_MAX, $steps);
-    expect(array_map(static fn ($step): StepKind => $step->kind, $optimized->steps))
+    $optimized = (new OptimizedRefundAccounting())->replay(PHP_INT_MAX, $steps);
+    expect(array_map(static fn($step): StepKind => $step->kind, $optimized->steps))
         ->toBe([StepKind::Processed, StepKind::DeclinedExceedsCap]);
     expect($optimized->runningTotal)->toBe(PHP_INT_MAX - 1);
     expect($optimized->processedTotal)->toBe(PHP_INT_MAX - 1);
@@ -153,7 +153,7 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
     $fitExecution = $machine->submit($fitState, $fitRequest, Outcome::Processed);
     expect($fitExecution->kind)->toBe(StepKind::Processed);
     expect($fitExecution->state->refunded)->toBe(PHP_INT_MAX);
-    $fitOptimized = (new OptimizedRefundAccounting)->replay(
+    $fitOptimized = (new OptimizedRefundAccounting())->replay(
         PHP_INT_MAX,
         [new RefundStep($fitRequest, Outcome::Processed)],
     );
@@ -164,7 +164,7 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
     $negativeCaptured = new RefundState(PHP_INT_MIN, PHP_INT_MIN);
     expect(RefundMachine::kindFor($negativeCaptured, new RefundRequest(1, 1), Outcome::Processed))
         ->toBe(StepKind::DeclinedExceedsCap);
-    $negativeOptimized = (new OptimizedRefundAccounting)->replay(
+    $negativeOptimized = (new OptimizedRefundAccounting())->replay(
         PHP_INT_MIN,
         [new RefundStep(new RefundRequest(1, 1), Outcome::Processed)],
     );
@@ -178,7 +178,7 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
     $mixedExecution = $machine->submit($mixedState, $mixedRequest, Outcome::Processed);
     expect($mixedExecution->kind)->toBe(StepKind::Processed);
     expect($mixedExecution->state->refunded)->toBe(-1);
-    expect(array_map(static fn (RefundRequest $request): array => $request->toArray(), $mixedExecution->state->processed))
+    expect(array_map(static fn(RefundRequest $request): array => $request->toArray(), $mixedExecution->state->processed))
         ->toBe([$mixedRequest->toArray()]);
 
     expect(RefundMachine::kindFor(
@@ -191,9 +191,9 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
         RefundMachine::eventType(StepKind::Processed),
         ['request' => (new RefundRequest(1, 1))->toArray()],
     );
-    expect(fn () => RefundMachine::applyEvent(new RefundState(PHP_INT_MAX, PHP_INT_MAX), $overflowEvent))
+    expect(fn() => RefundMachine::applyEvent(new RefundState(PHP_INT_MAX, PHP_INT_MAX), $overflowEvent))
         ->toThrow(InvalidArgumentException::class, 'Checked 64-bit addition overflowed');
-    expect(fn () => RefundMachine::sumProcessed([
+    expect(fn() => RefundMachine::sumProcessed([
         new RefundRequest(1, PHP_INT_MAX),
         new RefundRequest(2, 1),
     ]))->toThrow(InvalidArgumentException::class, 'Checked 64-bit addition overflowed');
@@ -203,8 +203,8 @@ it('handles signed 64-bit boundary sums exactly in refund machine and optimized 
 });
 
 it('normalizes associative step and state collections to stable lists at replay boundaries', function (): void {
-    $machine = new RefundMachine;
-    $replayer = new RefundReplayer;
+    $machine = new RefundMachine();
+    $replayer = new RefundReplayer();
     $initial = RefundMachine::initialState(1000);
     $step = new RefundStep(new RefundRequest(1, 100), Outcome::Processed);
     $second = new RefundStep(new RefundRequest(2, 50), Outcome::Processed);
@@ -216,11 +216,11 @@ it('normalizes associative step and state collections to stable lists at replay 
     expect($live->steps[0]->index)->toBe(0);
 
     $split = $replayer->atSplit(1000, [5 => $step, 'second' => $second], 1, $machine);
-    expect(array_map(static fn ($pathStep): int => $pathStep->index, $split->prefix->steps))->toBe([0]);
-    expect(array_map(static fn ($pathStep): int => $pathStep->index, $split->suffix->steps))->toBe([0]);
+    expect(array_map(static fn($pathStep): int => $pathStep->index, $split->prefix->steps))->toBe([0]);
+    expect(array_map(static fn($pathStep): int => $pathStep->index, $split->suffix->steps))->toBe([0]);
     expect($split->finalState()->refunded)->toBe(150);
 
-    $optimized = (new OptimizedRefundAccounting)->replay(1000, [5 => $step]);
+    $optimized = (new OptimizedRefundAccounting())->replay(1000, [5 => $step]);
     expect($optimized->steps[0]->index)->toBe(0);
 
     $processed = new RefundRequest(1, 100);

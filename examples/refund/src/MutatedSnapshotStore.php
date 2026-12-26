@@ -15,7 +15,7 @@ use Pest\Formal\Refund\SnapshotStore;
  */
 final class MutatedSnapshotStore implements SnapshotStore
 {
-    public function __construct(private readonly RefundSnapshotStore $inner = new RefundSnapshotStore) {}
+    public function __construct(private readonly RefundSnapshotStore $inner = new RefundSnapshotStore()) {}
 
     public function capture(RefundState $state): RefundSnapshot
     {

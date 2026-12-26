@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 final readonly class LedgerReplayer
 {
-    public function __construct(private Ledger $ledger = new Ledger) {}
+    public function __construct(private Ledger $ledger = new Ledger()) {}
 
     /**
      * @param  list<LedgerStep>  $steps
@@ -51,7 +51,7 @@ final readonly class LedgerReplayer
         $steps = array_values($steps);
 
         if ($split < 0 || $split > count($steps)) {
-            throw new InvalidArgumentException("Split {$split} is outside 0..".count($steps).'.');
+            throw new InvalidArgumentException("Split {$split} is outside 0.." . count($steps) . '.');
         }
 
         $initial ??= LedgerState::initial();

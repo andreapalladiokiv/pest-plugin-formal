@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Domain;
 
-use InvalidArgumentException;
-
 /**
  * Registry of opt-in value-object mappings. Validation resolves nested
  * value-object references and reports dependency cycles with field locations.
@@ -93,7 +91,7 @@ final class ValueObjectMappingRegistry
 
         if (($state[$key] ?? 0) === 1) {
             $path = array_map(
-                static fn (array $entry): string => $entry['class'],
+                static fn(array $entry): string => $entry['class'],
                 $stack,
             );
             $path[] = $mapping->class;
@@ -101,7 +99,7 @@ final class ValueObjectMappingRegistry
             $span = $edge !== null ? $edge->span : $mapping->span;
             throw new DomainDefinitionException(
                 $span,
-                'Cyclic value-object field mapping: '.implode(' -> ', $path).'.',
+                'Cyclic value-object field mapping: ' . implode(' -> ', $path) . '.',
             );
         }
 
@@ -137,13 +135,13 @@ final class ValueObjectMappingRegistry
                 }
 
                 $path = array_map(
-                    static fn (array $entry): string => $entry['class'],
+                    static fn(array $entry): string => $entry['class'],
                     $startIndex === null ? $stack : array_slice($stack, $startIndex),
                 );
                 $path[] = $target->class;
                 throw new DomainDefinitionException(
                     $field->span,
-                    "Cyclic value-object field mapping at {$mapping->class}.{$field->name}: ".implode(' -> ', $path).'.',
+                    "Cyclic value-object field mapping at {$mapping->class}.{$field->name}: " . implode(' -> ', $path) . '.',
                 );
             }
 

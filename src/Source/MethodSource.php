@@ -33,17 +33,17 @@ final readonly class MethodSource
 
     public static function resolve(string $class, string $method): self
     {
-        return (new SourceMethodLocator)->locate($class, $method)->source;
+        return (new SourceMethodLocator())->locate($class, $method)->source;
     }
 
     public function fileIdentity(): string
     {
-        return $this->file.'@'.$this->fileHash;
+        return $this->file . '@' . $this->fileHash;
     }
 
     public function target(): string
     {
-        return $this->className.'::'.$this->methodName;
+        return $this->className . '::' . $this->methodName;
     }
 
     public function changesFrom(self $previous): MethodSourceChange

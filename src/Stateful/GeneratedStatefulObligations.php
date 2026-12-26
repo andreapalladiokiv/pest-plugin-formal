@@ -24,7 +24,7 @@ final readonly class GeneratedStatefulObligations
      */
     public function declarations(): array
     {
-        return array_map(static fn (GeneratedStatefulObligation $obligation): string => $obligation->declaration, $this->obligations);
+        return array_map(static fn(GeneratedStatefulObligation $obligation): string => $obligation->declaration, $this->obligations);
     }
 
     /**
@@ -34,7 +34,7 @@ final readonly class GeneratedStatefulObligations
     {
         return array_values(array_filter(
             $this->obligations,
-            static fn (GeneratedStatefulObligation $obligation): bool => $obligation->kind === $kind,
+            static fn(GeneratedStatefulObligation $obligation): bool => $obligation->kind === $kind,
         ));
     }
 }

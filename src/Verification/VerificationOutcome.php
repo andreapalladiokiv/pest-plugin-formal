@@ -149,18 +149,18 @@ final readonly class VerificationOutcome
 
     public function describe(): string
     {
-        $lines = ['Status: '.$this->status->value];
+        $lines = ['Status: ' . $this->status->value];
 
         if ($this->property !== null) {
             $lines[] = "Property: {$this->property->name} ({$this->property->fingerprint})";
         }
 
         if ($this->message !== '') {
-            $lines[] = 'Message: '.$this->message;
+            $lines[] = 'Message: ' . $this->message;
         }
 
         if ($this->witness !== null) {
-            $lines[] = 'Assignments: '.json_encode($this->witness->values(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = 'Assignments: ' . json_encode($this->witness->values(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         }
 
         return implode("\n", $lines);

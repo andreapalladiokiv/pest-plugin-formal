@@ -7,10 +7,10 @@ use Pest\Formal\Tests\Support\Tools;
 it('pins Pest to the tested 5.4.x series across package and fixture manifests', function (): void {
     $root = Tools::root();
     $manifests = array_merge(
-        [$root.'/composer.json'],
-        glob($root.'/fixtures/*/composer.json') ?: [],
-        glob($root.'/fixtures/*/*/composer.json') ?: [],
-        glob($root.'/examples/*/composer.json') ?: [],
+        [$root . '/composer.json'],
+        glob($root . '/fixtures/*/composer.json') ?: [],
+        glob($root . '/fixtures/*/*/composer.json') ?: [],
+        glob($root . '/examples/*/composer.json') ?: [],
     );
 
     expect($manifests)->not->toBeEmpty();
@@ -23,7 +23,7 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
         $composer = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
         expect($composer['require']['pestphp/pest'] ?? null)->toBe('~5.4.0', $manifest);
 
-        if ($manifest !== $root.'/composer.json') {
+        if ($manifest !== $root . '/composer.json') {
             expect($composer['require']['sanchous98/pest-plugin-formal'] ?? null)->toBe('1.0.0', $manifest);
         }
 
@@ -36,16 +36,16 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
     }
 
     foreach (['docs/manual.md', 'RELEASE_NOTES.md', 'docs/release-candidate.md'] as $document) {
-        $contents = (string) file_get_contents($root.'/'.$document);
+        $contents = (string) file_get_contents($root . '/' . $document);
         expect($contents)->not->toContain('"pestphp/pest": "^5.4"', $document);
     }
 
     $check = Tools::run([
         PHP_BINARY,
-        $root.'/scripts/check-toolchain.php',
+        $root . '/scripts/check-toolchain.php',
         '--skip-lean',
     ], $root, 60);
-    $output = $check->getOutput().$check->getErrorOutput();
+    $output = $check->getOutput() . $check->getErrorOutput();
 
     expect($check->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Resolved Pest: v5.4.0 (tested 5.4.x)');
@@ -55,9 +55,9 @@ it('pins Pest to the tested 5.4.x series across package and fixture manifests', 
 it('verifies resolved Pest 5.4.x and the pinned Lean 4.37.1 pair', function (): void {
     $process = Tools::run([
         PHP_BINARY,
-        Tools::root().'/scripts/check-toolchain.php',
+        Tools::root() . '/scripts/check-toolchain.php',
     ], Tools::root(), 60);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Resolved Pest: v5.4.0 (tested 5.4.x)');

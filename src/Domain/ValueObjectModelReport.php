@@ -60,8 +60,8 @@ final readonly class ValueObjectModelReport
     public function describe(): string
     {
         $lines = [
-            'Value object: '.$this->mapping->class,
-            'Lean root type: '.$this->generated->rootType,
+            'Value object: ' . $this->mapping->class,
+            'Lean root type: ' . $this->generated->rootType,
             'Model-only: explicit immutable field mapping (ADR 0001 no-go for automatic PHP source translation)',
             'Theorems:',
         ];

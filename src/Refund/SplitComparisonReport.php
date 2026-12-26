@@ -72,7 +72,7 @@ final readonly class SplitComparisonReport
         $lines = [$this->summary()];
 
         if (! $this->liveMatchesReplay) {
-            $lines[] = 'Live vs replay: '.($this->liveReplayDifference ?? 'divergence');
+            $lines[] = 'Live vs replay: ' . ($this->liveReplayDifference ?? 'divergence');
         }
 
         foreach ($this->splits as $split) {

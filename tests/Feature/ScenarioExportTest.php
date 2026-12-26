@@ -11,11 +11,11 @@ use Pest\Formal\Tests\Support\Tools;
 
 function fixtureSeedPath(int $seed): string
 {
-    return Tools::root()."/fixtures/refund/scenarios/seed-{$seed}.json";
+    return Tools::root() . "/fixtures/refund/scenarios/seed-{$seed}.json";
 }
 
 it('exports identical deterministic JSON for the same seed and matches reviewed fixtures', function (): void {
-    $exporter = new ScenarioExporter;
+    $exporter = new ScenarioExporter();
 
     $first = $exporter->exportJson(42, 8);
     $second = $exporter->exportJson(42, 8);
@@ -40,7 +40,7 @@ it('produces versioned fixtures with the required shape and ordered replay steps
     expect($fixture->bounds->seededCapturedMin)->toBe(1000);
     expect($fixture->bounds->seededCapturedMax)->toBe(10000);
 
-    $names = array_map(static fn ($scenario): string => $scenario->name, $fixture->scenarios);
+    $names = array_map(static fn($scenario): string => $scenario->name, $fixture->scenarios);
     expect($names)->toContain(
         'exact-balance',
         'one-over',
@@ -142,11 +142,11 @@ it('covers exact balance, one over, duplicate id, decline, retry after missing, 
 });
 
 it('validates exporter bounds and round-trips seeded scenarios', function (): void {
-    $exporter = new ScenarioExporter;
+    $exporter = new ScenarioExporter();
 
-    expect(fn () => $exporter->export(-1))->toThrow(InvalidArgumentException::class, 'Seed must be non-negative');
-    expect(fn () => $exporter->export(1, 0))->toThrow(InvalidArgumentException::class, 'between 1 and 64');
-    expect(fn () => $exporter->export(1, 65))->toThrow(InvalidArgumentException::class, 'between 1 and 64');
+    expect(fn() => $exporter->export(-1))->toThrow(InvalidArgumentException::class, 'Seed must be non-negative');
+    expect(fn() => $exporter->export(1, 0))->toThrow(InvalidArgumentException::class, 'between 1 and 64');
+    expect(fn() => $exporter->export(1, 65))->toThrow(InvalidArgumentException::class, 'between 1 and 64');
 
     $fixture = $exporter->export(7, 4);
     $seeded = $fixture->scenario('seeded-7');
@@ -162,15 +162,15 @@ it('validates exporter bounds and round-trips seeded scenarios', function (): vo
 })->group('lean');
 
 it('builds package Lean models before exporting from a clean project without prebuilt .lake output', function (): void {
-    $project = Tools::buildDirectory('scenario-export-clean').'/package';
+    $project = Tools::buildDirectory('scenario-export-clean') . '/package';
     Tools::ensureDirectory($project);
 
     foreach (['lakefile.toml', 'lean-toolchain'] as $file) {
-        copy(Tools::root().'/'.$file, $project.'/'.$file);
+        copy(Tools::root() . '/' . $file, $project . '/' . $file);
     }
 
-    Tools::copyDirectory(Tools::root().'/lean', $project.'/lean');
-    expect(is_dir($project.'/.lake'))->toBeFalse();
+    Tools::copyDirectory(Tools::root() . '/lean', $project . '/lean');
+    expect(is_dir($project . '/.lake'))->toBeFalse();
 
     $scenarios = (new ScenarioExporter(projectDirectory: $project))->export(7, 4);
     expect($scenarios->version)->toBe(1);

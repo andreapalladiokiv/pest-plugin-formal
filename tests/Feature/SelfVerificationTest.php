@@ -14,7 +14,7 @@ use Pest\Formal\Verification\TheoremVerifier;
 use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\SelfVerification\SampleContract;
 
-require_once __DIR__.'/../../fixtures/self-verification/SampleContract.php';
+require_once __DIR__ . '/../../fixtures/self-verification/SampleContract.php';
 
 uses()->group('lean');
 
@@ -37,7 +37,7 @@ function selfVerificationFixture(): \Pest\Formal\SelfVerification\SelfVerificati
 function selfVerificationImplementation(): PhpSelfVerificationImplementation
 {
     $fixture = selfVerificationFixture();
-    $contract = (new MethodContractDiscovery)->discover(SampleContract::class, 'sub');
+    $contract = (new MethodContractDiscovery())->discover(SampleContract::class, 'sub');
 
     return new PhpSelfVerificationImplementation(
         $contract,
@@ -50,7 +50,7 @@ function runSelfVerificationFixture(?string $mutant = null): \Symfony\Component\
     $environment = $mutant === null ? [] : ['SELF_VERIFICATION_MUTANT' => $mutant];
 
     return Tools::run(
-        [PHP_BINARY, selfVerificationRoot().'/fixtures/self-verification/check.php'],
+        [PHP_BINARY, selfVerificationRoot() . '/fixtures/self-verification/check.php'],
         selfVerificationRoot(),
         180,
         $environment,
@@ -67,7 +67,7 @@ it('compares actual PHP translation and reporting against the Lean model through
     $refund = $fixture->translationSamples[0];
     expect($refund->name)->toBe('refund-cap');
     expect($refund->expectedProposition)->toBe(
-        trim((string) file_get_contents(selfVerificationRoot().'/tests/Fixtures/obligations/refund-cap.proposition.txt')),
+        trim((string) file_get_contents(selfVerificationRoot() . '/tests/Fixtures/obligations/refund-cap.proposition.txt')),
     );
     expect($refund->assignments)->toHaveCount(3);
 
@@ -75,7 +75,7 @@ it('compares actual PHP translation and reporting against the Lean model through
     expect($hygienic->name)->toBe('hygienic-underscores');
     expect($hygienic->expectedProposition)->toContain('(v0_x : Int) (v1_x : Int) (v2_x : Int) (v3_v0_x : Int)');
 
-    $report = (new SelfVerificationConformanceRunner)->run(
+    $report = (new SelfVerificationConformanceRunner())->run(
         $fixture,
         selfVerificationImplementation(),
     );
@@ -130,9 +130,9 @@ it('rejects complete evidence for an unrelated request and reports search-only r
 });
 
 it('runs the repository plugin from source over its own structural-induction and reporting theorems', function (): void {
-    $manifestPath = selfVerificationRoot().'/lean/self-verification-manifest.json';
+    $manifestPath = selfVerificationRoot() . '/lean/self-verification-manifest.json';
     $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
     $project = new LeanProject(selfVerificationRoot(), 'Formal', timeoutSeconds: 120);
 
     expect($manifest['requiredTheorems'])->not->toBeEmpty();
@@ -156,10 +156,10 @@ it('runs the repository plugin from source over its own structural-induction and
 
 it('independently checks the reviewed manifest with pinned Lean without plugin verdicts or cache', function (): void {
     $root = selfVerificationRoot();
-    $script = $root.'/scripts/verify-self-theorems.php';
+    $script = $root . '/scripts/verify-self-theorems.php';
     $scriptSource = (string) file_get_contents($script);
-    $inspectorSource = (string) file_get_contents($root.'/scripts/self-theorem-inspector.lean');
-    $manifestPath = $root.'/lean/self-verification-manifest.json';
+    $inspectorSource = (string) file_get_contents($root . '/scripts/self-theorem-inspector.lean');
+    $manifestPath = $root . '/lean/self-verification-manifest.json';
 
     expect($scriptSource)->not->toContain('vendor/autoload.php');
     expect($scriptSource)->not->toContain('Pest\\Formal');
@@ -172,10 +172,10 @@ it('independently checks the reviewed manifest with pinned Lean without plugin v
     $process = Tools::run([
         PHP_BINARY,
         $script,
-        '--manifest='.$manifestPath,
-        '--project='.$root,
+        '--manifest=' . $manifestPath,
+        '--project=' . $root,
     ], $root, 300);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Self-verification manifest check passed: 15 theorem(s) matched reviewed names, types and allowed axioms.');
@@ -187,7 +187,7 @@ it('independently checks the reviewed manifest with pinned Lean without plugin v
 
 it('demonstrates red tests for reversed comparisons, timeout-as-success and a skipped theorem', function (string $mutant, array $expectedFragments): void {
     $process = runSelfVerificationFixture($mutant);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
 
@@ -229,15 +229,14 @@ it('demonstrates red tests for reversed comparisons, timeout-as-success and a sk
 
 it('passes the green self-verification fixture and exposes a red-test failure object', function (): void {
     $green = runSelfVerificationFixture();
-    $greenOutput = $green->getOutput().$green->getErrorOutput();
+    $greenOutput = $green->getOutput() . $green->getErrorOutput();
 
     expect($green->getExitCode())->toBe(0, $greenOutput);
     expect($greenOutput)->toContain('Self-verification conformance: 4/4 translation samples, 9/9 assignment samples, 17/17 reporting samples matched');
 
     $fixture = selfVerificationFixture();
     $base = selfVerificationImplementation();
-    $mutant = new class($base) implements SelfVerificationImplementation
-    {
+    $mutant = new class ($base) implements SelfVerificationImplementation {
         public function __construct(private readonly SelfVerificationImplementation $inner) {}
 
         public function translate(\Pest\Formal\SelfVerification\SelfVerificationTranslationSample $sample): string
@@ -256,19 +255,19 @@ it('passes the green self-verification fixture and exposes a red-test failure ob
         }
     };
 
-    $report = (new SelfVerificationConformanceRunner)->run($fixture, $mutant);
+    $report = (new SelfVerificationConformanceRunner())->run($fixture, $mutant);
     expect($report->isSuccessful())->toBeFalse();
     expect($report->firstFailure()?->kind)->toBe('translation');
     expect($report->firstFailure()?->sample)->toBe('refund-cap');
-    expect(fn () => $report->assertPassed())->toThrow(SelfVerificationConformanceFailed::class, 'Self-verification conformance failure');
+    expect(fn() => $report->assertPassed())->toThrow(SelfVerificationConformanceFailed::class, 'Self-verification conformance failure');
 });
 
 it('independently rejects placeholder expected theorem types in the manifest checker', function (): void {
     $base = Tools::buildDirectory('self-verification-placeholder');
-    $project = $base.'/project';
-    Tools::copyDirectory(selfVerificationRoot().'/fixtures/self-verification/skipped-theorem', $project);
-    Tools::removeDirectory($project.'/build');
-    $manifestPath = $base.'/manifest.json';
+    $project = $base . '/project';
+    Tools::copyDirectory(selfVerificationRoot() . '/fixtures/self-verification/skipped-theorem', $project);
+    Tools::removeDirectory($project . '/build');
+    $manifestPath = $base . '/manifest.json';
     file_put_contents($manifestPath, json_encode([
         'schema' => 'pest-formal-self-verification-manifest',
         'version' => 1,
@@ -281,11 +280,11 @@ it('independently rejects placeholder expected theorem types in the manifest che
 
     $process = Tools::run([
         PHP_BINARY,
-        selfVerificationRoot().'/scripts/verify-self-theorems.php',
-        '--manifest='.$manifestPath,
-        '--project='.$project,
+        selfVerificationRoot() . '/scripts/verify-self-theorems.php',
+        '--manifest=' . $manifestPath,
+        '--project=' . $project,
     ], selfVerificationRoot(), 180);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('FAIL');
@@ -314,12 +313,12 @@ function selfVerificationProcessIsAlive(int $pid): bool
 
 it('times out the independent checker boundedly, kills its process group and cleans run files', function (): void {
     $base = Tools::buildDirectory('self-verification-timeout');
-    $project = $base.'/project';
+    $project = $base . '/project';
     Tools::ensureDirectory($project);
-    $fakeBin = $base.'/fake-bin';
+    $fakeBin = $base . '/fake-bin';
     Tools::ensureDirectory($fakeBin);
-    $pidFile = $base.'/child.pid';
-    $manifestPath = $base.'/manifest.json';
+    $pidFile = $base . '/child.pid';
+    $manifestPath = $base . '/manifest.json';
     file_put_contents($manifestPath, json_encode([
         'schema' => 'pest-formal-self-verification-manifest',
         'version' => 1,
@@ -329,24 +328,24 @@ it('times out the independent checker boundedly, kills its process group and cle
             ['name' => 'Skipped.present', 'type' => '2 + 2 = 4', 'required' => true],
         ],
     ], JSON_THROW_ON_ERROR));
-    file_put_contents($fakeBin.'/lake', "#!/bin/sh\nsleep 60 &\nchild=\$!\nprintf '%s\\n' \"\$child\" > \"\$PEST_FORMAL_HANG_PID_FILE\"\nwait \"\$child\"\n");
-    chmod($fakeBin.'/lake', 0o755);
+    file_put_contents($fakeBin . '/lake', "#!/bin/sh\nsleep 60 &\nchild=\$!\nprintf '%s\\n' \"\$child\" > \"\$PEST_FORMAL_HANG_PID_FILE\"\nwait \"\$child\"\n");
+    chmod($fakeBin . '/lake', 0o755);
     $environment = getenv();
     $environment = is_array($environment) ? $environment : [];
-    $environment['PATH'] = $fakeBin.PATH_SEPARATOR.($environment['PATH'] ?? '');
+    $environment['PATH'] = $fakeBin . PATH_SEPARATOR . ($environment['PATH'] ?? '');
     $environment['PEST_FORMAL_HANG_PID_FILE'] = $pidFile;
 
     $started = microtime(true);
     $process = Tools::run([
         PHP_BINARY,
-        selfVerificationRoot().'/scripts/verify-self-theorems.php',
-        '--manifest='.$manifestPath,
-        '--project='.$project,
+        selfVerificationRoot() . '/scripts/verify-self-theorems.php',
+        '--manifest=' . $manifestPath,
+        '--project=' . $project,
         '--no-build',
         '--timeout=0.5',
     ], selfVerificationRoot(), 30, $environment);
     $elapsed = microtime(true) - $started;
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($elapsed)->toBeLessThan(5.0);
@@ -361,29 +360,29 @@ it('times out the independent checker boundedly, kills its process group and cle
     }
 
     expect(selfVerificationProcessIsAlive($childPid))->toBeFalse();
-    expect(glob($project.'/build/self-verification/run-*') ?: [])->toBe([]);
-    expect(is_file($project.'/build/self-verification/CheckSelfTheorems.lean'))->toBeFalse();
+    expect(glob($project . '/build/self-verification/run-*') ?: [])->toBe([]);
+    expect(is_file($project . '/build/self-verification/CheckSelfTheorems.lean'))->toBeFalse();
 });
 
 it('uses unique per-run checker files for concurrent manifests and cleans them up', function (): void {
     $base = Tools::buildDirectory('self-verification-concurrent');
-    $project = $base.'/project';
+    $project = $base . '/project';
     Tools::ensureDirectory($project);
-    $fakeBin = $base.'/fake-bin';
+    $fakeBin = $base . '/fake-bin';
     Tools::ensureDirectory($fakeBin);
     $lakeSource = "#!/bin/sh\n"
-        ."path=\"\$3\"\n"
-        ."if [ ! -f \"\$path\" ]; then echo MISSING; exit 2; fi\n"
-        ."echo \"CHECKER:\$path\"\n"
-        ."if grep -q '3 + 3 = 6' \"\$path\"; then echo MANIFEST:B; else echo MANIFEST:A; fi\n"
-        ."sleep 0.4\n"
-        ."exit 0\n";
-    file_put_contents($fakeBin.'/lake', $lakeSource);
-    chmod($fakeBin.'/lake', 0o755);
+        . "path=\"\$3\"\n"
+        . "if [ ! -f \"\$path\" ]; then echo MISSING; exit 2; fi\n"
+        . "echo \"CHECKER:\$path\"\n"
+        . "if grep -q '3 + 3 = 6' \"\$path\"; then echo MANIFEST:B; else echo MANIFEST:A; fi\n"
+        . "sleep 0.4\n"
+        . "exit 0\n";
+    file_put_contents($fakeBin . '/lake', $lakeSource);
+    chmod($fakeBin . '/lake', 0o755);
     $manifests = [];
 
     foreach (['A' => '2 + 2 = 4', 'B' => '3 + 3 = 6'] as $name => $type) {
-        $path = $base.'/manifest-'.$name.'.json';
+        $path = $base . '/manifest-' . $name . '.json';
         file_put_contents($path, json_encode([
             'schema' => 'pest-formal-self-verification-manifest',
             'version' => 1,
@@ -398,15 +397,15 @@ it('uses unique per-run checker files for concurrent manifests and cleans them u
 
     $environment = getenv();
     $environment = is_array($environment) ? $environment : [];
-    $environment['PATH'] = $fakeBin.PATH_SEPARATOR.($environment['PATH'] ?? '');
+    $environment['PATH'] = $fakeBin . PATH_SEPARATOR . ($environment['PATH'] ?? '');
     $processes = [];
 
     foreach ($manifests as $name => $path) {
         $process = new \Symfony\Component\Process\Process([
             PHP_BINARY,
-            selfVerificationRoot().'/scripts/verify-self-theorems.php',
-            '--manifest='.$path,
-            '--project='.$project,
+            selfVerificationRoot() . '/scripts/verify-self-theorems.php',
+            '--manifest=' . $path,
+            '--project=' . $project,
             '--no-build',
             '--timeout=10',
         ], selfVerificationRoot(), $environment, null, 30);
@@ -418,15 +417,15 @@ it('uses unique per-run checker files for concurrent manifests and cleans them u
 
     foreach ($processes as $name => $process) {
         $process->wait();
-        $output = $process->getOutput().$process->getErrorOutput();
+        $output = $process->getOutput() . $process->getErrorOutput();
         expect($process->getExitCode())->toBe(0, $output);
-        expect($output)->toContain('MANIFEST:'.$name);
+        expect($output)->toContain('MANIFEST:' . $name);
         expect(preg_match('/^CHECKER:(.+)$/m', $output, $matches))->toBe(1, $output);
         $paths[$name] = $matches[1];
         expect($matches[1])->toContain('/build/self-verification/run-');
     }
 
     expect($paths['A'])->not->toBe($paths['B']);
-    expect(glob($project.'/build/self-verification/run-*') ?: [])->toBe([]);
-    expect(glob($project.'/build/self-verification/*.lean') ?: [])->toBe([]);
+    expect(glob($project . '/build/self-verification/run-*') ?: [])->toBe([]);
+    expect(glob($project . '/build/self-verification/*.lean') ?: [])->toBe([]);
 });

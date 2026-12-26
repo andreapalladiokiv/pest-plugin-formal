@@ -66,7 +66,7 @@ final readonly class Scenario
         return [
             'name' => $this->name,
             'initialState' => $this->initialState->toArray(),
-            'steps' => array_map(static fn (ScenarioStep $step): array => $step->toArray(), $this->steps),
+            'steps' => array_map(static fn(ScenarioStep $step): array => $step->toArray(), $this->steps),
         ];
     }
 }

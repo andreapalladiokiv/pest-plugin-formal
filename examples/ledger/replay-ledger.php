@@ -3,7 +3,7 @@
 
 declare(strict_types=1);
 
-$autoload = __DIR__.'/vendor/autoload.php';
+$autoload = __DIR__ . '/vendor/autoload.php';
 
 if (! is_file($autoload)) {
     fwrite(STDERR, "Unable to locate Composer autoloader. Run composer install first.\n");
@@ -35,17 +35,17 @@ if ($historyPath === '' || ! is_file($historyPath)) {
 
 $history = LedgerHistory::fromFile($historyPath);
 $ledger = match ($variant) {
-    'correct' => new Ledger,
-    'duplicate' => new DuplicateAcceptingLedger,
+    'correct' => new Ledger(),
+    'duplicate' => new DuplicateAcceptingLedger(),
     default => throw new RuntimeException("Unknown variant: {$variant}"),
 };
 
 $replayer = new LedgerReplayer($ledger);
 $path = $replayer->fullReplay($history->steps);
-$expected = (new LedgerReplayer(new Ledger))->fullReplay($history->steps);
+$expected = (new LedgerReplayer(new Ledger()))->fullReplay($history->steps);
 
-echo "Replay history=".basename($historyPath)." variant={$variant} steps=".count($history->steps)."\n";
-echo 'Statuses: '.implode(', ', array_map(static fn ($status): string => $status->value, $path->statuses()))."\n";
+echo "Replay history=" . basename($historyPath) . " variant={$variant} steps=" . count($history->steps) . "\n";
+echo 'Statuses: ' . implode(', ', array_map(static fn($status): string => $status->value, $path->statuses())) . "\n";
 
 $diverged = null;
 
@@ -86,6 +86,6 @@ foreach (range(0, count($history->steps)) as $split) {
     }
 }
 
-echo 'Balances: '.json_encode($path->finalState()->toArray()['balances'], JSON_THROW_ON_ERROR)."\n";
+echo 'Balances: ' . json_encode($path->finalState()->toArray()['balances'], JSON_THROW_ON_ERROR) . "\n";
 echo "No divergence\n";
 exit(0);

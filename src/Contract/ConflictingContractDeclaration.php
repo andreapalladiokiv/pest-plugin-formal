@@ -35,9 +35,9 @@ final class ConflictingContractDeclaration extends RuntimeException
         $lines = [
             "Conflicting contract declaration for {$this->method} ({$this->kind->value})",
             'Pest declarations:',
-            ...array_map(static fn (ContractClause $clause): string => '  - '.$clause->describe(), $this->pestClauses),
+            ...array_map(static fn(ContractClause $clause): string => '  - ' . $clause->describe(), $this->pestClauses),
             'Attribute declarations:',
-            ...array_map(static fn (ContractClause $clause): string => '  - '.$clause->describe(), $this->attributeClauses),
+            ...array_map(static fn(ContractClause $clause): string => '  - ' . $clause->describe(), $this->attributeClauses),
         ];
 
         return implode("\n", $lines);
@@ -53,7 +53,7 @@ final class ConflictingContractDeclaration extends RuntimeException
         }
 
         return implode('; ', array_map(
-            static fn (ContractClause $clause): string => $clause->format().' at '.$clause->span->format(),
+            static fn(ContractClause $clause): string => $clause->format() . ' at ' . $clause->span->format(),
             $clauses,
         ));
     }

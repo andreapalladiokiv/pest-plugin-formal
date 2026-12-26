@@ -48,9 +48,9 @@ final readonly class OrderConformanceReport
             "Scenario: {$failure['scenario']}",
             "Step: {$failure['step']}",
             "Action: {$failure['action']}",
-            "Expected: event={$failure['expectedEvent']}, state=".json_encode($failure['expectedState'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            "Observed: event={$failure['observedEvent']}, state=".json_encode($failure['observedState'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
-            'Replay: '.$this->replayCommand,
+            "Expected: event={$failure['expectedEvent']}, state=" . json_encode($failure['expectedState'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            "Observed: event={$failure['observedEvent']}, state=" . json_encode($failure['observedState'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Replay: ' . $this->replayCommand,
         ]);
     }
 }

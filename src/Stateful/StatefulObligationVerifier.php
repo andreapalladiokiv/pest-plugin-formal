@@ -8,7 +8,6 @@ use InvalidArgumentException;
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Support\TemporaryDirectory;
 use Pest\Formal\Verification\TheoremVerifier;
-use Pest\Formal\Verification\VerificationResult;
 use RuntimeException;
 
 /**
@@ -21,8 +20,8 @@ use RuntimeException;
 final class StatefulObligationVerifier
 {
     public function __construct(
-        private readonly StatefulObligationGenerator $generator = new StatefulObligationGenerator,
-        private readonly TheoremVerifier $verifier = new TheoremVerifier,
+        private readonly StatefulObligationGenerator $generator = new StatefulObligationGenerator(),
+        private readonly TheoremVerifier $verifier = new TheoremVerifier(),
         private readonly ?string $packageLeanDirectory = null,
     ) {}
 
@@ -66,9 +65,9 @@ final class StatefulObligationVerifier
         GeneratedStatefulObligations $generated,
         StatefulLeanModel $model,
     ): void {
-        $leanDirectory = $directory.DIRECTORY_SEPARATOR.'lean';
-        $generatedRelative = str_replace('.', '/', $generated->module).'.lean';
-        $generatedPath = $leanDirectory.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $generatedRelative);
+        $leanDirectory = $directory . DIRECTORY_SEPARATOR . 'lean';
+        $generatedRelative = str_replace('.', '/', $generated->module) . '.lean';
+        $generatedPath = $leanDirectory . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $generatedRelative);
         $normalizedGenerated = $this->normalizeRelativePath($generatedRelative);
 
         foreach ($model->sourceFiles as $sourceFile) {
@@ -78,7 +77,7 @@ final class StatefulObligationVerifier
         }
 
         if (! is_dir(dirname($generatedPath)) && ! mkdir(dirname($generatedPath), 0o777, true) && ! is_dir(dirname($generatedPath))) {
-            throw new RuntimeException('Unable to create generated Lean directory: '.dirname($generatedPath));
+            throw new RuntimeException('Unable to create generated Lean directory: ' . dirname($generatedPath));
         }
 
         $toolchain = $this->defaultToolchain();
@@ -92,24 +91,24 @@ name = "Formal"
 srcDir = "lean"
 TOML;
 
-        if (file_put_contents($directory.DIRECTORY_SEPARATOR.'lean-toolchain', $toolchain."\n") === false
-            || file_put_contents($directory.DIRECTORY_SEPARATOR.'lakefile.toml', $lakefile."\n") === false) {
+        if (file_put_contents($directory . DIRECTORY_SEPARATOR . 'lean-toolchain', $toolchain . "\n") === false
+            || file_put_contents($directory . DIRECTORY_SEPARATOR . 'lakefile.toml', $lakefile . "\n") === false) {
             throw new RuntimeException("Unable to write generated Lean project in {$directory}.");
         }
 
-        $sourceRoot = $this->packageLeanDirectory ?? dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'lean';
+        $sourceRoot = $this->packageLeanDirectory ?? dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'lean';
 
         foreach ($model->sourceFiles as $sourceFile) {
-            $source = rtrim($sourceRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$sourceFile;
+            $source = rtrim($sourceRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $sourceFile;
 
             if (! is_file($source)) {
                 throw new InvalidArgumentException("Lean model source file not found: {$sourceFile}");
             }
 
-            $target = $leanDirectory.DIRECTORY_SEPARATOR.$sourceFile;
+            $target = $leanDirectory . DIRECTORY_SEPARATOR . $sourceFile;
 
             if (! is_dir(dirname($target)) && ! mkdir(dirname($target), 0o777, true) && ! is_dir(dirname($target))) {
-                throw new RuntimeException('Unable to create Lean source directory: '.dirname($target));
+                throw new RuntimeException('Unable to create Lean source directory: ' . dirname($target));
             }
 
             if (! copy($source, $target)) {
@@ -140,7 +139,7 @@ TOML;
 
     private function defaultToolchain(): string
     {
-        $path = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'lean-toolchain';
+        $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'lean-toolchain';
 
         if (is_file($path)) {
             $contents = trim((string) file_get_contents($path));

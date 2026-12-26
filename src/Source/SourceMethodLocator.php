@@ -16,7 +16,6 @@ use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
-use ReflectionMethod;
 
 /**
  * Resolves the exact AST node and source text of a named PHP method without
@@ -55,7 +54,7 @@ final class SourceMethodLocator
         }
 
         $declaringClass = $reflectionMethod->getDeclaringClass()->getName();
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
             $statements = $parser->parse($sourceCode);
@@ -73,8 +72,8 @@ final class SourceMethodLocator
         }
 
         $tokens = array_values($parser->getTokens());
-        $traverser = new NodeTraverser;
-        $traverser->addVisitor(new NameResolver);
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
         $traversedStatements = $traverser->traverse($statements);
         $statements = [];
 
@@ -87,7 +86,7 @@ final class SourceMethodLocator
         $classNode = null;
         $methodNode = null;
 
-        foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+        foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $candidate) {
             if ($candidate->namespacedName === null || strcasecmp($candidate->namespacedName->toString(), $declaringClass) !== 0) {
                 continue;
             }
@@ -99,7 +98,7 @@ final class SourceMethodLocator
         }
 
         if (! $classNode instanceof ClassLike || ! $methodNode instanceof ClassMethod) {
-            foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+            foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $candidate) {
                 foreach ($candidate->getMethods() as $methodCandidate) {
                     if (strcasecmp($methodCandidate->name->toString(), $reflectionMethod->getName()) !== 0) {
                         continue;
@@ -161,7 +160,7 @@ final class SourceMethodLocator
             'stmts' => [],
             'attrGroups' => [],
         ]);
-        $signature = trim((new Standard)->prettyPrint([$signatureNode]));
+        $signature = trim((new Standard())->prettyPrint([$signatureNode]));
         $signatureHash = hash('sha256', $signature);
         $body = $this->bodyText($methodNode, $sourceCode, $tokens);
         $bodyHash = hash('sha256', $body);
@@ -172,16 +171,16 @@ final class SourceMethodLocator
         $declarationHash = hash('sha256', $declaration);
         $fingerprint = hash('sha256', implode("\n", [
             'pest-formal-method/v2',
-            'class='.$className,
-            'method='.$methodNode->name->toString(),
-            'file='.$file,
-            'fileHash='.$fileHash,
-            'classModifiers='.$classModifiers,
-            'classAttributes='.$classAttributesHash,
-            'methodAttributes='.$methodAttributesHash,
-            'declaration='.$declarationHash,
-            'signature='.$signatureHash,
-            'body='.$bodyHash,
+            'class=' . $className,
+            'method=' . $methodNode->name->toString(),
+            'file=' . $file,
+            'fileHash=' . $fileHash,
+            'classModifiers=' . $classModifiers,
+            'classAttributes=' . $classAttributesHash,
+            'methodAttributes=' . $methodAttributesHash,
+            'declaration=' . $declarationHash,
+            'signature=' . $signatureHash,
+            'body=' . $bodyHash,
         ]));
         $span = SourceSpan::fromOffsets(
             $file,
@@ -228,11 +227,11 @@ final class SourceMethodLocator
         }
 
         if ($classNode->extends !== null) {
-            $parts[] = 'extends '.$classNode->extends->toString();
+            $parts[] = 'extends ' . $classNode->extends->toString();
         }
 
         foreach ($classNode->implements as $interface) {
-            $parts[] = 'implements '.$interface->toString();
+            $parts[] = 'implements ' . $interface->toString();
         }
 
         return implode(' ', $parts);
@@ -244,7 +243,7 @@ final class SourceMethodLocator
     private function attributeText(array $groups, string $sourceCode): string
     {
         return implode("\n", array_map(
-            fn (\PhpParser\Node\AttributeGroup $group): string => $this->nodeText($group, $sourceCode),
+            fn(\PhpParser\Node\AttributeGroup $group): string => $this->nodeText($group, $sourceCode),
             $groups,
         ));
     }

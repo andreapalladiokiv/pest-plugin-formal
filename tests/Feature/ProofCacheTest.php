@@ -16,7 +16,7 @@ uses()->group('lean');
 
 function proofCacheFixture(): string
 {
-    return Tools::root().'/tests/Fixtures/proof-cache';
+    return Tools::root() . '/tests/Fixtures/proof-cache';
 }
 
 /**
@@ -25,8 +25,8 @@ function proofCacheFixture(): string
 function proofCacheFakeEnvironment(): array
 {
     return [
-        'PEST_FORMAL_FAKE_LEAN' => proofCacheFixture().'/fake/lean',
-        'PEST_FORMAL_FAKE_LAKE' => proofCacheFixture().'/fake/lake',
+        'PEST_FORMAL_FAKE_LEAN' => proofCacheFixture() . '/fake/lean',
+        'PEST_FORMAL_FAKE_LAKE' => proofCacheFixture() . '/fake/lake',
     ];
 }
 
@@ -43,14 +43,14 @@ function proofCacheProcessEnvironment(array $overrides = []): array
 
 function proofCacheFakeProject(string $base, string $name = 'project', bool $changedLeaf = false): string
 {
-    $project = $base.'/'.$name;
+    $project = $base . '/' . $name;
     Tools::copyDirectory(proofCacheFixture(), $project);
-    Tools::removeDirectory($project.'/fake');
+    Tools::removeDirectory($project . '/fake');
 
     if ($changedLeaf) {
-        file_put_contents($project.'/lean/CacheRoot/CacheLeaf.lean', "namespace CacheLeaf\n\ntheorem imported : 3 + 3 = 6 := by\n  omega\n\nend CacheLeaf\n");
-        file_put_contents($project.'/lean/CacheRoot/CacheMiddle.lean', "import CacheRoot.CacheLeaf\n\nnamespace CacheMiddle\n\ntheorem imported : 3 + 3 = 6 := CacheLeaf.imported\n\nend CacheMiddle\n");
-        file_put_contents($project.'/lean/CacheRoot.lean', "import CacheRoot.CacheMiddle\n\nnamespace CacheRoot\n\ntheorem imported : 3 + 3 = 6 := CacheMiddle.imported\n\nend CacheRoot\n");
+        file_put_contents($project . '/lean/CacheRoot/CacheLeaf.lean', "namespace CacheLeaf\n\ntheorem imported : 3 + 3 = 6 := by\n  omega\n\nend CacheLeaf\n");
+        file_put_contents($project . '/lean/CacheRoot/CacheMiddle.lean', "import CacheRoot.CacheLeaf\n\nnamespace CacheMiddle\n\ntheorem imported : 3 + 3 = 6 := CacheLeaf.imported\n\nend CacheMiddle\n");
+        file_put_contents($project . '/lean/CacheRoot.lean', "import CacheRoot.CacheMiddle\n\nnamespace CacheRoot\n\ntheorem imported : 3 + 3 = 6 := CacheMiddle.imported\n\nend CacheRoot\n");
     }
 
     return $project;
@@ -64,14 +64,14 @@ function proofCacheRunWorker(string $project, string $cacheDirectory, string $ex
 {
     $process = Tools::run([
         PHP_BINARY,
-        proofCacheFixture().'/worker.php',
+        proofCacheFixture() . '/worker.php',
         $project,
         $cacheDirectory,
         'CacheRoot.imported',
         $expected,
     ], Tools::root(), 30, proofCacheProcessEnvironment($environment));
 
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
     $decoded = null;
 
     if ($process->isSuccessful() && trim($process->getOutput()) !== '') {
@@ -109,8 +109,8 @@ it('keys reusable proof artifacts by source, imports, toolchain, options and axi
     $base = Tools::buildDirectory('proof-cache-keys');
     $project = proofCacheFakeProject($base);
     $binaries = [
-        'lean' => proofCacheFixture().'/fake/lean',
-        'lake' => proofCacheFixture().'/fake/lake',
+        'lean' => proofCacheFixture() . '/fake/lean',
+        'lake' => proofCacheFixture() . '/fake/lake',
     ];
     $leanProject = new LeanProject($project, 'CacheRoot', leanBinary: $binaries['lean'], lakeBinary: $binaries['lake']);
     $policy = AxiomPolicy::standard();
@@ -139,15 +139,15 @@ it('keys reusable proof artifacts by source, imports, toolchain, options and axi
     );
     expect($policyChanged->fingerprint)->not->toBe($baseline->fingerprint);
 
-    $leaf = $project.'/lean/CacheRoot/CacheLeaf.lean';
+    $leaf = $project . '/lean/CacheRoot/CacheLeaf.lean';
     $originalLeaf = (string) file_get_contents($leaf);
-    file_put_contents($leaf, $originalLeaf."\n-- changed transitive import\n");
+    file_put_contents($leaf, $originalLeaf . "\n-- changed transitive import\n");
     $importChanged = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
     expect($importChanged->fingerprint)->not->toBe($baseline->fingerprint);
 
     file_put_contents($leaf, $originalLeaf);
-    $toolchain = $project.'/lean-toolchain';
-    file_put_contents($toolchain, trim((string) file_get_contents($toolchain))."\n# key test\n");
+    $toolchain = $project . '/lean-toolchain';
+    file_put_contents($toolchain, trim((string) file_get_contents($toolchain)) . "\n# key test\n");
     $toolchainChanged = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
     expect($toolchainChanged->fingerprint)->not->toBe($baseline->fingerprint);
 });
@@ -156,8 +156,8 @@ it('disables reuse when proof inputs are incomplete', function (): void {
     $base = Tools::buildDirectory('proof-cache-incomplete');
     $project = proofCacheFakeProject($base);
     $binaries = [
-        'lean' => proofCacheFixture().'/fake/lean',
-        'lake' => proofCacheFixture().'/fake/lake',
+        'lean' => proofCacheFixture() . '/fake/lean',
+        'lake' => proofCacheFixture() . '/fake/lake',
     ];
     $leanProject = new LeanProject($project, 'CacheRoot', leanBinary: $binaries['lean'], lakeBinary: $binaries['lake']);
     $policy = AxiomPolicy::standard();
@@ -173,7 +173,7 @@ it('disables reuse when proof inputs are incomplete', function (): void {
     expect($missingImport->isComplete())->toBeFalse();
     expect($missingImport->incompleteReason)->toContain('NoSuchModule');
 
-    file_put_contents($project.'/lean/CacheRoot.lean', "import Missing.Dependency\n\nnamespace CacheRoot\n");
+    file_put_contents($project . '/lean/CacheRoot.lean', "import Missing.Dependency\n\nnamespace CacheRoot\n");
     $unresolved = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', null, 120.0, $policy, $binaries);
     expect($unresolved->isComplete())->toBeFalse();
     expect($unresolved->incompleteReason)->toContain('Missing.Dependency');
@@ -188,8 +188,8 @@ it('disables reuse when proof inputs are incomplete', function (): void {
     );
     expect($missingBinary->isComplete())->toBeFalse();
 
-    $cacheDirectory = $base.'/cache';
-    $missingToolchain = (new TheoremVerifier)->verify(
+    $cacheDirectory = $base . '/cache';
+    $missingToolchain = (new TheoremVerifier())->verify(
         new LeanProject($project, 'CacheRoot', lakeBinary: '/nonexistent/lake'),
         'CacheRoot.imported',
         cacheDirectory: $cacheDirectory,
@@ -198,8 +198,8 @@ it('disables reuse when proof inputs are incomplete', function (): void {
     expect($missingToolchain->isCacheHit())->toBeFalse();
     expect(proofCacheArtifactFiles($cacheDirectory))->toBe([]);
 
-    file_put_contents($project.'/lean/CacheRoot.lean', "import CacheRoot.CacheMiddle\n\nnamespace CacheRoot\n\ntheorem imported : 2 + 2 = 4 := CacheMiddle.imported\n\nend CacheRoot\n");
-    unlink($project.'/lean-toolchain');
+    file_put_contents($project . '/lean/CacheRoot.lean', "import CacheRoot.CacheMiddle\n\nnamespace CacheRoot\n\ntheorem imported : 2 + 2 = 4 := CacheMiddle.imported\n\nend CacheRoot\n");
+    unlink($project . '/lean-toolchain');
     $missingToolchainFile = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
     expect($missingToolchainFile->isComplete())->toBeFalse();
     expect($missingToolchainFile->incompleteReason)->toContain('lean-toolchain');
@@ -208,8 +208,8 @@ it('disables reuse when proof inputs are incomplete', function (): void {
 it('measures cold versus warm real Lean verification and invalidates on a transitive import change', function (): void {
     $base = Tools::buildDirectory('proof-cache-real-lean');
     $project = proofCacheFakeProject($base);
-    $cacheDirectory = $base.'/cache';
-    $verifier = new TheoremVerifier;
+    $cacheDirectory = $base . '/cache';
+    $verifier = new TheoremVerifier();
     $leanProject = new LeanProject($project, 'CacheRoot');
 
     $coldStart = hrtime(true);
@@ -243,7 +243,7 @@ it('measures cold versus warm real Lean verification and invalidates on a transi
     expect($warmSeconds)->toBeLessThan($coldSeconds);
     expect($warmSeconds)->toBeLessThan(0.25);
 
-    $leaf = $project.'/lean/CacheRoot/CacheLeaf.lean';
+    $leaf = $project . '/lean/CacheRoot/CacheLeaf.lean';
     file_put_contents($leaf, "namespace CacheLeaf\n\ntheorem imported : 2 + 2 = 4 := by\n  sorry\n\nend CacheLeaf\n");
 
     $invalidated = $verifier->verify(
@@ -263,8 +263,8 @@ it('measures cold versus warm real Lean verification and invalidates on a transi
 it('serializes simultaneous workers on one cache key without duplicate Lean work or contamination', function (): void {
     $base = Tools::buildDirectory('proof-cache-concurrent-same');
     $project = proofCacheFakeProject($base);
-    $cacheDirectory = $base.'/cache';
-    $log = $base.'/invocations.log';
+    $cacheDirectory = $base . '/cache';
+    $log = $base . '/invocations.log';
     $environment = [
         'PEST_FORMAL_TEST_LOG' => $log,
         'PEST_FORMAL_TEST_MARKER' => 'same-key',
@@ -275,7 +275,7 @@ it('serializes simultaneous workers on one cache key without duplicate Lean work
     for ($index = 0; $index < 4; $index++) {
         $process = new Process([
             PHP_BINARY,
-            proofCacheFixture().'/worker.php',
+            proofCacheFixture() . '/worker.php',
             $project,
             $cacheDirectory,
             'CacheRoot.imported',
@@ -289,14 +289,14 @@ it('serializes simultaneous workers on one cache key without duplicate Lean work
 
     foreach ($processes as $process) {
         $process->wait();
-        $output = $process->getOutput().$process->getErrorOutput();
+        $output = $process->getOutput() . $process->getErrorOutput();
         expect($process->getExitCode())->toBe(0, $output);
         $decoded = json_decode(trim($process->getOutput()), true, 512, JSON_THROW_ON_ERROR);
         $results[] = $decoded;
     }
 
     expect(array_column($results, 'status'))->toBe(['verified', 'verified', 'verified', 'verified']);
-    expect(array_filter($results, static fn (array $result): bool => $result['cacheHit'] === true))->toHaveCount(3);
+    expect(array_filter($results, static fn(array $result): bool => $result['cacheHit'] === true))->toHaveCount(3);
     expect(array_unique(array_column($results, 'cacheKey')))->toHaveCount(1);
 
     $lines = file($log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
@@ -308,8 +308,8 @@ it('keeps simultaneous workers for different proof inputs isolated in one cache 
     $base = Tools::buildDirectory('proof-cache-concurrent-different');
     $projectA = proofCacheFakeProject($base, 'project-a');
     $projectB = proofCacheFakeProject($base, 'project-b', true);
-    $cacheDirectory = $base.'/cache';
-    $log = $base.'/invocations.log';
+    $cacheDirectory = $base . '/cache';
+    $log = $base . '/invocations.log';
     $processes = [];
     $specs = [
         ['project' => $projectA, 'marker' => 'worker-a', 'expected' => '2 + 2 = 4', 'log' => $log],
@@ -318,7 +318,7 @@ it('keeps simultaneous workers for different proof inputs isolated in one cache 
     foreach ($specs as $spec) {
         $process = new Process([
             PHP_BINARY,
-            proofCacheFixture().'/worker.php',
+            proofCacheFixture() . '/worker.php',
             $spec['project'],
             $cacheDirectory,
             'CacheRoot.imported',
@@ -336,7 +336,7 @@ it('keeps simultaneous workers for different proof inputs isolated in one cache 
 
     foreach ($processes as $marker => $process) {
         $process->wait();
-        $output = $process->getOutput().$process->getErrorOutput();
+        $output = $process->getOutput() . $process->getErrorOutput();
         expect($process->getExitCode())->toBe(0, $output);
         $decoded[$marker] = json_decode(trim($process->getOutput()), true, 512, JSON_THROW_ON_ERROR);
     }
@@ -354,8 +354,8 @@ it('keeps simultaneous workers for different proof inputs isolated in one cache 
 it('recovers from cancellation and interrupted writes without cross-run contamination', function (): void {
     $base = Tools::buildDirectory('proof-cache-cancel');
     $project = proofCacheFakeProject($base);
-    $cacheDirectory = $base.'/cache';
-    $log = $base.'/cancel.log';
+    $cacheDirectory = $base . '/cache';
+    $log = $base . '/cancel.log';
     $environment = proofCacheProcessEnvironment([
         'PEST_FORMAL_TEST_LOG' => $log,
         'PEST_FORMAL_TEST_MARKER' => 'cancel',
@@ -363,7 +363,7 @@ it('recovers from cancellation and interrupted writes without cross-run contamin
     ]);
     $process = new Process([
         PHP_BINARY,
-        proofCacheFixture().'/worker.php',
+        proofCacheFixture() . '/worker.php',
         $project,
         $cacheDirectory,
         'CacheRoot.imported',
@@ -382,19 +382,19 @@ it('recovers from cancellation and interrupted writes without cross-run contamin
     expect($process->isRunning())->toBeFalse();
 
     $fingerprint = ProofInputFingerprint::compute(
-        new LeanProject($project, 'CacheRoot', leanBinary: proofCacheFixture().'/fake/lean', lakeBinary: proofCacheFixture().'/fake/lake'),
+        new LeanProject($project, 'CacheRoot', leanBinary: proofCacheFixture() . '/fake/lean', lakeBinary: proofCacheFixture() . '/fake/lake'),
         'CacheRoot.imported',
         '2 + 2 = 4',
         20.0,
         AxiomPolicy::standard(),
-        ['lean' => proofCacheFixture().'/fake/lean', 'lake' => proofCacheFixture().'/fake/lake'],
+        ['lean' => proofCacheFixture() . '/fake/lean', 'lake' => proofCacheFixture() . '/fake/lake'],
     );
     expect($fingerprint->fingerprint)->not->toBeNull();
     $artifact = new ArtifactCache($cacheDirectory);
     $artifactPath = $artifact->artifactPath('lean-proof', (string) $fingerprint->fingerprint);
     Tools::ensureDirectory(dirname($artifactPath));
     file_put_contents($artifactPath, '{"schema":"pest-formal-cache-artifact","version":1,"truncated":');
-    $orphanTemporary = $artifactPath.'.9999.deadbeef.tmp';
+    $orphanTemporary = $artifactPath . '.9999.deadbeef.tmp';
     file_put_contents($orphanTemporary, 'partial write');
 
     $started = microtime(true);
@@ -425,7 +425,7 @@ it('recovers from cancellation and interrupted writes without cross-run contamin
 
 it('rejects corrupt cache artifacts, ignores partial temporary files and does not store failed computations', function (): void {
     $base = Tools::buildDirectory('proof-cache-artifact');
-    $cache = new ArtifactCache($base.'/cache');
+    $cache = new ArtifactCache($base . '/cache');
     $key = hash('sha256', 'artifact-test');
 
     expect($cache->put('test', $key, ['value' => 1]))->toBeTrue();
@@ -440,17 +440,17 @@ it('rejects corrupt cache artifacts, ignores partial temporary files and does no
 
     file_put_contents($path, substr($valid, 0, intdiv(strlen($valid), 2)));
     expect($cache->get('test', $key))->toBeNull();
-    $orphan = $path.'.123.orphan.tmp';
+    $orphan = $path . '.123.orphan.tmp';
     file_put_contents($orphan, 'partial');
 
-    $result = $cache->remember('test', $key, static fn (): array => ['value' => 2]);
+    $result = $cache->remember('test', $key, static fn(): array => ['value' => 2]);
     expect($result['hit'])->toBeFalse();
     expect($result['payload'])->toBe(['value' => 2]);
     expect(file_exists($orphan))->toBeFalse();
     expect($cache->get('test', $key))->toBe(['value' => 2]);
 
     $otherKey = hash('sha256', 'throws');
-    expect(fn () => $cache->remember('test', $otherKey, static function (): array {
+    expect(fn() => $cache->remember('test', $otherKey, static function (): array {
         throw new RuntimeException('interrupted computation');
     }))->toThrow(RuntimeException::class);
     expect($cache->get('test', $otherKey))->toBeNull();
@@ -460,12 +460,12 @@ it('includes multi-modifier imports, all workspace Lean sources and verifier sch
     $base = Tools::buildDirectory('proof-cache-imports');
     $project = proofCacheFakeProject($base);
     $binaries = [
-        'lean' => proofCacheFixture().'/fake/lean',
-        'lake' => proofCacheFixture().'/fake/lake',
+        'lean' => proofCacheFixture() . '/fake/lean',
+        'lake' => proofCacheFixture() . '/fake/lake',
     ];
     $leanProject = new LeanProject($project, 'CacheRoot', leanBinary: $binaries['lean'], lakeBinary: $binaries['lake']);
     $policy = AxiomPolicy::standard();
-    $main = $project.'/lean/CacheRoot.lean';
+    $main = $project . '/lean/CacheRoot.lean';
     $originalMain = (string) file_get_contents($main);
 
     file_put_contents($main, str_replace(
@@ -492,10 +492,10 @@ it('includes multi-modifier imports, all workspace Lean sources and verifier sch
     expect($importAll->isComplete())->toBeTrue($importAll->incompleteReason ?? '');
     expect($importAll->components['sources'])->toHaveCount(3);
 
-    $leaf = $project.'/lean/CacheRoot/CacheLeaf.lean';
+    $leaf = $project . '/lean/CacheRoot/CacheLeaf.lean';
     $originalLeaf = (string) file_get_contents($leaf);
 
-    file_put_contents($leaf, $originalLeaf."\n-- changed workspace leaf\n");
+    file_put_contents($leaf, $originalLeaf . "\n-- changed workspace leaf\n");
     $changedLeaf = ProofInputFingerprint::compute($leanProject, 'CacheRoot.imported', '2 + 2 = 4', 120.0, $policy, $binaries);
     expect($changedLeaf->fingerprint)->not->toBe($importAll->fingerprint);
 
@@ -510,16 +510,16 @@ it('includes multi-modifier imports, all workspace Lean sources and verifier sch
 
 it('invalidates the cache when Dep changes to sorry through a multi-modifier import', function (): void {
     $base = Tools::buildDirectory('proof-cache-multi-modifier-real');
-    $project = $base.'/project';
-    Tools::ensureDirectory($project.'/lean');
-    file_put_contents($project.'/lakefile.toml', "name = \"cachemod\"\nversion = \"0.1.0\"\ndefaultTargets = [\"Main\"]\n\n[[lean_lib]]\nname = \"Main\"\nsrcDir = \"lean\"\nroots = [\"Dep\", \"Main\"]\n");
-    file_put_contents($project.'/lean-toolchain', "leanprover/lean4:v4.37.1\n");
-    file_put_contents($project.'/lean/Main.lean', "module\npublic meta import Dep\npublic theorem Main.main : 1 + 1 = 2 := dep\n");
-    $depPath = $project.'/lean/Dep.lean';
+    $project = $base . '/project';
+    Tools::ensureDirectory($project . '/lean');
+    file_put_contents($project . '/lakefile.toml', "name = \"cachemod\"\nversion = \"0.1.0\"\ndefaultTargets = [\"Main\"]\n\n[[lean_lib]]\nname = \"Main\"\nsrcDir = \"lean\"\nroots = [\"Dep\", \"Main\"]\n");
+    file_put_contents($project . '/lean-toolchain', "leanprover/lean4:v4.37.1\n");
+    file_put_contents($project . '/lean/Main.lean', "module\npublic meta import Dep\npublic theorem Main.main : 1 + 1 = 2 := dep\n");
+    $depPath = $project . '/lean/Dep.lean';
     file_put_contents($depPath, "module\npublic theorem dep : 1 + 1 = 2 := by decide\n");
-    $cacheDirectory = $base.'/cache';
+    $cacheDirectory = $base . '/cache';
     $leanProject = new LeanProject($project, 'Main', timeoutSeconds: 120.0);
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     $fingerprint = ProofInputFingerprint::compute(
         $leanProject,
@@ -527,7 +527,7 @@ it('invalidates the cache when Dep changes to sorry through a multi-modifier imp
         '1 + 1 = 2',
         120.0,
         AxiomPolicy::standard(),
-        (new \Pest\Formal\Lean\LeanRunner)->resolveToolchainPaths($leanProject),
+        (new \Pest\Formal\Lean\LeanRunner())->resolveToolchainPaths($leanProject),
     );
     expect($fingerprint->isComplete())->toBeTrue($fingerprint->incompleteReason ?? '');
     expect(array_column($fingerprint->components['sources'], 'path'))->toContain('lean/Dep.lean');

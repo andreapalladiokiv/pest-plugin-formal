@@ -40,7 +40,7 @@ function selfTheoremFindExecutable(string $name): ?string
             continue;
         }
 
-        $candidate = rtrim($directory, '/').'/'.$name;
+        $candidate = rtrim($directory, '/') . '/' . $name;
         $real = realpath($candidate);
 
         if ($real !== false && is_file($real) && is_executable($real)) {
@@ -69,7 +69,7 @@ function selfTheoremRunCommand(array $command, string $workingDirectory, array $
     $process = proc_open($processCommand, $descriptors, $pipes, $workingDirectory, $processEnvironment);
 
     if (! is_resource($process)) {
-        throw new RuntimeException('Unable to start command: '.implode(' ', $command));
+        throw new RuntimeException('Unable to start command: ' . implode(' ', $command));
     }
 
     fclose($pipes[0]);
@@ -271,7 +271,7 @@ function selfTheoremLeanStringList(array $values, string $indent = '  '): string
     $lines = [];
 
     foreach ($values as $value) {
-        $lines[] = $indent.json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $lines[] = $indent . json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     return implode(",\n", $lines);
@@ -286,12 +286,12 @@ function selfTheoremLeanTheoremList(array $theorems): string
 
     foreach ($theorems as $theorem) {
         $lines[] = '  ('
-            .json_encode($theorem['name'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-            .', '
-            .json_encode($theorem['type'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-            .', '
-            .($theorem['required'] ? 'true' : 'false')
-            .')';
+            . json_encode($theorem['name'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            . ', '
+            . json_encode($theorem['type'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            . ', '
+            . ($theorem['required'] ? 'true' : 'false')
+            . ')';
     }
 
     return implode(",\n", $lines);
@@ -304,7 +304,7 @@ function selfTheoremLeanTheoremList(array $theorems): string
 function selfTheoremParseArguments(array $arguments): array
 {
     $options = [
-        'manifest' => dirname(__DIR__).'/lean/self-verification-manifest.json',
+        'manifest' => dirname(__DIR__) . '/lean/self-verification-manifest.json',
         'project' => dirname(__DIR__),
         'module' => null,
         'build' => true,
@@ -396,32 +396,32 @@ if ($options['build']) {
 
     if ($build['exitCode'] !== 0) {
         fwrite(STDERR, "Lean build failed for module {$module} in {$projectDirectory}.\n");
-        fwrite(STDERR, $build['stdout'].$build['stderr']);
+        fwrite(STDERR, $build['stdout'] . $build['stderr']);
 
         exit(1);
     }
 }
 
-$inspectorTemplate = (string) file_get_contents(__DIR__.'/self-theorem-inspector.lean');
-$checkerRoot = $projectDirectory.'/build/self-verification';
-$runId = getmypid().'-'.bin2hex(random_bytes(8));
-$runDirectory = $checkerRoot.'/run-'.$runId;
+$inspectorTemplate = (string) file_get_contents(__DIR__ . '/self-theorem-inspector.lean');
+$checkerRoot = $projectDirectory . '/build/self-verification';
+$runId = getmypid() . '-' . bin2hex(random_bytes(8));
+$runDirectory = $checkerRoot . '/run-' . $runId;
 
 if (! @mkdir($runDirectory, 0o777, true) && ! is_dir($runDirectory)) {
     fwrite(STDERR, "Unable to create self-verification checker directory: {$runDirectory}\n");
     exit(2);
 }
 
-$checkerPath = $runDirectory.'/CheckSelfTheorems.lean';
+$checkerPath = $runDirectory . '/CheckSelfTheorems.lean';
 $checkerSource = "import {$module}\n"
-    ."import Lean\n\n"
-    ."def expectedTheorems : List (String × String × Bool) := [\n"
-    .selfTheoremLeanTheoremList($manifest['theorems'])."\n"
-    ."]\n\n"
-    ."def allowedAxioms : List String := [\n"
-    .selfTheoremLeanStringList($manifest['allowedAxioms'])."\n"
-    ."]\n\n"
-    .$inspectorTemplate;
+    . "import Lean\n\n"
+    . "def expectedTheorems : List (String × String × Bool) := [\n"
+    . selfTheoremLeanTheoremList($manifest['theorems']) . "\n"
+    . "]\n\n"
+    . "def allowedAxioms : List String := [\n"
+    . selfTheoremLeanStringList($manifest['allowedAxioms']) . "\n"
+    . "]\n\n"
+    . $inspectorTemplate;
 $check = null;
 $writeFailed = false;
 
@@ -442,7 +442,7 @@ if ($writeFailed) {
     exit(2);
 }
 
-$output = $check['stdout'].$check['stderr'];
+$output = $check['stdout'] . $check['stderr'];
 echo $output;
 
 if ($check['timedOut']) {

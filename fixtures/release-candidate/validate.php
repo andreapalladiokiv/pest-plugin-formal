@@ -5,14 +5,14 @@ declare(strict_types=1);
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
-require_once dirname(__DIR__, 2).'/vendor/autoload.php';
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 const RC_PACKAGE = 'sanchous98/pest-plugin-formal';
 const RC_VERSION = '1.0.0';
 
 $root = dirname(__DIR__, 2);
-$package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-$workDirectory = $root.'/build/release-candidate';
+$package = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+$workDirectory = $root . '/build/release-candidate';
 
 foreach ($argv as $argument) {
     if (str_starts_with($argument, '--work-dir=')) {
@@ -66,7 +66,7 @@ function copyFixture(string $source, string $destination): void
             continue;
         }
 
-        $target = $destination.'/'.$relative;
+        $target = $destination . '/' . $relative;
 
         if ($item->isDir()) {
             if (! is_dir($target)) {
@@ -137,10 +137,10 @@ function runCommand(array $command, string $cwd, int $timeout = 300, ?array $env
 function requireSuccess(array $command, string $cwd, int $timeout = 300): string
 {
     $process = runCommand($command, $cwd, $timeout);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     if ($process->getExitCode() !== 0) {
-        fail('Command failed: '.implode(' ', $command)."\n".$output);
+        fail('Command failed: ' . implode(' ', $command) . "\n" . $output);
     }
 
     return $output;
@@ -149,8 +149,8 @@ function requireSuccess(array $command, string $cwd, int $timeout = 300): string
 function writeFreshComposerJson(string $project, string $root, string $name): void
 {
     $configuration = [
-        'name' => 'pest-formal/rc-'.$name,
-        'description' => 'Release candidate '.RC_VERSION.' fresh consumer project',
+        'name' => 'pest-formal/rc-' . $name,
+        'description' => 'Release candidate ' . RC_VERSION . ' fresh consumer project',
         'type' => 'project',
         'license' => 'MIT',
         'require' => [
@@ -176,8 +176,8 @@ function writeFreshComposerJson(string $project, string $root, string $name): vo
     ];
 
     file_put_contents(
-        $project.'/composer.json',
-        json_encode($configuration, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
+        $project . '/composer.json',
+        json_encode($configuration, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n",
     );
 }
 
@@ -190,13 +190,13 @@ function installProject(string $project): void
         '--no-progress',
         '--prefer-dist',
     ], $project, 300);
-    $output = $install->getOutput().$install->getErrorOutput();
+    $output = $install->getOutput() . $install->getErrorOutput();
 
     if ($install->getExitCode() !== 0) {
         fail("Composer install failed in {$project}:\n{$output}");
     }
 
-    $installed = json_decode((string) file_get_contents($project.'/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
+    $installed = json_decode((string) file_get_contents($project . '/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
     $packages = is_array($installed['packages'] ?? null) ? $installed['packages'] : $installed;
     $foundVersion = null;
 
@@ -207,15 +207,15 @@ function installProject(string $project): void
     }
 
     if ($foundVersion !== RC_VERSION) {
-        fail('Fresh project installed unexpected candidate version: '.var_export($foundVersion, true));
+        fail('Fresh project installed unexpected candidate version: ' . var_export($foundVersion, true));
     }
 }
 
 try {
-    $package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $package = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     if (($package['name'] ?? null) !== RC_PACKAGE) {
-        fail('composer.json package name is not '.RC_PACKAGE);
+        fail('composer.json package name is not ' . RC_PACKAGE);
     }
 
     if (($package['license'] ?? null) !== 'MIT') {
@@ -229,9 +229,9 @@ try {
     }
 
     foreach ([
-        'issues' => $expectedRepository.'/issues',
+        'issues' => $expectedRepository . '/issues',
         'source' => $expectedRepository,
-        'docs' => $expectedRepository.'/tree/main/docs',
+        'docs' => $expectedRepository . '/tree/main/docs',
     ] as $supportKey => $supportUrl) {
         if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
             fail("composer.json support.{$supportKey} does not point to the canonical repository");
@@ -241,12 +241,12 @@ try {
     removeDirectory($workDirectory);
     mkdir($workDirectory, 0o777, true);
 
-    $quickstart = $workDirectory.'/quickstart';
-    copyFixture($root.'/fixtures/quickstart/green', $quickstart);
+    $quickstart = $workDirectory . '/quickstart';
+    copyFixture($root . '/fixtures/quickstart/green', $quickstart);
     writeFreshComposerJson($quickstart, $root, 'quickstart');
     installProject($quickstart);
 
-    $pestOutput = requireSuccess([PHP_BINARY, $quickstart.'/vendor/bin/pest', '--colors=never'], $quickstart, 180);
+    $pestOutput = requireSuccess([PHP_BINARY, $quickstart . '/vendor/bin/pest', '--colors=never'], $quickstart, 180);
 
     foreach (['Lean proof Demo.cap', 'Lean proof Demo.addZero', 'Lean proof an accepted refund preserves the captured amount limit', 'runs ordinary Pest tests alongside proof checks'] as $expected) {
         if (! str_contains($pestOutput, $expected)) {
@@ -254,18 +254,18 @@ try {
         }
     }
 
-    $filteredOutput = requireSuccess([PHP_BINARY, $quickstart.'/vendor/bin/pest', '--colors=never', '--filter=Demo.cap'], $quickstart, 180);
+    $filteredOutput = requireSuccess([PHP_BINARY, $quickstart . '/vendor/bin/pest', '--colors=never', '--filter=Demo.cap'], $quickstart, 180);
 
     if (! str_contains($filteredOutput, 'Lean proof Demo.cap') || str_contains($filteredOutput, 'Lean proof Demo.addZero')) {
         fail("Quickstart filtered run selected the wrong tests.\n{$filteredOutput}");
     }
 
-    removeDirectory($quickstart.'/.formal-cache');
-    requireSuccess([PHP_BINARY, $quickstart.'/vendor/bin/pest', '--colors=never', '--parallel'], $quickstart, 180);
+    removeDirectory($quickstart . '/.formal-cache');
+    requireSuccess([PHP_BINARY, $quickstart . '/vendor/bin/pest', '--colors=never', '--parallel'], $quickstart, 180);
 
     $reportOutput = requireSuccess([
         PHP_BINARY,
-        $quickstart.'/vendor/bin/pest-formal',
+        $quickstart . '/vendor/bin/pest-formal',
         'verify',
         '--manifest=checks.json',
         '--json',
@@ -279,13 +279,13 @@ try {
         fail("Quickstart CLI report did not match the documented v1 schema.\n{$reportOutput}");
     }
 
-    $failing = $workDirectory.'/failing';
-    copyFixture($root.'/fixtures/quickstart/red', $failing);
+    $failing = $workDirectory . '/failing';
+    copyFixture($root . '/fixtures/quickstart/red', $failing);
     writeFreshComposerJson($failing, $root, 'failing');
     installProject($failing);
 
-    $red = runCommand([PHP_BINARY, $failing.'/vendor/bin/pest', '--colors=never'], $failing, 180);
-    $redOutput = $red->getOutput().$red->getErrorOutput();
+    $red = runCommand([PHP_BINARY, $failing . '/vendor/bin/pest', '--colors=never'], $failing, 180);
+    $redOutput = $red->getOutput() . $red->getErrorOutput();
 
     if ($red->getExitCode() === 0) {
         fail("Failing example unexpectedly passed.\n{$redOutput}");
@@ -297,7 +297,7 @@ try {
         }
     }
 
-    echo "Release candidate ".RC_VERSION." validated in fresh Composer projects.\n";
+    echo "Release candidate " . RC_VERSION . " validated in fresh Composer projects.\n";
     echo "Quickstart: normal, filtered, parallel and CLI report passed.\n";
     echo "Failing example: non-zero exit with expected Lean diagnostics.\n";
     echo "Package metadata: canonical repository andreapalladiokiv/pest-plugin-formal (main); Composer vendor sanchous98/pest-plugin-formal.\n";

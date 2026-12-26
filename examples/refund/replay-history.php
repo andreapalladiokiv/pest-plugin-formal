@@ -3,7 +3,7 @@
 
 declare(strict_types=1);
 
-$autoload = __DIR__.'/vendor/autoload.php';
+$autoload = __DIR__ . '/vendor/autoload.php';
 
 foreach (array_slice($argv, 1) as $argument) {
     if (str_starts_with($argument, '--autoload=')) {
@@ -17,16 +17,15 @@ if (! is_file($autoload)) {
 }
 
 require_once $autoload;
-require_once __DIR__.'/src/RefundService.php';
-require_once __DIR__.'/src/DuplicateIdRefundService.php';
-require_once __DIR__.'/src/CounterDriftRefundService.php';
-require_once __DIR__.'/src/MutatedSnapshotStore.php';
+require_once __DIR__ . '/src/RefundService.php';
+require_once __DIR__ . '/src/DuplicateIdRefundService.php';
+require_once __DIR__ . '/src/CounterDriftRefundService.php';
+require_once __DIR__ . '/src/MutatedSnapshotStore.php';
 
 use Example\Refund\CounterDriftRefundService;
 use Example\Refund\DuplicateIdRefundService;
 use Example\Refund\MutatedSnapshotStore;
 use Example\Refund\RefundService;
-use Pest\Formal\Conformance\RefundImplementation;
 use Pest\Formal\Refund\RefundHistory;
 use Pest\Formal\Refund\RefundHistoryComparator;
 use Pest\Formal\Refund\RefundHistoryConformance;
@@ -49,26 +48,26 @@ if ($historyPath === '' || ! is_file($historyPath)) {
 
 $history = RefundHistory::fromFile($historyPath);
 $implementation = match ($variant) {
-    'correct' => new RefundService,
-    'duplicate-id' => new DuplicateIdRefundService,
-    'counter' => new CounterDriftRefundService,
-    'snapshot' => new RefundService,
+    'correct' => new RefundService(),
+    'duplicate-id' => new DuplicateIdRefundService(),
+    'counter' => new CounterDriftRefundService(),
+    'snapshot' => new RefundService(),
     default => throw new RuntimeException("Unknown variant: {$variant}"),
 };
-$snapshots = $variant === 'snapshot' ? new MutatedSnapshotStore : new RefundSnapshotStore;
+$snapshots = $variant === 'snapshot' ? new MutatedSnapshotStore() : new RefundSnapshotStore();
 
-$report = (new RefundHistoryComparator)->compare($history, $implementation, $snapshots);
-$failure = (new RefundHistoryConformance)->detect($history, $implementation);
+$report = (new RefundHistoryComparator())->compare($history, $implementation, $snapshots);
+$failure = (new RefundHistoryConformance())->detect($history, $implementation);
 
-echo "Replay history=".basename($historyPath)." variant={$variant} captured={$history->captured} commands=".count($history->commands)."\n";
-echo $report->summary()."\n";
+echo "Replay history=" . basename($historyPath) . " variant={$variant} captured={$history->captured} commands=" . count($history->commands) . "\n";
+echo $report->summary() . "\n";
 
 if (! $report->isSuccessful()) {
-    echo $report->describe()."\n";
+    echo $report->describe() . "\n";
 }
 
 if ($failure !== null) {
-    echo "Conformance failure: ".$failure->describe()."\n";
+    echo "Conformance failure: " . $failure->describe() . "\n";
 }
 
 if (! $report->isSuccessful() || $failure !== null) {

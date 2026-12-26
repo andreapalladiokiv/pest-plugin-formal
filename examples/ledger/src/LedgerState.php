@@ -81,7 +81,7 @@ final readonly class LedgerState
         ksort($balances);
 
         return [
-            'transactions' => array_map(static fn (Transaction $transaction): array => [
+            'transactions' => array_map(static fn(Transaction $transaction): array => [
                 'id' => $transaction->id,
                 'debit' => [
                     'account' => $transaction->debit->account->value,
@@ -170,6 +170,6 @@ final readonly class LedgerState
 
     private static function balanceKey(Account $account, Currency $currency): string
     {
-        return $currency->value.':'.$account->value;
+        return $currency->value . ':' . $account->value;
     }
 }

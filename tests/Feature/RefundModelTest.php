@@ -34,7 +34,7 @@ it('builds and verifies the Lean refund accounting theorems', function (string $
         module: 'Formal.Refund',
     );
 
-    $result = (new TheoremVerifier)->verify($project, $declaration);
+    $result = (new TheoremVerifier())->verify($project, $declaration);
 
     expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
     expect($result->isVerified())->toBeTrue();
@@ -45,7 +45,7 @@ it('builds and verifies the Lean refund accounting theorems', function (string $
 
 it('exposes the cap, running-total, replay and reachability claims in Lean propositions', function (): void {
     $project = new LeanProject(Tools::root(), 'Formal.Refund');
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     $cap = $verifier->verify($project, 'Formal.Refund.reachable_cap');
     $total = $verifier->verify($project, 'Formal.Refund.reachable_running_total_eq_sum');

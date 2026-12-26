@@ -24,7 +24,7 @@ final readonly class DomainContractReport
 
     public function target(): string
     {
-        return $this->class.'::'.$this->method;
+        return $this->class . '::' . $this->method;
     }
 
     public function isValid(): bool
@@ -41,18 +41,18 @@ final readonly class DomainContractReport
 
     public function describe(): string
     {
-        $lines = ["Domain contract {$this->target()}", 'Clauses checked: '.$this->clauseCount];
+        $lines = ["Domain contract {$this->target()}", 'Clauses checked: ' . $this->clauseCount];
 
         if ($this->parameters !== []) {
-            $lines[] = 'Parameters: '.implode(', ', array_map(
-                static fn (string $name, ResolvedType $type): string => "\${$name}: {$type->describe()}",
+            $lines[] = 'Parameters: ' . implode(', ', array_map(
+                static fn(string $name, ResolvedType $type): string => "\${$name}: {$type->describe()}",
                 array_keys($this->parameters),
                 array_values($this->parameters),
             ));
         }
 
         if ($this->result !== null) {
-            $lines[] = 'Result: '.$this->result->describe();
+            $lines[] = 'Result: ' . $this->result->describe();
         }
 
         if ($this->diagnostics === []) {
@@ -61,10 +61,10 @@ final readonly class DomainContractReport
             return implode("\n", $lines);
         }
 
-        $lines[] = 'Status: invalid ('.count($this->diagnostics).' diagnostic(s))';
+        $lines[] = 'Status: invalid (' . count($this->diagnostics) . ' diagnostic(s))';
 
         foreach ($this->diagnostics as $diagnostic) {
-            $lines[] = '  - '.$diagnostic->describe();
+            $lines[] = '  - ' . $diagnostic->describe();
         }
 
         return implode("\n", $lines);
@@ -80,9 +80,9 @@ final readonly class DomainContractReport
             'method' => $this->method,
             'valid' => $this->isValid(),
             'clauseCount' => $this->clauseCount,
-            'parameters' => array_map(static fn (ResolvedType $type): string => $type->describe(), $this->parameters),
+            'parameters' => array_map(static fn(ResolvedType $type): string => $type->describe(), $this->parameters),
             'result' => $this->result?->describe(),
-            'diagnostics' => array_map(static fn (DomainDiagnostic $diagnostic): array => $diagnostic->toArray(), $this->diagnostics),
+            'diagnostics' => array_map(static fn(DomainDiagnostic $diagnostic): array => $diagnostic->toArray(), $this->diagnostics),
         ];
     }
 }

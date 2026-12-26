@@ -27,7 +27,7 @@ final readonly class BoundedCounterexampleSearch
     public const string GENERATOR = 'bounded-search-v1';
 
     public function __construct(
-        private DeclaredSemantics $semantics = new DeclaredSemantics,
+        private DeclaredSemantics $semantics = new DeclaredSemantics(),
     ) {}
 
     public function search(PropertySpecification $property, SearchLimits $limits): SearchResult

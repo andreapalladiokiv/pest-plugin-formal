@@ -23,7 +23,7 @@ final class WitnessDisplay
 
         foreach ($values as $name => $value) {
             if ($value instanceof \UnitEnum) {
-                $display[$name] = $value::class.'::'.$value->name;
+                $display[$name] = $value::class . '::' . $value->name;
             } else {
                 $display[$name] = $value;
             }

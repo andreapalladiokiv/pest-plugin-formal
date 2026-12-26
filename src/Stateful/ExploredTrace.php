@@ -37,7 +37,7 @@ final readonly class ExploredTrace
      */
     public function commands(): array
     {
-        return array_map(static fn (ExploredStep $step): StatefulCommand => $step->command, $this->steps);
+        return array_map(static fn(ExploredStep $step): StatefulCommand => $step->command, $this->steps);
     }
 
     /**
@@ -45,6 +45,6 @@ final readonly class ExploredTrace
      */
     public function outcomes(): array
     {
-        return array_map(static fn (ExploredStep $step): string => $step->outcome, $this->steps);
+        return array_map(static fn(ExploredStep $step): string => $step->outcome, $this->steps);
     }
 }

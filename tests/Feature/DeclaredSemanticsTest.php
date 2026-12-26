@@ -18,21 +18,21 @@ it('performs exact arbitrary-precision signed integer arithmetic and bounds conv
         ->toBe('999999999999999999999998');
     expect(BigInteger::fromDecimal('-5')->compareTo(BigInteger::fromDecimal('3')))->toBe(-1);
     expect(BigInteger::fromDecimal('-0')->toDecimal())->toBe('0');
-    expect(fn () => BigInteger::fromDecimal('12.5'))->toThrow(InvalidArgumentException::class);
-    expect(fn () => BigInteger::fromDecimal('01'))->toThrow(InvalidArgumentException::class);
-    expect(fn () => BigInteger::fromDecimal('9223372036854775808')->toInt())->toThrow(InvalidArgumentException::class, 'outside the supported 64-bit');
+    expect(fn() => BigInteger::fromDecimal('12.5'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => BigInteger::fromDecimal('01'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => BigInteger::fromDecimal('9223372036854775808')->toInt())->toThrow(InvalidArgumentException::class, 'outside the supported 64-bit');
     expect(BigInteger::fromInt(PHP_INT_MIN)->toInt())->toBe(PHP_INT_MIN);
     expect(BigInteger::fromInt(PHP_INT_MAX)->toInt())->toBe(PHP_INT_MAX);
 });
 
 it('replays assumptions and conclusions under declared unbounded semantics', function (): void {
-    $property = (new PropertyParser)->parse(
+    $property = (new PropertyParser())->parse(
         'unbounded subtraction',
         [new VariableBinding('a', ExpressionType::Integer), new VariableBinding('b', ExpressionType::Integer)],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => $a - $b < $a - 2,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => $a - $b < $a - 2,
     );
-    $semantics = new DeclaredSemantics;
+    $semantics = new DeclaredSemantics();
 
     $violation = $semantics->replay($property, ['a' => PHP_INT_MIN, 'b' => 1]);
     expect($violation->assumptionSatisfied)->toBeTrue();

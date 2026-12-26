@@ -28,6 +28,6 @@ final readonly class LedgerPath
      */
     public function statuses(): array
     {
-        return array_map(static fn (PostingResult $result): PostingStatus => $result->status, $this->results);
+        return array_map(static fn(PostingResult $result): PostingStatus => $result->status, $this->results);
     }
 }

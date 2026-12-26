@@ -27,7 +27,7 @@ final readonly class ExploredStep
         return [
             'command' => $this->command->toArray(),
             'outcome' => $this->outcome,
-            'events' => array_map(static fn (StatefulEvent $event): array => $event->toArray(), $this->events),
+            'events' => array_map(static fn(StatefulEvent $event): array => $event->toArray(), $this->events),
         ];
     }
 }

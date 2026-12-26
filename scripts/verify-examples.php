@@ -38,14 +38,14 @@ $repositoryExampleDirectories = ['examples/refund', 'examples/ledger', 'examples
 $hasRepositoryExamples = false;
 
 foreach ($repositoryExampleDirectories as $repositoryExampleDirectory) {
-    if (is_dir($root.'/'.$repositoryExampleDirectory)) {
+    if (is_dir($root . '/' . $repositoryExampleDirectory)) {
         $hasRepositoryExamples = true;
         break;
     }
 }
 
-$hasDevelopmentVendor = is_file($root.'/vendor/autoload.php');
-$hasGitMetadata = file_exists($root.'/.git');
+$hasDevelopmentVendor = is_file($root . '/vendor/autoload.php');
+$hasGitMetadata = file_exists($root . '/.git');
 
 if (! $hasRepositoryExamples && ! $hasDevelopmentVendor && ! $hasGitMetadata) {
     echo "verify-examples: repository-only validation skipped for installed distribution (repository examples and development vendor are absent).\n";
@@ -57,7 +57,7 @@ if (! $hasDevelopmentVendor) {
     exit(1);
 }
 
-require_once $root.'/vendor/autoload.php';
+require_once $root . '/vendor/autoload.php';
 
 function examplesFail(string $message): never
 {
@@ -195,10 +195,10 @@ function runCommand(array $command, string $cwd, int $timeout = 300, ?array $env
 function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array $environment = null): string
 {
     $process = runCommand($command, $cwd, $timeout, $environment);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     if ($process->getExitCode() !== 0) {
-        examplesFail('Command failed: '.implode(' ', $command)."\n".$output);
+        examplesFail('Command failed: ' . implode(' ', $command) . "\n" . $output);
     }
 
     return $output;
@@ -211,14 +211,14 @@ function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array 
 function requireFailure(array $command, string $cwd, int $timeout = 300, ?array $environment = null): string
 {
     $process = runCommand($command, $cwd, $timeout, $environment);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     if ($process->getExitCode() === 0) {
-        examplesFail('Command unexpectedly succeeded: '.implode(' ', $command)."\n".$output);
+        examplesFail('Command unexpectedly succeeded: ' . implode(' ', $command) . "\n" . $output);
     }
 
     if ($process->getExitCode() === 2) {
-        examplesFail('Command failed with a usage error (exit 2): '.implode(' ', $command)."\n".$output);
+        examplesFail('Command failed with a usage error (exit 2): ' . implode(' ', $command) . "\n" . $output);
     }
 
     return $output;
@@ -282,23 +282,23 @@ function exampleComposerContentHash(string $composerJson): string
  */
 function validateExampleMetadata(string $root, string $name, array $requiredFiles, bool $requiresManifest = true, bool $requiresReadme = true): void
 {
-    $example = $root.'/examples/'.$name;
+    $example = $root . '/examples/' . $name;
 
     if (! is_dir($example)) {
         examplesFail("Example directory is missing: examples/{$name}");
     }
 
     foreach ($requiredFiles as $relative) {
-        if (! is_file($example.'/'.$relative)) {
+        if (! is_file($example . '/' . $relative)) {
             examplesFail("Example examples/{$name} is missing required file: {$relative}");
         }
     }
 
     if ($requiresManifest) {
-        $composerFile = $example.'/composer.json';
+        $composerFile = $example . '/composer.json';
         $composer = json_decode((string) file_get_contents($composerFile), true, 512, JSON_THROW_ON_ERROR);
 
-        if (($composer['name'] ?? null) !== 'pest-formal/'.$name.'-example') {
+        if (($composer['name'] ?? null) !== 'pest-formal/' . $name . '-example') {
             examplesFail("examples/{$name}/composer.json has an unexpected package name.");
         }
 
@@ -311,7 +311,7 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
         }
 
         if (($composer['require'][EXAMPLES_PACKAGE] ?? null) !== EXAMPLES_VERSION) {
-            examplesFail("examples/{$name}/composer.json must require ".EXAMPLES_PACKAGE.' '.EXAMPLES_VERSION.'.');
+            examplesFail("examples/{$name}/composer.json must require " . EXAMPLES_PACKAGE . ' ' . EXAMPLES_VERSION . '.');
         }
 
         $pathRepositoryFound = false;
@@ -322,13 +322,13 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
             }
 
             $url = (string) ($repository['url'] ?? '');
-            $resolved = realpath($example.'/'.$url);
+            $resolved = realpath($example . '/' . $url);
             $versions = $repository['options']['versions'] ?? [];
 
             if ($resolved !== realpath($root)
                 || ($versions[EXAMPLES_PACKAGE] ?? null) !== EXAMPLES_VERSION
                 || ($repository['options']['symlink'] ?? false) !== true) {
-                examplesFail("examples/{$name} must use a path repository to the package root with version ".(EXAMPLES_VERSION)." and symlink true.");
+                examplesFail("examples/{$name} must use a path repository to the package root with version " . (EXAMPLES_VERSION) . " and symlink true.");
             }
 
             $pathRepositoryFound = true;
@@ -338,7 +338,7 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
             examplesFail("examples/{$name}/composer.json is missing the package path repository.");
         }
 
-        $lockFile = $example.'/composer.lock';
+        $lockFile = $example . '/composer.lock';
 
         if (! is_file($lockFile)) {
             examplesFail("examples/{$name}/composer.lock is missing.");
@@ -354,7 +354,7 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
         }
 
         if (! is_array($lockedPlugin) || ($lockedPlugin['version'] ?? null) !== EXAMPLES_VERSION) {
-            examplesFail("examples/{$name}/composer.lock must lock ".EXAMPLES_PACKAGE.' '.EXAMPLES_VERSION.'.');
+            examplesFail("examples/{$name}/composer.lock must lock " . EXAMPLES_PACKAGE . ' ' . EXAMPLES_VERSION . '.');
         }
 
         $expectedContentHash = exampleComposerContentHash((string) file_get_contents($composerFile));
@@ -379,11 +379,11 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
     }
 
     if ($requiresReadme) {
-        $readme = (string) file_get_contents($example.'/README.md');
+        $readme = (string) file_get_contents($example . '/README.md');
         requireOutputContains($readme, ['composer install', 'vendor/bin/pest'], "examples/{$name}/README.md");
     }
 
-    $testFiles = glob($example.'/tests/*Test.php');
+    $testFiles = glob($example . '/tests/*Test.php');
 
     if ($testFiles === false) {
         $testFiles = [];
@@ -394,13 +394,13 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
     }
 
     try {
-        $git = runCommand(['git', 'ls-files', '--', 'examples/'.$name], $root, 30);
+        $git = runCommand(['git', 'ls-files', '--', 'examples/' . $name], $root, 30);
     } catch (Throwable $exception) {
         examplesFail("Unable to run git ls-files for examples/{$name}: {$exception->getMessage()}");
     }
 
     if ($git->getExitCode() !== 0) {
-        $gitOutput = trim($git->getOutput().$git->getErrorOutput());
+        $gitOutput = trim($git->getOutput() . $git->getErrorOutput());
         examplesFail("Unable to verify tracked artifacts for examples/{$name} with git ls-files (exit {$git->getExitCode()}): {$gitOutput}");
     }
 
@@ -426,7 +426,7 @@ function validateExampleMetadata(string $root, string $name, array $requiredFile
 function cleanExample(string $example): void
 {
     foreach (['vendor', 'build', '.lake', '.formal-cache', '.phpunit.cache', '.phpunit.result.cache', 'lean/.lake', 'lean/lake-manifest.json'] as $relative) {
-        $path = $example.'/'.$relative;
+        $path = $example . '/' . $relative;
 
         if (is_dir($path) && ! is_link($path)) {
             removeTree($path);
@@ -450,13 +450,13 @@ function installExample(string $example, string $name, bool $clean): void
         '--prefer-dist',
     ], $example, 300);
 
-    if (! is_file($example.'/vendor/bin/pest')
-        || ! is_file($example.'/vendor/bin/pest-formal')
-        || ! is_file($example.'/vendor/pest-plugins.json')) {
+    if (! is_file($example . '/vendor/bin/pest')
+        || ! is_file($example . '/vendor/bin/pest-formal')
+        || ! is_file($example . '/vendor/pest-plugins.json')) {
         examplesFail("Composer install did not register Pest Formal for examples/{$name}.");
     }
 
-    $plugins = json_decode((string) file_get_contents($example.'/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $plugins = json_decode((string) file_get_contents($example . '/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
 
     if (! is_array($plugins) || ! in_array(\Pest\Formal\Plugin::class, $plugins, true)) {
         examplesFail("Pest Formal plugin was not registered for examples/{$name}.");
@@ -469,7 +469,7 @@ function installExample(string $example, string $name, bool $clean): void
  */
 function pestCommand(string $example, array $arguments = []): array
 {
-    return [PHP_BINARY, $example.'/vendor/bin/pest', '--colors=never', ...$arguments];
+    return [PHP_BINARY, $example . '/vendor/bin/pest', '--colors=never', ...$arguments];
 }
 
 function runExample(string $name, string $example, bool $clean): void
@@ -483,16 +483,16 @@ function runExample(string $name, string $example, bool $clean): void
         case 'refund':
             requireSuccess([
                 PHP_BINARY,
-                $example.'/replay-history.php',
+                $example . '/replay-history.php',
                 '--history=histories/duplicate-failing.json',
                 '--variant=correct',
             ], $example, 120);
             foreach (['duplicate-id', 'counter', 'snapshot'] as $variant) {
                 $output = requireFailure([
                     PHP_BINARY,
-                    $example.'/replay-history.php',
+                    $example . '/replay-history.php',
                     '--history=histories/duplicate-failing.json',
-                    '--variant='.$variant,
+                    '--variant=' . $variant,
                 ], $example, 120);
                 requireOutputContains($output, ['Divergence reproduced'], "examples/refund {$variant}");
             }
@@ -512,7 +512,7 @@ function runExample(string $name, string $example, bool $clean): void
 
             requireSuccess([
                 PHP_BINARY,
-                $example.'/vendor/bin/phpstan',
+                $example . '/vendor/bin/phpstan',
                 'analyse',
                 '-c',
                 'phpstan.neon',
@@ -520,7 +520,7 @@ function runExample(string $name, string $example, bool $clean): void
             ], $example, 180);
             $invalid = requireFailure([
                 PHP_BINARY,
-                $example.'/vendor/bin/phpstan',
+                $example . '/vendor/bin/phpstan',
                 'analyse',
                 '-c',
                 'phpstan-invalid.neon',
@@ -532,11 +532,11 @@ function runExample(string $name, string $example, bool $clean): void
 
             $report = requireSuccess([
                 PHP_BINARY,
-                $example.'/vendor/bin/pest-formal',
+                $example . '/vendor/bin/pest-formal',
                 'verify',
                 '--manifest=checks.json',
                 '--json',
-                '--cache-dir='.$example.'/build/verification-cache',
+                '--cache-dir=' . $example . '/build/verification-cache',
             ], $example, 180);
             $decoded = json_decode($report, true, 512, JSON_THROW_ON_ERROR);
 
@@ -549,14 +549,14 @@ function runExample(string $name, string $example, bool $clean): void
 
             $correct = requireSuccess([
                 PHP_BINARY,
-                $example.'/replay-ledger.php',
+                $example . '/replay-ledger.php',
                 '--history=histories/posting-lifecycle.json',
                 '--variant=correct',
             ], $example, 60);
             requireOutputContains($correct, ['No divergence'], 'examples/ledger correct replay');
             $duplicate = requireFailure([
                 PHP_BINARY,
-                $example.'/replay-ledger.php',
+                $example . '/replay-ledger.php',
                 '--history=histories/posting-lifecycle.json',
                 '--variant=duplicate',
             ], $example, 60);
@@ -577,7 +577,7 @@ function runExample(string $name, string $example, bool $clean): void
 
             $replay = requireSuccess([
                 PHP_BINARY,
-                $example.'/vendor/bin/pest-formal',
+                $example . '/vendor/bin/pest-formal',
                 'replay',
                 '--spec=properties/split.php',
                 '--witness=witness.json',
@@ -601,14 +601,14 @@ function runExample(string $name, string $example, bool $clean): void
 
             $correct = requireSuccess([
                 PHP_BINARY,
-                $example.'/replay-orders.php',
+                $example . '/replay-orders.php',
                 '--fixture=scenarios/order-lifecycle.json',
                 '--variant=correct',
             ], $example, 60);
             requireOutputContains($correct, ['No divergence', 'Order conformance: 4/4 scenarios, 19/19 steps passed'], 'examples/orders correct replay');
             $mutated = requireFailure([
                 PHP_BINARY,
-                $example.'/replay-orders.php',
+                $example . '/replay-orders.php',
                 '--fixture=scenarios/order-lifecycle.json',
                 '--variant=terminal-mutation',
             ], $example, 60);
@@ -704,7 +704,7 @@ foreach (array_keys($examples) as $name) {
         continue;
     }
 
-    runExample($name, $root.'/examples/'.$name, $clean);
+    runExample($name, $root . '/examples/' . $name, $clean);
 }
 
 echo "All selected examples passed.\n";

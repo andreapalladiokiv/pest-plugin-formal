@@ -24,8 +24,8 @@ if (isset($GLOBALS['_composer_autoload_path']) && is_string($GLOBALS['_composer_
     $autoloadCandidates[] = $GLOBALS['_composer_autoload_path'];
 }
 
-$autoloadCandidates[] = __DIR__.'/../vendor/autoload.php';
-$autoloadCandidates[] = __DIR__.'/../../../autoload.php';
+$autoloadCandidates[] = __DIR__ . '/../vendor/autoload.php';
+$autoloadCandidates[] = __DIR__ . '/../../../autoload.php';
 
 $autoloaded = false;
 
@@ -121,7 +121,7 @@ function parseArguments(array $arguments): array
  */
 function buildReplayCommand(array $parts): string
 {
-    return implode(' ', array_map(static fn (string $part): string => escapeshellarg($part), $parts));
+    return implode(' ', array_map(static fn(string $part): string => escapeshellarg($part), $parts));
 }
 
 /**
@@ -147,7 +147,7 @@ function writeFileAtomically(string $path, string $contents): bool
         }
     }
 
-    $temporary = $directory.DIRECTORY_SEPARATOR.'.'.basename($path).'.'.getmypid().'.'.bin2hex(random_bytes(8)).'.tmp';
+    $temporary = $directory . DIRECTORY_SEPARATOR . '.' . basename($path) . '.' . getmypid() . '.' . bin2hex(random_bytes(8)) . '.tmp';
     $handle = @fopen($temporary, 'xb');
 
     if ($handle === false) {
@@ -237,7 +237,7 @@ if ($command === 'verify') {
         if ($jsonOutput) {
             echo $encoded;
         } else {
-            fwrite(STDERR, $message."\n");
+            fwrite(STDERR, $message . "\n");
         }
 
         exit(ReportExitCode::UsageError->value);
@@ -278,7 +278,7 @@ if ($command === 'verify') {
         cacheEnabled: ! isset($options['no-cache']),
     );
     $selector = is_string($filter)
-        ? static fn (CheckDefinition $check): bool => stripos($check->id, $filter) !== false || stripos($check->name, $filter) !== false
+        ? static fn(CheckDefinition $check): bool => stripos($check->id, $filter) !== false || stripos($check->name, $filter) !== false
         : null;
     $report = $runner->run($manifest->checks, $selector, $selection);
     $encoded = $report->toJson();
@@ -316,7 +316,7 @@ if (! is_file($witnessPath)) {
     exit(ReportExitCode::UsageError->value);
 }
 
-$budget = new MinimizationBudget;
+$budget = new MinimizationBudget();
 
 if (array_key_exists('budget', $options)) {
     $budgetValue = $options['budget'];
@@ -329,7 +329,7 @@ if (array_key_exists('budget', $options)) {
     try {
         $budget = new MinimizationBudget((int) $budgetValue);
     } catch (\InvalidArgumentException $exception) {
-        fwrite(STDERR, $exception->getMessage()."\n");
+        fwrite(STDERR, $exception->getMessage() . "\n");
         exit(ReportExitCode::UsageError->value);
     }
 }
@@ -340,7 +340,7 @@ $phpPath = $options['php'] ?? null;
 $outputPath = $options['output'] ?? null;
 
 if ($phpPath !== null && (! is_string($phpPath) || $phpPath === '' || ! is_file($phpPath))) {
-    fwrite(STDERR, "PHP predicate file not found: ".(is_string($phpPath) ? $phpPath : '')."\n");
+    fwrite(STDERR, "PHP predicate file not found: " . (is_string($phpPath) ? $phpPath : '') . "\n");
     exit(ReportExitCode::UsageError->value);
 }
 
@@ -421,7 +421,7 @@ try {
     exit(ReportExitCode::VerificationFailed->value);
 }
 
-$result = (new CounterexampleReplay)->replay(
+$result = (new CounterexampleReplay())->replay(
     property: $property,
     witness: $witness,
     phpPredicate: $phpPredicate,
@@ -437,7 +437,7 @@ if (is_string($outputPath)) {
     }
 
     $outputCommandParts = array_map(
-        static fn (string $part): string => str_starts_with($part, '--witness=') ? "--witness={$outputPath}" : $part,
+        static fn(string $part): string => str_starts_with($part, '--witness=') ? "--witness={$outputPath}" : $part,
         $baseCommandParts,
     );
     $result = new CounterexampleReplayResult(

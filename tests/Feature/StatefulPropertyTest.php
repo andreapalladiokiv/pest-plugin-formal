@@ -66,16 +66,16 @@ it('specifies initial states, admissible commands, controlled outcomes and event
     expect($applied)->toBeInstanceOf(RefundState::class);
     expect($applied->refunded)->toBe(50);
 
-    expect(fn () => $specification->transition($initial, RefundMachine::submitCommand(1, 600), 'unknown'))
+    expect(fn() => $specification->transition($initial, RefundMachine::submitCommand(1, 600), 'unknown'))
         ->toThrow(InvalidArgumentException::class, 'Unknown controlled outcome');
-    expect(fn () => $specification->transition($initial, new StatefulCommand('refund.submit', ['id' => 0, 'amount' => 50]), 'processed'))
+    expect(fn() => $specification->transition($initial, new StatefulCommand('refund.submit', ['id' => 0, 'amount' => 50]), 'processed'))
         ->toThrow(InvalidArgumentException::class, 'not admissible');
 });
 
 it('generates and verifies base and preservation obligations with real Lean proofs', function (): void {
     $specification = statefulRefundSpecification();
     $model = RefundMachine::leanModel();
-    $generated = (new StatefulObligationGenerator)->generate($specification, $model);
+    $generated = (new StatefulObligationGenerator())->generate($specification, $model);
 
     expect($generated->obligations)->toHaveCount(4);
     expect($generated->obligationsOfKind(StatefulObligationKind::Base))->toHaveCount(2);
@@ -94,7 +94,7 @@ it('generates and verifies base and preservation obligations with real Lean proo
         'PestFormalGeneratedStateful.refunded_equals_sum_processed_preservation',
     );
 
-    $report = (new StatefulObligationVerifier)->verify(
+    $report = (new StatefulObligationVerifier())->verify(
         $specification,
         $model,
         temporaryBaseDirectory: Tools::buildDirectory('stateful-obligations'),
@@ -118,9 +118,9 @@ it('generates and verifies base and preservation obligations with real Lean proo
 it('rejects model sources that collide with the generated obligations module and matches theorem declarations', function (): void {
     $specification = statefulRefundSpecification();
     $base = Tools::buildDirectory('stateful-forged-source');
-    $sourceRoot = $base.'/source-lean';
-    Tools::copyDirectory(Tools::root().'/lean', $sourceRoot);
-    file_put_contents($sourceRoot.'/Formal/GeneratedStatefulObligations.lean', <<<'LEAN'
+    $sourceRoot = $base . '/source-lean';
+    Tools::copyDirectory(Tools::root() . '/lean', $sourceRoot);
+    file_put_contents($sourceRoot . '/Formal/GeneratedStatefulObligations.lean', <<<'LEAN'
 import Formal.Stateful
 
 namespace PestFormalGeneratedStateful
@@ -149,13 +149,13 @@ LEAN);
     );
 
     $verifier = new StatefulObligationVerifier(packageLeanDirectory: $sourceRoot);
-    expect(fn () => $verifier->verify(
+    expect(fn() => $verifier->verify(
         $specification,
         $forgedModel,
         temporaryBaseDirectory: Tools::buildDirectory('stateful-forged-source-run'),
     ))->toThrow(InvalidArgumentException::class, 'collides with generated obligations module');
 
-    $generated = (new StatefulObligationGenerator)->generate($specification, $model);
+    $generated = (new StatefulObligationGenerator())->generate($specification, $model);
     foreach ($generated->obligations as $obligation) {
         expect($obligation->proposition)->toContain('∀ ');
     }
@@ -163,7 +163,7 @@ LEAN);
 
 it('distinguishes bounded exploration from induction and reaches a successful refund', function (): void {
     $specification = statefulRefundSpecification();
-    $explorer = new StatefulExplorer;
+    $explorer = new StatefulExplorer();
     $report = $explorer->explore($specification, new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 2, maxStates: 100));
 
     expect($report->basis)->toBe(AssuranceBasis::BoundedExploration);
@@ -196,7 +196,7 @@ it('distinguishes bounded exploration from induction and reaches a successful re
     expect($eventTypes)->toContain('refund.processed');
     expect($successful->trace->steps[array_key_last($successful->trace->steps)]->state->refunded)->toBe(600);
 
-    $scenarios = (new StatefulScenarioGenerator)->generate($specification, maxSteps: 2, maxScenarios: 16);
+    $scenarios = (new StatefulScenarioGenerator())->generate($specification, maxSteps: 2, maxScenarios: 16);
     expect($scenarios)->not->toBeEmpty();
     expect($scenarios[0]->name)->toBe('refund.1');
     expect($scenarios[0]->trace->finalState())->toBeInstanceOf(RefundState::class);
@@ -259,7 +259,7 @@ it('enforces maxStates for initial states and marks truncated exploration consis
         new Pest\Formal\Stateful\InitialState('three', new RefundState(250, 0, [], [])),
     ]);
 
-    $limited = (new StatefulExplorer)->explore(
+    $limited = (new StatefulExplorer())->explore(
         $specification,
         new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 1),
     );
@@ -270,14 +270,14 @@ it('enforces maxStates for initial states and marks truncated exploration consis
         ->toContain('truncated by maxStates');
     expect($limited->states[0]->trace->initialStateName)->toBe('one');
 
-    $two = (new StatefulExplorer)->explore(
+    $two = (new StatefulExplorer())->explore(
         $specification,
         new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 2),
     );
     expect($two->states)->toHaveCount(2);
     expect($two->truncated)->toBeTrue();
 
-    $full = (new StatefulExplorer)->explore(
+    $full = (new StatefulExplorer())->explore(
         $specification,
         new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 0, maxStates: 3),
     );
@@ -293,9 +293,9 @@ it('demonstrates a failing transition mutation in bounded exploration and Lean p
         initialStates: [new \Pest\Formal\Stateful\InitialState('initial', $initial)],
         commands: $commands,
         outcomes: Outcome::values(),
-        admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
+        admissible: static fn(mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
             && RefundMachine::admissible($state, $command),
-        eventFor: static fn (mixed $state, StatefulCommand $command, string $outcome): array => RefundMachine::eventFor(
+        eventFor: static fn(mixed $state, StatefulCommand $command, string $outcome): array => RefundMachine::eventFor(
             $state instanceof RefundState ? $state : throw new InvalidArgumentException('Expected RefundState.'),
             $command,
             $outcome,
@@ -316,14 +316,14 @@ it('demonstrates a failing transition mutation in bounded exploration and Lean p
         invariants: RefundMachine::invariants(),
     );
 
-    $exploration = (new StatefulExplorer)->explore($mutated, new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 1));
+    $exploration = (new StatefulExplorer())->explore($mutated, new \Pest\Formal\Stateful\ExplorationLimits(maxSteps: 1));
     expect($exploration->isSuccessful())->toBeFalse();
     expect($exploration->basis)->toBe(AssuranceBasis::BoundedExploration);
     expect($exploration->violations[0]->invariant)->toBe('refunded_equals_sum_processed');
     expect($exploration->violations[0]->describe())->toContain('refund.submit(processed)');
 
     $model = RefundMachine::leanModel('(submitMutant s command outcome).state');
-    $report = (new StatefulObligationVerifier)->verify(
+    $report = (new StatefulObligationVerifier())->verify(
         $mutated,
         $model,
         temporaryBaseDirectory: Tools::buildDirectory('stateful-mutant-lean'),
@@ -344,7 +344,7 @@ function statefulRefundSpecificationWithInitials(string $name, array $initials):
         initialStates: $initials,
         commands: [RefundMachine::submitCommand(1, 100)],
         outcomes: Outcome::values(),
-        admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
+        admissible: static fn(mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
             && RefundMachine::admissible($state, $command),
         eventFor: static function (mixed $state, StatefulCommand $command, string $outcome): array {
             if (! $state instanceof RefundState) {
@@ -368,11 +368,11 @@ it('verifies real Lean base obligations for every declared initial state and rej
     $badSpec = statefulRefundSpecificationWithInitials('refund-bad-initial', [
         new Pest\Formal\Stateful\InitialState('bad', new RefundState(1000, 100, [], [])),
     ]);
-    $badGenerated = (new StatefulObligationGenerator)->generate($badSpec, RefundMachine::leanModel());
+    $badGenerated = (new StatefulObligationGenerator())->generate($badSpec, RefundMachine::leanModel());
     expect($badGenerated->source)->toContain('refunded := (100 : Int)')
         ->toContain('Base obligation for initial state bad');
 
-    $badReport = (new StatefulObligationVerifier)->verify(
+    $badReport = (new StatefulObligationVerifier())->verify(
         $badSpec,
         RefundMachine::leanModel(),
         temporaryBaseDirectory: Tools::buildDirectory('stateful-bad-initial-lean'),
@@ -386,7 +386,7 @@ it('verifies real Lean base obligations for every declared initial state and rej
         new Pest\Formal\Stateful\InitialState('good', new RefundState(1000, 0, [], [])),
         new Pest\Formal\Stateful\InitialState('bad', new RefundState(1000, 100, [], [])),
     ]);
-    $mixedGenerated = (new StatefulObligationGenerator)->generate($mixedSpec, RefundMachine::leanModel());
+    $mixedGenerated = (new StatefulObligationGenerator())->generate($mixedSpec, RefundMachine::leanModel());
     expect($mixedGenerated->obligations)->toHaveCount(6);
     expect($mixedGenerated->obligationsOfKind(StatefulObligationKind::Base))->toHaveCount(4);
     expect($mixedGenerated->obligationsOfKind(StatefulObligationKind::Preservation))->toHaveCount(2);
@@ -395,7 +395,7 @@ it('verifies real Lean base obligations for every declared initial state and rej
         'PestFormalGeneratedStateful.refunded_equals_sum_processed_base_1_bad',
     );
 
-    $mixedReport = (new StatefulObligationVerifier)->verify(
+    $mixedReport = (new StatefulObligationVerifier())->verify(
         $mixedSpec,
         RefundMachine::leanModel(),
         temporaryBaseDirectory: Tools::buildDirectory('stateful-mixed-initials-lean'),
@@ -415,7 +415,7 @@ it('verifies real Lean base obligations for every declared initial state and rej
         new Pest\Formal\Stateful\InitialState('one', new RefundState(1000, 0, [], [])),
         new Pest\Formal\Stateful\InitialState('two', new RefundState(500, 0, [], [])),
     ]);
-    $validReport = (new StatefulObligationVerifier)->verify(
+    $validReport = (new StatefulObligationVerifier())->verify(
         $validSpec,
         RefundMachine::leanModel(),
         temporaryBaseDirectory: Tools::buildDirectory('stateful-valid-initials-lean'),
@@ -429,9 +429,9 @@ it('rejects declared initial states that violate the model binder assumption', f
         new Pest\Formal\Stateful\InitialState('negative', new RefundState(-1, 0, [], [])),
     ]);
 
-    expect(fn () => (new StatefulObligationGenerator)->generate($negativeSpec, RefundMachine::leanModel()))
+    expect(fn() => (new StatefulObligationGenerator())->generate($negativeSpec, RefundMachine::leanModel()))
         ->toThrow(InvalidArgumentException::class, 'violates the model binder assumption 0 ≤ captured');
-    expect(fn () => (new StatefulObligationVerifier)->verify(
+    expect(fn() => (new StatefulObligationVerifier())->verify(
         $negativeSpec,
         RefundMachine::leanModel(),
         temporaryBaseDirectory: Tools::buildDirectory('stateful-negative-captured-lean'),

@@ -36,6 +36,6 @@ final readonly class EnumValue
 
     public function describe(): string
     {
-        return $this->enumClass.'::'.$this->caseName;
+        return $this->enumClass . '::' . $this->caseName;
     }
 }

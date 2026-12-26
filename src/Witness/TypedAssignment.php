@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Witness;
 
-use InvalidArgumentException;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 
@@ -141,7 +140,7 @@ final readonly class TypedAssignment
         }
 
         try {
-            $int = $big->toInt($field.'.value');
+            $int = $big->toInt($field . '.value');
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidWitnessException($exception->getMessage(), 0, $exception);
         }
@@ -169,7 +168,7 @@ final readonly class TypedAssignment
 
         if ($value['format'] !== self::ENUM_FORMAT) {
             throw new InvalidWitnessException(
-                "Unsupported enum assignment format in {$field}.value.format: ".(is_scalar($value['format']) ? (string) $value['format'] : get_debug_type($value['format'])),
+                "Unsupported enum assignment format in {$field}.value.format: " . (is_scalar($value['format']) ? (string) $value['format'] : get_debug_type($value['format'])),
             );
         }
 

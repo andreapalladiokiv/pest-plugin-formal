@@ -10,8 +10,8 @@ declare(strict_types=1);
  * - ARITHMETIC_DISCREPANCY_FILE=<path> writes replayable discrepancy JSON
  */
 
-require_once dirname(__DIR__, 2).'/vendor/autoload.php';
-require_once __DIR__.'/src/ArithmeticModels.php';
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+require_once __DIR__ . '/src/ArithmeticModels.php';
 
 use Pest\Formal\Arithmetic\ArithmeticDifferentialSuite;
 use Pest\Formal\Arithmetic\PhpArithmeticModel;
@@ -21,9 +21,9 @@ use PestFormalFixture\PhpSemantics\Mutants\RoundingDivisionModel;
 $mutant = getenv('ARITHMETIC_MUTANT');
 $mutant = is_string($mutant) && $mutant !== '' ? $mutant : 'none';
 $model = match ($mutant) {
-    'none' => new PhpArithmeticModel,
-    'rounding' => new RoundingDivisionModel,
-    'bound' => new BoundMutationModel,
+    'none' => new PhpArithmeticModel(),
+    'rounding' => new RoundingDivisionModel(),
+    'bound' => new BoundMutationModel(),
     default => throw new InvalidArgumentException("Unknown ARITHMETIC_MUTANT: {$mutant}"),
 };
 

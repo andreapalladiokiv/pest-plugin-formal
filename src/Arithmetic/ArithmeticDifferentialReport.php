@@ -69,7 +69,7 @@ final readonly class ArithmeticDifferentialReport
             'discrepancyCount' => $this->discrepancyCount(),
             'excludedArithmetic' => $this->excludedArithmetic,
             'discrepancies' => array_map(
-                static fn (ArithmeticDiscrepancy $discrepancy): array => $discrepancy->toArray(),
+                static fn(ArithmeticDiscrepancy $discrepancy): array => $discrepancy->toArray(),
                 $this->discrepancies,
             ),
             'replayCases' => $this->replayCases(),
@@ -81,7 +81,7 @@ final readonly class ArithmeticDifferentialReport
         return json_encode(
             $this->toArray(),
             JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-        )."\n";
+        ) . "\n";
     }
 
     public function saveDiscrepancies(string $path): void
@@ -94,7 +94,7 @@ final readonly class ArithmeticDifferentialReport
     public function replayCommand(string $discrepancyFile): string
     {
         return implode(' ', array_map(
-            static fn (string $part): string => escapeshellarg($part),
+            static fn(string $part): string => escapeshellarg($part),
             [PHP_BINARY, $this->probeScript, $discrepancyFile],
         ));
     }
@@ -112,10 +112,10 @@ final readonly class ArithmeticDifferentialReport
         ];
 
         foreach ($this->discrepancies as $discrepancy) {
-            $lines[] = 'Discrepancy: '.$discrepancy->describe();
+            $lines[] = 'Discrepancy: ' . $discrepancy->describe();
         }
 
-        $lines[] = 'Excluded arithmetic: '.implode('; ', $this->excludedArithmetic);
+        $lines[] = 'Excluded arithmetic: ' . implode('; ', $this->excludedArithmetic);
 
         return implode("\n", $lines);
     }

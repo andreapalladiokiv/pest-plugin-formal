@@ -79,13 +79,13 @@ final class LeanObligationGenerator
 
         $assumption = $this->leanProposition($property->assumption, $names, $enums);
         $conclusion = $probe ? 'False' : $this->leanProposition($property->conclusion, $names, $enums);
-        $quantifiers = $binders === [] ? '' : implode(' ', $binders).', ';
+        $quantifiers = $binders === [] ? '' : implode(' ', $binders) . ', ';
         $proposition = "∀ {$quantifiers}(({$assumption}) → ({$conclusion}))";
         $hash = substr(hash('sha256', $probe ? "probe|{$proposition}" : "obligation|{$proposition}"), 0, 16);
         $prefix = $probe ? 'contradiction' : 'obligation';
         $theorem = "{$prefix}_{$hash}";
         $declaration = "{$namespace}.{$theorem}";
-        $introNames = array_map(static fn (VariableBinding $binding): string => $names[$binding->name], $property->bindings);
+        $introNames = array_map(static fn(VariableBinding $binding): string => $names[$binding->name], $property->bindings);
         $intro = $introNames === [] ? 'h' : implode(' ', [...$introNames, 'h']);
         $header = $probe
             ? "-- Generated contradiction probe: assumptions must be satisfiable.\n"
@@ -93,18 +93,18 @@ final class LeanObligationGenerator
         $enumSource = '';
 
         foreach ($enums as $enum) {
-            $enumSource .= $enum->leanSource()."\n\n";
+            $enumSource .= $enum->leanSource() . "\n\n";
         }
 
         $proof = $this->proofTactic($property, $names);
 
         $source = $header
-            .$enumSource
-            ."namespace {$namespace}\n\n"
-            ."theorem {$theorem} : {$proposition} := by\n"
-            ."  intro {$intro}\n"
-            .$proof."\n"
-            ."end {$namespace}\n";
+            . $enumSource
+            . "namespace {$namespace}\n\n"
+            . "theorem {$theorem} : {$proposition} := by\n"
+            . "  intro {$intro}\n"
+            . $proof . "\n"
+            . "end {$namespace}\n";
 
         return new GeneratedObligation(
             module: $module,
@@ -189,11 +189,11 @@ final class LeanObligationGenerator
         }
 
         $cases = array_map(
-            static fn (string $variable): string => "cases {$variable}",
+            static fn(string $variable): string => "cases {$variable}",
             $enumVariables,
         );
 
-        return '  '.implode(' <;> ', $cases)." <;> (try simp_all) <;> first | omega | decide | contradiction\n";
+        return '  ' . implode(' <;> ', $cases) . " <;> (try simp_all) <;> first | omega | decide | contradiction\n";
     }
 
     /**
@@ -225,7 +225,7 @@ final class LeanObligationGenerator
     private function leanProposition(Expression $expression, array $names, array $enums): string
     {
         if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::And) {
-            return '('.$this->leanProposition($expression->left, $names, $enums).' ∧ '.$this->leanProposition($expression->right, $names, $enums).')';
+            return '(' . $this->leanProposition($expression->left, $names, $enums) . ' ∧ ' . $this->leanProposition($expression->right, $names, $enums) . ')';
         }
 
         if ($expression instanceof BooleanLiteral) {
@@ -233,11 +233,11 @@ final class LeanObligationGenerator
         }
 
         if ($expression instanceof VariableReference && $expression->type === ExpressionType::Boolean) {
-            return '('.$this->leanVariable($expression, $names).' = true)';
+            return '(' . $this->leanVariable($expression, $names) . ' = true)';
         }
 
         if ($expression instanceof MatchExpression) {
-            return '('.$this->leanMatch($expression, $names, $enums, 'boolean').')';
+            return '(' . $this->leanMatch($expression, $names, $enums, 'boolean') . ')';
         }
 
         if ($expression instanceof BinaryExpression) {
@@ -268,7 +268,7 @@ final class LeanObligationGenerator
             return "({$left} {$operator} {$right})";
         }
 
-        throw new InvalidArgumentException('Expected a Boolean proposition, got '.get_class($expression).'.');
+        throw new InvalidArgumentException('Expected a Boolean proposition, got ' . get_class($expression) . '.');
     }
 
     /**
@@ -286,7 +286,7 @@ final class LeanObligationGenerator
         }
 
         if ($expression instanceof MatchExpression) {
-            return '('.$this->leanMatch($expression, $names, $enums, 'integer').')';
+            return '(' . $this->leanMatch($expression, $names, $enums, 'integer') . ')';
         }
 
         if ($expression instanceof BinaryExpression && in_array($expression->operator, [BinaryOperator::Add, BinaryOperator::Subtract], true)) {
@@ -297,7 +297,7 @@ final class LeanObligationGenerator
             return "({$left} {$operator} {$right})";
         }
 
-        throw new InvalidArgumentException('Expected an integer expression, got '.get_class($expression).'.');
+        throw new InvalidArgumentException('Expected an integer expression, got ' . get_class($expression) . '.');
     }
 
     /**
@@ -315,10 +315,10 @@ final class LeanObligationGenerator
         }
 
         if ($expression instanceof MatchExpression) {
-            return '('.$this->leanMatch($expression, $names, $enums, 'enum').')';
+            return '(' . $this->leanMatch($expression, $names, $enums, 'enum') . ')';
         }
 
-        throw new InvalidArgumentException('Expected a finite enum expression, got '.get_class($expression).'.');
+        throw new InvalidArgumentException('Expected a finite enum expression, got ' . get_class($expression) . '.');
     }
 
     /**
@@ -342,11 +342,11 @@ final class LeanObligationGenerator
             };
 
             foreach ($arm->cases as $case) {
-                $branches[] = '    | '.$enum->leanConstructor($case->caseName).' => '.$rendered;
+                $branches[] = '    | ' . $enum->leanConstructor($case->caseName) . ' => ' . $rendered;
             }
         }
 
-        return "match {$subject} with\n".implode("\n", $branches);
+        return "match {$subject} with\n" . implode("\n", $branches);
     }
 
     /**

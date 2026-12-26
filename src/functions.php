@@ -36,7 +36,7 @@ function pestFormalTestCall(mixed $test): TestCall
     return $test;
 }
 
-if (! function_exists(__NAMESPACE__.'\prove')) {
+if (! function_exists(__NAMESPACE__ . '\prove')) {
     /**
      * Registers a Pest test that verifies a named Lean theorem.
      *
@@ -58,7 +58,7 @@ if (! function_exists(__NAMESPACE__.'\prove')) {
 }
 
 
-if (! function_exists(__NAMESPACE__.'\contract')) {
+if (! function_exists(__NAMESPACE__ . '\contract')) {
     /**
      * Declares a method contract from Pest. Clauses are combined with optional
      * Requires/Ensures attributes on the method when discover() is called.
@@ -72,7 +72,7 @@ if (! function_exists(__NAMESPACE__.'\contract')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\domainContract')) {
+if (! function_exists(__NAMESPACE__ . '\domainContract')) {
     /**
      * Registers a Pest test that validates domain contract attributes before
      * invoking Lean. Invalid fields, enum cases and operand types fail with
@@ -88,7 +88,7 @@ if (! function_exists(__NAMESPACE__.'\domainContract')) {
 
         $test = \test("Domain contract {$class}::{$method}", function () use ($resolver, $class, $method): void {
             $report = $resolver->validateMethod($class, $method);
-            fwrite(STDOUT, $report->describe().PHP_EOL);
+            fwrite(STDOUT, $report->describe() . PHP_EOL);
 
             if (! $report->isValid()) {
                 throw new DomainContractViolation($report);
@@ -101,7 +101,7 @@ if (! function_exists(__NAMESPACE__.'\domainContract')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\integer')) {
+if (! function_exists(__NAMESPACE__ . '\integer')) {
     /**
      * Declares an unbounded mathematical integer variable for forAll().
      * @api
@@ -112,7 +112,7 @@ if (! function_exists(__NAMESPACE__.'\integer')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\finiteEnum')) {
+if (! function_exists(__NAMESPACE__ . '\finiteEnum')) {
     /**
      * Declares a variable ranging over every case of a finite PHP enum.
      * @api
@@ -123,7 +123,7 @@ if (! function_exists(__NAMESPACE__.'\finiteEnum')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\boolean')) {
+if (! function_exists(__NAMESPACE__ . '\boolean')) {
     /**
      * Declares a Boolean variable for forAll().
      * @api
@@ -134,7 +134,7 @@ if (! function_exists(__NAMESPACE__.'\boolean')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\conform')) {
+if (! function_exists(__NAMESPACE__ . '\conform')) {
     /**
      * Registers a Pest test that replays exported scenarios against an
      * independent PHP implementation. The conformance summary is printed
@@ -152,7 +152,7 @@ if (! function_exists(__NAMESPACE__.'\conform')) {
     ): TestCall {
         $test = \test("Conformance {$name}", function () use ($fixture, $implementation, $fixturePath, $replayCommand): void {
             $report = (new ScenarioConformanceRunner($replayCommand))->run($fixture, $implementation, $fixturePath);
-            fwrite(STDOUT, $report->summary().PHP_EOL);
+            fwrite(STDOUT, $report->summary() . PHP_EOL);
 
             if (! $report->isSuccessful()) {
                 throw new ConformanceFailed($report);
@@ -165,7 +165,7 @@ if (! function_exists(__NAMESPACE__.'\conform')) {
     }
 }
 
-if (! function_exists(__NAMESPACE__.'\counterexample')) {
+if (! function_exists(__NAMESPACE__ . '\counterexample')) {
     /**
      * Registers a Pest test that independently replays and minimizes a witness.
      * The test passes only when the witness is fresh and replays as a model
@@ -184,7 +184,7 @@ if (! function_exists(__NAMESPACE__.'\counterexample')) {
         ?string $replayCommand = null,
     ): TestCall {
         $test = \test("Counterexample {$name}", function () use ($property, $witness, $phpPredicate, $budget, $replayCommand): void {
-            $result = (new CounterexampleReplay)->replay(
+            $result = (new CounterexampleReplay())->replay(
                 $property,
                 $witness,
                 $phpPredicate,
@@ -192,7 +192,7 @@ if (! function_exists(__NAMESPACE__.'\counterexample')) {
                 $replayCommand,
             );
 
-            fwrite(STDOUT, $result->describe().PHP_EOL);
+            fwrite(STDOUT, $result->describe() . PHP_EOL);
 
             if (! $result->isRefuted()) {
                 throw new CounterexampleReplayFailed($result);

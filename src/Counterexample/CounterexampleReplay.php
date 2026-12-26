@@ -25,8 +25,8 @@ use Pest\Formal\Witness\Witness;
 final readonly class CounterexampleReplay
 {
     public function __construct(
-        private DeclaredSemantics $semantics = new DeclaredSemantics,
-        private WitnessMinimizer $minimizer = new WitnessMinimizer,
+        private DeclaredSemantics $semantics = new DeclaredSemantics(),
+        private WitnessMinimizer $minimizer = new WitnessMinimizer(),
     ) {}
 
     /**
@@ -105,7 +105,7 @@ final readonly class CounterexampleReplay
                 $minimization = $this->minimizer->minimize(
                     $property,
                     $witness,
-                    $budget ?? new MinimizationBudget,
+                    $budget ?? new MinimizationBudget(),
                     $preserve,
                 );
                 $minimized = $minimization->minimized;

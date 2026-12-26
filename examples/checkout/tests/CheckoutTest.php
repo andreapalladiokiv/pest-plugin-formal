@@ -39,7 +39,7 @@ beforeEach(function (): void {
 
 function checkoutBaseDirectory(string $name): string
 {
-    $directory = __DIR__.'/../build/'.$name;
+    $directory = __DIR__ . '/../build/' . $name;
 
     if (! is_dir($directory) && ! mkdir($directory, 0o777, true) && ! is_dir($directory)) {
         throw new RuntimeException("Unable to create {$directory}");
@@ -73,24 +73,22 @@ function checkoutSafetySpecification(bool $bounded): ArithmeticSafetySpecificati
 {
     $bindings = checkoutDecimalBindings();
     $assumption = $bounded
-        ? (new PropertyParser)->parse(
+        ? (new PropertyParser())->parse(
             'bounded checkout discount inputs',
             $bindings,
-            fn ($subtotalMinor, $percentBasisPoints) =>
-                0 <= $subtotalMinor
+            fn($subtotalMinor, $percentBasisPoints)
+                => 0 <= $subtotalMinor
                 && $subtotalMinor <= 1000000000
                 && 0 <= $percentBasisPoints
-                && $percentBasisPoints <= 10000
-            ,
-            fn ($subtotalMinor, $percentBasisPoints) => true,
+                && $percentBasisPoints <= 10000,
+            fn($subtotalMinor, $percentBasisPoints) => true,
         )->assumption
-        : (new PropertyParser)->parse(
+        : (new PropertyParser())->parse(
             'unbounded checkout discount inputs',
             $bindings,
-            fn ($subtotalMinor, $percentBasisPoints) =>
-                0 <= $subtotalMinor && 0 <= $percentBasisPoints
-            ,
-            fn ($subtotalMinor, $percentBasisPoints) => true,
+            fn($subtotalMinor, $percentBasisPoints)
+                => 0 <= $subtotalMinor && 0 <= $percentBasisPoints,
+            fn($subtotalMinor, $percentBasisPoints) => true,
         )->assumption;
 
     return new ArithmeticSafetySpecification(
@@ -101,17 +99,17 @@ function checkoutSafetySpecification(bool $bounded): ArithmeticSafetySpecificati
     );
 }
 
-$splitProperty = require __DIR__.'/../properties/split.php';
-$splitWitness = Witness::fromJson((string) file_get_contents(__DIR__.'/../witness.json'), $splitProperty);
-$buggySplitPredicate = require __DIR__.'/../predicates/split.php';
+$splitProperty = require __DIR__ . '/../properties/split.php';
+$splitWitness = Witness::fromJson((string) file_get_contents(__DIR__ . '/../witness.json'), $splitProperty);
+$buggySplitPredicate = require __DIR__ . '/../predicates/split.php';
 
 $counterexampleReplayCommand = sprintf(
     '%s %s replay --spec=%s --witness=%s --php=%s --budget=200',
     escapeshellarg(PHP_BINARY),
-    escapeshellarg(__DIR__.'/../vendor/bin/pest-formal'),
-    escapeshellarg(__DIR__.'/../properties/split.php'),
-    escapeshellarg(__DIR__.'/../witness.json'),
-    escapeshellarg(__DIR__.'/../predicates/split.php'),
+    escapeshellarg(__DIR__ . '/../vendor/bin/pest-formal'),
+    escapeshellarg(__DIR__ . '/../properties/split.php'),
+    escapeshellarg(__DIR__ . '/../witness.json'),
+    escapeshellarg(__DIR__ . '/../predicates/split.php'),
 );
 
 counterexample(
@@ -129,13 +127,13 @@ prove('discount plus payable reconstructs the subtotal')
         discount: integer(),
     )
     ->assuming(
-        fn ($subtotal, $discount) =>
-            0 <= $discount && $discount <= $subtotal
+        fn($subtotal, $discount)
+            => 0 <= $discount && $discount <= $subtotal,
     )
     ->that(
-        fn ($subtotal, $discount) =>
-            $discount + ($subtotal - $discount) === $subtotal
-            && 0 <= $subtotal - $discount
+        fn($subtotal, $discount)
+            => $discount + ($subtotal - $discount) === $subtotal
+            && 0 <= $subtotal - $discount,
     );
 
 prove('a non-negative split keeps both shares bounded')
@@ -144,16 +142,16 @@ prove('a non-negative split keeps both shares bounded')
         first: integer(),
     )
     ->assuming(
-        fn ($total, $first) =>
-            0 <= $first && $first <= $total
+        fn($total, $first)
+            => 0 <= $first && $first <= $total,
     )
     ->that(
-        fn ($total, $first) =>
-            0 <= $total - $first && $first <= $total
+        fn($total, $first)
+            => 0 <= $total - $first && $first <= $total,
     );
 
 it('discovers attributes and pest-declared checkout contracts', function (): void {
-    $attributeContract = (new Pest\Formal\Contract\MethodContractDiscovery)
+    $attributeContract = (new Pest\Formal\Contract\MethodContractDiscovery())
         ->discover(CheckoutCalculator::class, 'discountMinor');
     expect($attributeContract->sources)->toBe([Pest\Formal\Contract\ContractSource::Attribute]);
     expect($attributeContract->requires)->toHaveCount(3);
@@ -161,12 +159,12 @@ it('discovers attributes and pest-declared checkout contracts', function (): voi
 
     $pestContract = contract(CheckoutCalculator::class, 'payableAfterDiscount')
         ->requires(
-            fn ($subtotalMinor, $discountMinor) =>
-                0 <= $discountMinor && $discountMinor <= $subtotalMinor
+            fn($subtotalMinor, $discountMinor)
+                => 0 <= $discountMinor && $discountMinor <= $subtotalMinor,
         )
         ->ensures(
-            fn ($result, $subtotalMinor, $discountMinor) =>
-                $result === $subtotalMinor - $discountMinor
+            fn($result, $subtotalMinor, $discountMinor)
+                => $result === $subtotalMinor - $discountMinor,
         )
         ->discover();
 
@@ -176,7 +174,7 @@ it('discovers attributes and pest-declared checkout contracts', function (): voi
 });
 
 it('verifies range and divisor safety obligations and exhibits real PHP multiplication overflow', function (): void {
-    $safe = (new ArithmeticSafetyVerifier)->verify(
+    $safe = (new ArithmeticSafetyVerifier())->verify(
         checkoutSafetySpecification(true),
         temporaryBaseDirectory: checkoutBaseDirectory('arithmetic-safe'),
     );
@@ -186,7 +184,7 @@ it('verifies range and divisor safety obligations and exhibits real PHP multipli
     expect($safe->describe())->toContain('model-only')
         ->toContain('intdiv(($subtotalMinor * $percentBasisPoints), 10000)');
 
-    $unsafe = (new ArithmeticSafetyVerifier)->verify(
+    $unsafe = (new ArithmeticSafetyVerifier())->verify(
         checkoutSafetySpecification(false),
         temporaryBaseDirectory: checkoutBaseDirectory('arithmetic-unsafe'),
     );
@@ -195,18 +193,18 @@ it('verifies range and divisor safety obligations and exhibits real PHP multipli
     expect($unsafe->divisorResults()[0]->isVerified())->toBeTrue();
     expect($unsafe->status()->value)->not->toBe('verified');
 
-    $model = new PhpArithmeticModel;
+    $model = new PhpArithmeticModel();
     expect($model->evaluate(ArithmeticOperation::Multiply, PHP_INT_MAX, 10000)->isOverflow())->toBeTrue();
 
-    $calculator = new CheckoutCalculator;
+    $calculator = new CheckoutCalculator();
     expect($calculator->discountMinor(1_000_000_000, 10000))->toBe(1_000_000_000);
-    expect(fn () => $calculator->discountMinor(PHP_INT_MAX, 10000))->toThrow(TypeError::class);
+    expect(fn() => $calculator->discountMinor(PHP_INT_MAX, 10000))->toThrow(TypeError::class);
 });
 
 it('finds, replays and minimizes the buggy splitter counterexample and tests declared semantics in PHP', function (): void {
-    $property = require __DIR__.'/../properties/split.php';
+    $property = require __DIR__ . '/../properties/split.php';
     $limits = new SearchLimits(integerMin: 0, integerMax: 4, maxAssignments: 1000);
-    $search = (new BoundedCounterexampleSearch)->search($property, $limits);
+    $search = (new BoundedCounterexampleSearch())->search($property, $limits);
 
     expect($search->isRefuted())->toBeTrue();
     expect($search->isProven())->toBeFalse();
@@ -214,9 +212,9 @@ it('finds, replays and minimizes the buggy splitter counterexample and tests dec
     expect($search->witness()?->values())->toBe(['total' => 1, 'first' => 0, 'second' => 0]);
 
     $witness = $search->witness();
-    $buggyPredicate = require __DIR__.'/../predicates/split.php';
-    $correctPredicate = require __DIR__.'/../predicates/correct-split.php';
-    $replay = new CounterexampleReplay;
+    $buggyPredicate = require __DIR__ . '/../predicates/split.php';
+    $correctPredicate = require __DIR__ . '/../predicates/correct-split.php';
+    $replay = new CounterexampleReplay();
 
     $buggy = $replay->replay($property, $witness, $buggyPredicate, new MinimizationBudget(200), 'replay-test');
     expect($buggy->status)->toBe(CounterexampleReplayStatus::Refuted);
@@ -260,7 +258,7 @@ it('finds, replays and minimizes the buggy splitter counterexample and tests dec
     expect($correctPredicate(3, 1, 1))->toBeTrue();
 
     foreach (range(0, 12) as $total) {
-        [$first, $second] = (new PaymentSplitter)->split($total);
+        [$first, $second] = (new PaymentSplitter())->split($total);
         expect($first)->toBeGreaterThanOrEqual(0);
         expect($second)->toBeGreaterThanOrEqual(0);
         expect($first + $second)->toBe($total);
@@ -268,11 +266,11 @@ it('finds, replays and minimizes the buggy splitter counterexample and tests dec
     }
 
     foreach ([1, 3, 5, 7] as $oddTotal) {
-        [$first, $second] = (new BuggyRoundingSplitter)->split($oddTotal);
+        [$first, $second] = (new BuggyRoundingSplitter())->split($oddTotal);
         expect($first + $second)->toBe($oddTotal - 1);
     }
 
-    $quote = (new CheckoutCalculator)->quote(
+    $quote = (new CheckoutCalculator())->quote(
         subtotalMinor: 10000,
         coupon: new Coupon('SAVE15', 1500),
         taxBasisPoints: 825,
@@ -286,15 +284,15 @@ it('finds, replays and minimizes the buggy splitter counterexample and tests dec
 
     $process = new Process([
         PHP_BINARY,
-        __DIR__.'/../vendor/bin/pest-formal',
+        __DIR__ . '/../vendor/bin/pest-formal',
         'replay',
-        '--spec='.__DIR__.'/../properties/split.php',
-        '--witness='.__DIR__.'/../witness.json',
-        '--php='.__DIR__.'/../predicates/split.php',
+        '--spec=' . __DIR__ . '/../properties/split.php',
+        '--witness=' . __DIR__ . '/../witness.json',
+        '--php=' . __DIR__ . '/../predicates/split.php',
         '--budget=200',
-    ], __DIR__.'/..');
+    ], __DIR__ . '/..');
     $process->run();
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Status: refuted');
     expect($output)->toContain('Minimized: {"total":1,"first":0,"second":0}');

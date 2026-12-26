@@ -70,9 +70,9 @@ function examplesComposerContentHash(string $composerJson): string
  */
 function examplesLockValidationErrors(string $root, string $name): array
 {
-    $example = $root.'/examples/'.$name;
-    $composerFile = $example.'/composer.json';
-    $lockFile = $example.'/composer.lock';
+    $example = $root . '/examples/' . $name;
+    $composerFile = $example . '/composer.json';
+    $lockFile = $example . '/composer.lock';
 
     if (! is_file($composerFile) || ! is_file($lockFile)) {
         return ["{$name} is missing composer.json or composer.lock"];
@@ -120,7 +120,7 @@ function examplesLockValidationErrors(string $root, string $name): array
         $errors[] = "{$name} lock plugin dist reference is not a 40-hex hash: {$reference}";
     }
 
-    $rootComposer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $rootComposer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
     $rootComposer['license'] = (array) $rootComposer['license'];
 
     foreach ($rootComposer['scripts'] ?? [] as $scriptName => $script) {
@@ -167,9 +167,9 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
     $root = Tools::root();
     $process = Tools::run([
         PHP_BINARY,
-        $root.'/scripts/verify-examples.php',
+        $root . '/scripts/verify-examples.php',
     ], $root, 60);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     foreach (['manual', 'refund', 'ledger', 'checkout', 'orders'] as $name) {
@@ -177,7 +177,7 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
     }
     expect($output)->toContain('Example metadata validation passed.');
 
-    $readme = (string) file_get_contents($root.'/README.md');
+    $readme = (string) file_get_contents($root . '/README.md');
     expect($readme)->toContain('## Examples')
         ->toContain('examples/manual/')
         ->toContain('examples/refund/')
@@ -190,47 +190,47 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
         ->toContain('docs/expressions.md');
 
     foreach (['refund', 'ledger', 'checkout', 'orders'] as $name) {
-        $example = $root.'/examples/'.$name;
-        expect(is_file($example.'/composer.json'))->toBeTrue($name);
-        expect(is_file($example.'/composer.lock'))->toBeTrue($name);
-        expect(is_file($example.'/README.md'))->toBeTrue($name);
-        expect(glob($example.'/tests/*Test.php') ?: [])->not->toBeEmpty($name);
+        $example = $root . '/examples/' . $name;
+        expect(is_file($example . '/composer.json'))->toBeTrue($name);
+        expect(is_file($example . '/composer.lock'))->toBeTrue($name);
+        expect(is_file($example . '/README.md'))->toBeTrue($name);
+        expect(glob($example . '/tests/*Test.php') ?: [])->not->toBeEmpty($name);
 
-        $composer = json_decode((string) file_get_contents($example.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $composer = json_decode((string) file_get_contents($example . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         expect($composer['require']['sanchous98/pest-plugin-formal'])->toBe('1.0.0', $name);
         expect($composer['require']['pestphp/pest'])->toBe('~5.4.0', $name);
 
         expect(examplesLockValidationErrors($root, $name))->toBe([], $name);
     }
 
-    $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
     foreach (['/examples/ledger', '/examples/checkout', '/examples/orders'] as $excluded) {
         expect($composer['archive']['exclude'] ?? [])->toContain($excluded);
     }
     expect($composer['scripts']['validate:examples'] ?? '')->toContain('scripts/verify-examples.php --run --clean');
 
-    $attributes = (string) file_get_contents($root.'/.gitattributes');
+    $attributes = (string) file_get_contents($root . '/.gitattributes');
     foreach (['/examples/ledger export-ignore', '/examples/checkout export-ignore', '/examples/orders export-ignore'] as $line) {
         expect($attributes)->toContain($line);
     }
 
-    $releaseValidation = (string) file_get_contents($root.'/fixtures/release-1.0/validate.php');
+    $releaseValidation = (string) file_get_contents($root . '/fixtures/release-1.0/validate.php');
     foreach (['examples/ledger/', 'examples/checkout/', 'examples/orders/'] as $prefix) {
         expect($releaseValidation)->toContain($prefix);
     }
 
-    $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
+    $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
     expect($workflow)->toContain('  examples:')
         ->toContain('php scripts/verify-examples.php --run --clean')
         ->toContain('--project=examples/ledger');
 
-    $manual = (string) file_get_contents($root.'/docs/manual.md');
+    $manual = (string) file_get_contents($root . '/docs/manual.md');
     expect($manual)->toContain('examples/ledger')
         ->toContain('scripts/verify-examples.php')
         ->toContain('examples/manual')
         ->toContain('repository-only');
 
-    $script = (string) file_get_contents($root.'/scripts/verify-examples.php');
+    $script = (string) file_get_contents($root . '/scripts/verify-examples.php');
     expect($script)
         ->toContain("getenv('FORMAL_COMPOSER')")
         ->toContain("getenv('COMPOSER_BINARY')")
@@ -244,11 +244,11 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
 it('validates lock metadata without the referenced commit in a squashed history', function (): void {
     $root = Tools::root();
     $fixture = Tools::buildDirectory('examples-squash-lock');
-    Tools::ensureDirectory($fixture.'/examples/refund');
-    copy($root.'/composer.json', $fixture.'/composer.json');
-    copy($root.'/examples/refund/composer.json', $fixture.'/examples/refund/composer.json');
+    Tools::ensureDirectory($fixture . '/examples/refund');
+    copy($root . '/composer.json', $fixture . '/composer.json');
+    copy($root . '/examples/refund/composer.json', $fixture . '/examples/refund/composer.json');
 
-    $lock = json_decode((string) file_get_contents($root.'/examples/refund/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+    $lock = json_decode((string) file_get_contents($root . '/examples/refund/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
     $reference = null;
 
     foreach ([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])] as $package) {
@@ -260,7 +260,7 @@ it('validates lock metadata without the referenced commit in a squashed history'
     expect($reference)->toBeString();
     expect($reference)->toMatch('/^[0-9a-f]{40}$/');
 
-    file_put_contents($fixture.'/examples/refund/composer.lock', json_encode($lock, JSON_THROW_ON_ERROR));
+    file_put_contents($fixture . '/examples/refund/composer.lock', json_encode($lock, JSON_THROW_ON_ERROR));
 
     foreach ([
         ['git', 'init', '-q'],
@@ -268,17 +268,17 @@ it('validates lock metadata without the referenced commit in a squashed history'
         ['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'squash merge without referenced commit'],
     ] as $command) {
         $git = Tools::run($command, $fixture, 30);
-        expect($git->getExitCode())->toBe(0, $git->getOutput().$git->getErrorOutput());
+        expect($git->getExitCode())->toBe(0, $git->getOutput() . $git->getErrorOutput());
     }
 
-    $missing = Tools::run(['git', 'cat-file', '-e', (string) $reference.'^{commit}'], $fixture, 30);
+    $missing = Tools::run(['git', 'cat-file', '-e', (string) $reference . '^{commit}'], $fixture, 30);
     expect($missing->getExitCode())->not->toBe(0);
 
     expect(examplesLockValidationErrors($fixture, 'refund'))->toBe([]);
 
     $stale = $lock;
     $stale['content-hash'] = str_repeat('0', 32);
-    file_put_contents($fixture.'/examples/refund/composer.lock', json_encode($stale, JSON_THROW_ON_ERROR));
+    file_put_contents($fixture . '/examples/refund/composer.lock', json_encode($stale, JSON_THROW_ON_ERROR));
     expect(examplesLockValidationErrors($fixture, 'refund'))->not->toBe([]);
 });
 
@@ -290,13 +290,13 @@ it('keeps standalone example replay scripts from falling back to the repository 
         'ledger' => ['replay-ledger.php', 'src', 'histories'],
         'orders' => ['replay-orders.php', 'src', 'scenarios'],
     ] as $name => $entries) {
-        $copy = $root.'/build/root-fallback-'.$name;
+        $copy = $root . '/build/root-fallback-' . $name;
         Tools::removeDirectory($copy);
         Tools::ensureDirectory($copy);
 
         foreach ($entries as $entry) {
-            $source = $root.'/examples/'.$name.'/'.$entry;
-            $target = $copy.'/'.$entry;
+            $source = $root . '/examples/' . $name . '/' . $entry;
+            $target = $copy . '/' . $entry;
 
             if (is_dir($source)) {
                 Tools::copyDirectory($source, $target);
@@ -305,7 +305,7 @@ it('keeps standalone example replay scripts from falling back to the repository 
             }
         }
 
-        $script = $copy.'/'.$entries[0];
+        $script = $copy . '/' . $entries[0];
         $arguments = $name === 'orders'
             ? ['--fixture=scenarios/order-lifecycle.json', '--variant=correct']
             : ($name === 'ledger'
@@ -313,7 +313,7 @@ it('keeps standalone example replay scripts from falling back to the repository 
                 : ['--history=histories/duplicate-failing.json', '--variant=correct']);
 
         $process = Tools::run([PHP_BINARY, $script, ...$arguments], $copy, 60);
-        $output = $process->getOutput().$process->getErrorOutput();
+        $output = $process->getOutput() . $process->getErrorOutput();
 
         expect($process->getExitCode())->toBe(2, "{$name}: {$output}");
         expect($output)->toContain('Unable to locate Composer autoloader. Run composer install first.');
@@ -339,10 +339,10 @@ it('ships the documented example proof and mutation files', function (): void {
         'examples/orders/scenarios/order-lifecycle.json',
         'examples/orders/replay-orders.php',
     ] as $file) {
-        expect(is_file($root.'/'.$file))->toBeTrue($file);
+        expect(is_file($root . '/' . $file))->toBeTrue($file);
     }
 
-    $witness = json_decode((string) file_get_contents($root.'/examples/checkout/witness.json'), true, 512, JSON_THROW_ON_ERROR);
+    $witness = json_decode((string) file_get_contents($root . '/examples/checkout/witness.json'), true, 512, JSON_THROW_ON_ERROR);
     expect($witness['format'])->toBe('pest-formal-witness');
     expect($witness['assignments'])->toBe([
         ['name' => 'total', 'type' => 'integer', 'value' => '1'],
@@ -353,16 +353,16 @@ it('ships the documented example proof and mutation files', function (): void {
 
 it('skips repository-only example validation cleanly in an installed distribution layout', function (): void {
     $fixture = Tools::buildDirectory('examples-dist-layout');
-    Tools::ensureDirectory($fixture.'/scripts');
-    copy(Tools::root().'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
+    Tools::ensureDirectory($fixture . '/scripts');
+    copy(Tools::root() . '/scripts/verify-examples.php', $fixture . '/scripts/verify-examples.php');
 
     $process = Tools::run([
         PHP_BINARY,
-        $fixture.'/scripts/verify-examples.php',
+        $fixture . '/scripts/verify-examples.php',
         '--run',
         '--clean',
     ], $fixture, 60);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('repository-only validation skipped for installed distribution');
@@ -371,16 +371,16 @@ it('skips repository-only example validation cleanly in an installed distributio
 it('fails explicitly when git ls-files cannot verify tracked example artifacts', function (): void {
     $root = Tools::root();
     $bin = Tools::buildDirectory('examples-fake-git');
-    file_put_contents($bin.'/git', "#!/bin/sh\necho 'fatal: not a git repository' >&2\nexit 128\n");
-    chmod($bin.'/git', 0o755);
+    file_put_contents($bin . '/git', "#!/bin/sh\necho 'fatal: not a git repository' >&2\nexit 128\n");
+    chmod($bin . '/git', 0o755);
 
     $process = Tools::run([
         PHP_BINARY,
-        $root.'/scripts/verify-examples.php',
+        $root . '/scripts/verify-examples.php',
         '--only=manual',
     ], $root, 60, ['PATH' => $bin]);
 
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('Unable to verify tracked artifacts for examples/manual with git ls-files (exit 128)')
@@ -390,16 +390,16 @@ it('fails explicitly when git ls-files cannot verify tracked example artifacts',
 it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for examples', function (): void {
     $root = Tools::root();
     $fixture = Tools::buildDirectory('examples-env-fixture');
-    $example = $fixture.'/examples/refund';
-    Tools::ensureDirectory($example.'/tests');
-    Tools::ensureDirectory($example.'/histories');
-    Tools::ensureDirectory($example.'/vendor/bin');
-    Tools::ensureDirectory($fixture.'/fake-bin');
-    Tools::ensureDirectory($fixture.'/tmp');
-    Tools::ensureDirectory($fixture.'/scripts');
+    $example = $fixture . '/examples/refund';
+    Tools::ensureDirectory($example . '/tests');
+    Tools::ensureDirectory($example . '/histories');
+    Tools::ensureDirectory($example . '/vendor/bin');
+    Tools::ensureDirectory($fixture . '/fake-bin');
+    Tools::ensureDirectory($fixture . '/tmp');
+    Tools::ensureDirectory($fixture . '/scripts');
 
-    symlink($root.'/vendor', $fixture.'/vendor');
-    copy($root.'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
+    symlink($root . '/vendor', $fixture . '/vendor');
+    copy($root . '/scripts/verify-examples.php', $fixture . '/scripts/verify-examples.php');
 
     $composerJson = [
         'name' => 'pest-formal/refund-example',
@@ -418,8 +418,8 @@ it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for e
         ]],
     ];
     $composerJsonContents = json_encode($composerJson, JSON_THROW_ON_ERROR);
-    file_put_contents($example.'/composer.json', $composerJsonContents);
-    file_put_contents($example.'/composer.lock', json_encode([
+    file_put_contents($example . '/composer.json', $composerJsonContents);
+    file_put_contents($example . '/composer.lock', json_encode([
         'content-hash' => examplesComposerContentHash($composerJsonContents),
         'packages' => [[
             'name' => 'sanchous98/pest-plugin-formal',
@@ -433,10 +433,10 @@ it('resolves Composer via COMPOSER_BINARY and sanitizes child environments for e
         ]],
         'packages-dev' => [],
     ], JSON_THROW_ON_ERROR));
-    file_put_contents($example.'/README.md', "Run composer install then vendor/bin/pest.\n");
-    file_put_contents($example.'/tests/RefundTest.php', "<?php\n");
-    file_put_contents($example.'/histories/duplicate-failing.json', "{}\n");
-    file_put_contents($example.'/replay-history.php', <<<'PHP'
+    file_put_contents($example . '/README.md', "Run composer install then vendor/bin/pest.\n");
+    file_put_contents($example . '/tests/RefundTest.php', "<?php\n");
+    file_put_contents($example . '/histories/duplicate-failing.json', "{}\n");
+    file_put_contents($example . '/replay-history.php', <<<'PHP'
 <?php
 
 declare(strict_types=1);
@@ -458,25 +458,25 @@ echo "Divergence reproduced\n";
 exit(1);
 
 PHP);
-    file_put_contents($example.'/vendor/bin/pest', "<?php echo \"Tests: 1 passed\\n\";\n");
-    file_put_contents($example.'/vendor/bin/pest-formal', "<?php exit(0);\n");
-    file_put_contents($example.'/vendor/pest-plugins.json', json_encode([\Pest\Formal\Plugin::class], JSON_THROW_ON_ERROR));
+    file_put_contents($example . '/vendor/bin/pest', "<?php echo \"Tests: 1 passed\\n\";\n");
+    file_put_contents($example . '/vendor/bin/pest-formal', "<?php exit(0);\n");
+    file_put_contents($example . '/vendor/pest-plugins.json', json_encode([\Pest\Formal\Plugin::class], JSON_THROW_ON_ERROR));
 
-    file_put_contents($fixture.'/fake-bin/git', "#!/bin/sh\nexit 0\n");
-    chmod($fixture.'/fake-bin/git', 0o755);
+    file_put_contents($fixture . '/fake-bin/git', "#!/bin/sh\nexit 0\n");
+    chmod($fixture . '/fake-bin/git', 0o755);
 
-    $observedEnvironment = $fixture.'/observed-environment.json';
-    $fakeComposer = $fixture.'/fake-composer.php';
-    file_put_contents($fakeComposer, '#!'.PHP_BINARY."\n<?php\nfile_put_contents(".var_export($observedEnvironment, true).", json_encode(getenv(), JSON_THROW_ON_ERROR));\n");
+    $observedEnvironment = $fixture . '/observed-environment.json';
+    $fakeComposer = $fixture . '/fake-composer.php';
+    file_put_contents($fakeComposer, '#!' . PHP_BINARY . "\n<?php\nfile_put_contents(" . var_export($observedEnvironment, true) . ", json_encode(getenv(), JSON_THROW_ON_ERROR));\n");
     chmod($fakeComposer, 0o755);
 
-    $testPath = $fixture.'/fake-bin:'.(getenv('PATH') ?: '/usr/bin:/bin');
-    $testHome = $fixture.'/home';
+    $testPath = $fixture . '/fake-bin:' . (getenv('PATH') ?: '/usr/bin:/bin');
+    $testHome = $fixture . '/home';
     Tools::ensureDirectory($testHome);
 
     $process = Tools::run([
         PHP_BINARY,
-        $fixture.'/scripts/verify-examples.php',
+        $fixture . '/scripts/verify-examples.php',
         '--run',
         '--only=refund',
     ], $fixture, 60, [
@@ -488,10 +488,10 @@ PHP);
         'COMPOSER_HOME' => '/stale/composer-home',
         'PATH' => $testPath,
         'HOME' => $testHome,
-        'TMPDIR' => $fixture.'/tmp',
+        'TMPDIR' => $fixture . '/tmp',
     ]);
 
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('PASS examples/refund: replay variants')
         ->toContain('All selected examples passed.');
@@ -500,7 +500,7 @@ PHP);
     expect($observed)->toBeArray()
         ->toHaveKey('PATH', $testPath)
         ->toHaveKey('HOME', $testHome)
-        ->toHaveKey('TMPDIR', $fixture.'/tmp')
+        ->toHaveKey('TMPDIR', $fixture . '/tmp')
         ->not->toHaveKey('FORMAL_COMPOSER')
         ->not->toHaveKey('COMPOSER_BINARY')
         ->not->toHaveKey('COMPOSER_HOME')
@@ -512,13 +512,13 @@ PHP);
 it('fails clearly when no Composer executable can be resolved', function (): void {
     $root = Tools::root();
     $fixture = Tools::buildDirectory('examples-no-composer');
-    $example = $fixture.'/examples/refund';
-    Tools::ensureDirectory($example.'/tests');
-    Tools::ensureDirectory($example.'/histories');
-    Tools::ensureDirectory($fixture.'/fake-bin');
-    Tools::ensureDirectory($fixture.'/scripts');
-    symlink($root.'/vendor', $fixture.'/vendor');
-    copy($root.'/scripts/verify-examples.php', $fixture.'/scripts/verify-examples.php');
+    $example = $fixture . '/examples/refund';
+    Tools::ensureDirectory($example . '/tests');
+    Tools::ensureDirectory($example . '/histories');
+    Tools::ensureDirectory($fixture . '/fake-bin');
+    Tools::ensureDirectory($fixture . '/scripts');
+    symlink($root . '/vendor', $fixture . '/vendor');
+    copy($root . '/scripts/verify-examples.php', $fixture . '/scripts/verify-examples.php');
 
     $composerJsonContents = json_encode([
         'name' => 'pest-formal/refund-example',
@@ -536,8 +536,8 @@ it('fails clearly when no Composer executable can be resolved', function (): voi
             ],
         ]],
     ], JSON_THROW_ON_ERROR);
-    file_put_contents($example.'/composer.json', $composerJsonContents);
-    file_put_contents($example.'/composer.lock', json_encode([
+    file_put_contents($example . '/composer.json', $composerJsonContents);
+    file_put_contents($example . '/composer.lock', json_encode([
         'content-hash' => examplesComposerContentHash($composerJsonContents),
         'packages' => [[
             'name' => 'sanchous98/pest-plugin-formal',
@@ -551,25 +551,25 @@ it('fails clearly when no Composer executable can be resolved', function (): voi
         ]],
         'packages-dev' => [],
     ], JSON_THROW_ON_ERROR));
-    file_put_contents($example.'/README.md', "composer install\nvendor/bin/pest\n");
-    file_put_contents($example.'/tests/RefundTest.php', "<?php\n");
-    file_put_contents($example.'/histories/duplicate-failing.json', "{}\n");
-    file_put_contents($example.'/replay-history.php', "<?php\n");
-    file_put_contents($fixture.'/fake-bin/git', "#!/bin/sh\nexit 0\n");
-    chmod($fixture.'/fake-bin/git', 0o755);
+    file_put_contents($example . '/README.md', "composer install\nvendor/bin/pest\n");
+    file_put_contents($example . '/tests/RefundTest.php', "<?php\n");
+    file_put_contents($example . '/histories/duplicate-failing.json', "{}\n");
+    file_put_contents($example . '/replay-history.php', "<?php\n");
+    file_put_contents($fixture . '/fake-bin/git', "#!/bin/sh\nexit 0\n");
+    chmod($fixture . '/fake-bin/git', 0o755);
 
     $process = Tools::run([
         PHP_BINARY,
-        $fixture.'/scripts/verify-examples.php',
+        $fixture . '/scripts/verify-examples.php',
         '--run',
         '--only=refund',
     ], $fixture, 60, [
-        'PATH' => $fixture.'/fake-bin',
+        'PATH' => $fixture . '/fake-bin',
         'FORMAL_COMPOSER' => false,
         'COMPOSER_BINARY' => false,
     ]);
 
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('Example validation failed: Composer executable was not found.')

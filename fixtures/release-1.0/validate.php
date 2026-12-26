@@ -6,14 +6,14 @@ declare(strict_types=1);
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
-require_once dirname(__DIR__, 2).'/vendor/autoload.php';
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 const RELEASE_VERSION = '1.0.0';
 const RELEASE_PACKAGE = 'sanchous98/pest-plugin-formal';
 const MAX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 
 $root = dirname(__DIR__, 2);
-$workDirectory = $root.'/build/release-1.0';
+$workDirectory = $root . '/build/release-1.0';
 
 foreach ($argv as $argument) {
     if (str_starts_with($argument, '--work-dir=')) {
@@ -67,7 +67,7 @@ function copyExampleTree(string $source, string $destination): void
             continue;
         }
 
-        $target = $destination.'/'.$relative;
+        $target = $destination . '/' . $relative;
 
         if ($item->isDir()) {
             if (! is_dir($target)) {
@@ -139,10 +139,10 @@ function runCommand(array $command, string $cwd, int $timeout = 300, ?array $env
 function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array $environment = null): string
 {
     $process = runCommand($command, $cwd, $timeout, $environment);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     if ($process->getExitCode() !== 0) {
-        releaseFail('Command failed: '.implode(' ', $command)."\n".$output);
+        releaseFail('Command failed: ' . implode(' ', $command) . "\n" . $output);
     }
 
     return $output;
@@ -150,12 +150,12 @@ function requireSuccess(array $command, string $cwd, int $timeout = 300, ?array 
 
 function writeStableApiSmokeTest(string $project): void
 {
-    $directory = $project.'/tests';
+    $directory = $project . '/tests';
     if (! is_dir($directory) && ! mkdir($directory, 0o777, true) && ! is_dir($directory)) {
         releaseFail("Unable to create smoke test directory: {$directory}");
     }
 
-    file_put_contents($directory.'/ReleaseSmokeTest.php', <<<'PHP'
+    file_put_contents($directory . '/ReleaseSmokeTest.php', <<<'PHP'
 <?php
 
 declare(strict_types=1);
@@ -190,9 +190,9 @@ PHP);
 function writeReleaseComposerJson(string $project, array $repositories): void
 {
     file_put_contents(
-        $project.'/composer.json',
+        $project . '/composer.json',
         json_encode([
-            'name' => 'pest-formal/release-smoke-'.basename(dirname($project)),
+            'name' => 'pest-formal/release-smoke-' . basename(dirname($project)),
             'description' => 'Clean 1.0.0 release installation smoke fixture',
             'type' => 'project',
             'license' => 'MIT',
@@ -209,7 +209,7 @@ function writeReleaseComposerJson(string $project, array $repositories): void
                 'preferred-install' => 'dist',
                 'allow-plugins' => ['pestphp/pest-plugin' => true],
             ],
-        ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
+        ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n",
     );
 }
 
@@ -226,11 +226,11 @@ function inspectArchive(string $archive): void
     }
 
     $entries = [];
-    $developmentPath = '/home'.'/dev';
+    $developmentPath = '/home' . '/dev';
 
     try {
         $phar = new PharData($archive);
-        $prefix = 'phar://'.$archive.'/';
+        $prefix = 'phar://' . $archive . '/';
 
         foreach (new RecursiveIteratorIterator($phar) as $file) {
             $path = $file->getPathname();
@@ -321,7 +321,7 @@ function inspectArchive(string $archive): void
         }
 
         foreach ($forbiddenSegments as $segment) {
-            if (str_contains('/'.$entry, $segment)) {
+            if (str_contains('/' . $entry, $segment)) {
                 releaseFail("Dist archive contains excluded nested path: {$entry}");
             }
         }
@@ -342,8 +342,8 @@ function buildDistributionArchive(string $root, string $artifactDirectory): stri
         releaseFail('Unable to create artifact directory.');
     }
 
-    $baseName = 'sanchous98-pest-plugin-formal-'.RELEASE_VERSION;
-    $archive = $artifactDirectory.'/'.$baseName.'.zip';
+    $baseName = 'sanchous98-pest-plugin-formal-' . RELEASE_VERSION;
+    $archive = $artifactDirectory . '/' . $baseName . '.zip';
 
     if (is_file($archive)) {
         unlink($archive);
@@ -353,8 +353,8 @@ function buildDistributionArchive(string $root, string $artifactDirectory): stri
         ...composerCommand(),
         'archive',
         '--format=zip',
-        '--dir='.$artifactDirectory,
-        '--file='.$baseName,
+        '--dir=' . $artifactDirectory,
+        '--file=' . $baseName,
     ], $root, 180, ['COMPOSER_ROOT_VERSION' => RELEASE_VERSION]);
 
     if (! is_file($archive)) {
@@ -375,13 +375,13 @@ function installAndVerify(string $channel, string $project): void
         '--no-progress',
         '--prefer-dist',
     ], $project, 300);
-    $installOutput = $install->getOutput().$install->getErrorOutput();
+    $installOutput = $install->getOutput() . $install->getErrorOutput();
 
     if ($install->getExitCode() !== 0) {
         releaseFail("Composer install failed for {$channel}:\n{$installOutput}");
     }
 
-    $installed = json_decode((string) file_get_contents($project.'/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
+    $installed = json_decode((string) file_get_contents($project . '/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
     $packages = is_array($installed['packages'] ?? null) ? $installed['packages'] : $installed;
     $foundVersion = null;
 
@@ -392,10 +392,10 @@ function installAndVerify(string $channel, string $project): void
     }
 
     if ($foundVersion !== RELEASE_VERSION) {
-        releaseFail("Unexpected installed version for {$channel}: ".var_export($foundVersion, true));
+        releaseFail("Unexpected installed version for {$channel}: " . var_export($foundVersion, true));
     }
 
-    $packageRoot = $project.'/vendor/'.RELEASE_PACKAGE;
+    $packageRoot = $project . '/vendor/' . RELEASE_PACKAGE;
 
     foreach ([
         'src/Plugin.php',
@@ -405,16 +405,16 @@ function installAndVerify(string $channel, string $project): void
         'lean/Formal/SelfVerificationFixture.lean',
         'fixtures/php-semantics/arithmetic-probe.php',
     ] as $requiredFile) {
-        if (! is_file($packageRoot.'/'.$requiredFile)) {
+        if (! is_file($packageRoot . '/' . $requiredFile)) {
             releaseFail("Installed package is missing required runtime file: {$requiredFile} ({$channel})");
         }
     }
 
-    if (! is_file($project.'/vendor/bin/pest') || ! is_file($project.'/vendor/bin/pest-formal')) {
+    if (! is_file($project . '/vendor/bin/pest') || ! is_file($project . '/vendor/bin/pest-formal')) {
         releaseFail("Installed package binaries are missing for {$channel}.");
     }
 
-    $plugins = json_decode((string) file_get_contents($project.'/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $plugins = json_decode((string) file_get_contents($project . '/vendor/pest-plugins.json'), true, 512, JSON_THROW_ON_ERROR);
 
     if (! is_array($plugins) || ! in_array(\Pest\Formal\Plugin::class, $plugins, true)) {
         releaseFail("Plugin registration is missing for {$channel}.");
@@ -422,7 +422,7 @@ function installAndVerify(string $channel, string $project): void
 
     $pest = requireSuccess([
         PHP_BINARY,
-        $project.'/vendor/bin/pest',
+        $project . '/vendor/bin/pest',
         '--colors=never',
     ], $project, 360);
 
@@ -442,11 +442,11 @@ function installAndVerify(string $channel, string $project): void
 
     $replay = requireSuccess([
         PHP_BINARY,
-        $project.'/vendor/bin/pest-formal',
+        $project . '/vendor/bin/pest-formal',
         'replay',
-        '--spec='.$project.'/counterexample/property.php',
-        '--witness='.$project.'/counterexample/witness.json',
-        '--php='.$project.'/counterexample/predicate.php',
+        '--spec=' . $project . '/counterexample/property.php',
+        '--witness=' . $project . '/counterexample/witness.json',
+        '--php=' . $project . '/counterexample/predicate.php',
         '--budget=200',
     ], $project, 120);
 
@@ -455,11 +455,11 @@ function installAndVerify(string $channel, string $project): void
     }
 
     if ($channel === 'dist archive') {
-        $packageRoot = $project.'/vendor/'.RELEASE_PACKAGE;
+        $packageRoot = $project . '/vendor/' . RELEASE_PACKAGE;
 
         $direct = requireSuccess([
             PHP_BINARY,
-            $packageRoot.'/scripts/verify-examples.php',
+            $packageRoot . '/scripts/verify-examples.php',
             '--run',
             '--clean',
         ], $packageRoot, 60);
@@ -480,14 +480,14 @@ function installAndVerify(string $channel, string $project): void
         echo "Installed dist: repository-only validate:examples skipped cleanly.\n";
     }
 
-    echo ucfirst($channel)." install: proof, conformance, replay and default-path stable API smoke tests passed.\n";
+    echo ucfirst($channel) . " install: proof, conformance, replay and default-path stable API smoke tests passed.\n";
 }
 
 try {
-    $package = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $package = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     if (($package['name'] ?? null) !== RELEASE_PACKAGE) {
-        releaseFail('composer.json package name is not '.RELEASE_PACKAGE);
+        releaseFail('composer.json package name is not ' . RELEASE_PACKAGE);
     }
 
     if (($package['license'] ?? null) !== 'MIT') {
@@ -501,24 +501,24 @@ try {
     }
 
     foreach ([
-        'issues' => $expectedRepository.'/issues',
+        'issues' => $expectedRepository . '/issues',
         'source' => $expectedRepository,
-        'docs' => $expectedRepository.'/tree/main/docs',
+        'docs' => $expectedRepository . '/tree/main/docs',
     ] as $supportKey => $supportUrl) {
         if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
             releaseFail("composer.json support.{$supportKey} does not point to the canonical repository.");
         }
     }
 
-    if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
+    if (! is_file($root . '/examples/manual/tests/ManualTest.php')) {
         releaseFail('The shipped examples/manual consumer project is missing.');
     }
 
     removeTree($workDirectory);
     mkdir($workDirectory, 0o777, true);
 
-    $pathProject = $workDirectory.'/path/project';
-    copyExampleTree($root.'/examples/manual', $pathProject);
+    $pathProject = $workDirectory . '/path/project';
+    copyExampleTree($root . '/examples/manual', $pathProject);
     writeStableApiSmokeTest($pathProject);
     writeReleaseComposerJson($pathProject, [[
         'type' => 'path',
@@ -530,12 +530,12 @@ try {
     ]]);
     installAndVerify('path repository', $pathProject);
 
-    $artifactDirectory = $workDirectory.'/dist/artifacts';
+    $artifactDirectory = $workDirectory . '/dist/artifacts';
     $archive = buildDistributionArchive($root, $artifactDirectory);
     $archiveSize = filesize($archive);
 
-    $distProject = $workDirectory.'/dist/project';
-    copyExampleTree($root.'/examples/manual', $distProject);
+    $distProject = $workDirectory . '/dist/project';
+    copyExampleTree($root . '/examples/manual', $distProject);
     writeStableApiSmokeTest($distProject);
     $distPackage = $package;
     unset($distPackage['repositories'], $distPackage['archive']);
@@ -543,7 +543,7 @@ try {
     $encodedArchivePath = implode('/', array_map('rawurlencode', explode('/', (string) realpath($archive))));
     $distPackage['dist'] = [
         'type' => 'zip',
-        'url' => 'file://'.$encodedArchivePath,
+        'url' => 'file://' . $encodedArchivePath,
     ];
     writeReleaseComposerJson($distProject, [[
         'type' => 'package',
@@ -552,7 +552,7 @@ try {
     installAndVerify('dist archive', $distProject);
 
     $sha256 = hash_file('sha256', $archive);
-    echo "Release ".RELEASE_VERSION." candidate validated from path repository and real composer dist archive in clean fixtures.\n";
+    echo "Release " . RELEASE_VERSION . " candidate validated from path repository and real composer dist archive in clean fixtures.\n";
     echo "Dist archive: {$archive} ({$archiveSize} bytes, sha256 {$sha256})\n";
     echo "Publication, GitHub release and v1.0.0 tagging remain BLOCKED pending maintainer authorization; issue #33 was closed prematurely and needs reopening.\n";
     exit(0);

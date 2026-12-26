@@ -15,7 +15,7 @@ final class ExpressionFormatter
     public static function format(Expression $expression): string
     {
         if ($expression instanceof IntegerLiteral) {
-            return $expression->value < 0 ? '('.$expression->value.')' : (string) $expression->value;
+            return $expression->value < 0 ? '(' . $expression->value . ')' : (string) $expression->value;
         }
 
         if ($expression instanceof BooleanLiteral) {
@@ -23,23 +23,23 @@ final class ExpressionFormatter
         }
 
         if ($expression instanceof VariableReference) {
-            return '$'.$expression->name;
+            return '$' . $expression->name;
         }
 
         if ($expression instanceof EnumCaseReference) {
-            return '\\'.$expression->enumClass.'::'.$expression->caseName;
+            return '\\' . $expression->enumClass . '::' . $expression->caseName;
         }
 
         if ($expression instanceof MatchExpression) {
             $arms = array_map(
-                static fn (MatchArm $arm): string => implode(', ', array_map(
-                    static fn (EnumCaseReference $case): string => self::format($case),
+                static fn(MatchArm $arm): string => implode(', ', array_map(
+                    static fn(EnumCaseReference $case): string => self::format($case),
                     $arm->cases,
-                )).' => '.self::format($arm->result),
+                )) . ' => ' . self::format($arm->result),
                 $expression->arms,
             );
 
-            return 'match ('.self::format($expression->subject).') { '.implode(', ', $arms).' }';
+            return 'match (' . self::format($expression->subject) . ') { ' . implode(', ', $arms) . ' }';
         }
 
         if ($expression instanceof BinaryExpression) {
@@ -51,6 +51,6 @@ final class ExpressionFormatter
             );
         }
 
-        throw new InvalidArgumentException('Unsupported expression class for formatting: '.$expression::class);
+        throw new InvalidArgumentException('Unsupported expression class for formatting: ' . $expression::class);
     }
 }

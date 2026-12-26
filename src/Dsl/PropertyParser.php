@@ -15,7 +15,7 @@ use Pest\Formal\Expression\VariableEnvironment;
 final class PropertyParser
 {
     public function __construct(
-        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser,
+        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser(),
     ) {}
 
     /**

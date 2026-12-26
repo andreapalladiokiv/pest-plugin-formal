@@ -101,7 +101,7 @@ final readonly class SmtValueParser
         }
 
         if (is_array($raw) && count($raw) === 2 && $raw[0] === '-' && is_string($raw[1]) && ctype_digit($raw[1])) {
-            return '-'.ltrim($raw[1], '0');
+            return '-' . ltrim($raw[1], '0');
         }
 
         if (is_array($raw) && count($raw) === 2 && $raw[0] === '+' && is_string($raw[1]) && ctype_digit($raw[1])) {

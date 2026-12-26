@@ -52,8 +52,8 @@ final readonly class ResolvedType
         return match ($this->kind) {
             ResolvedTypeKind::Integer => 'integer',
             ResolvedTypeKind::Boolean => 'boolean',
-            ResolvedTypeKind::Enum => 'enum '.$this->className,
-            ResolvedTypeKind::ValueObject => 'value object '.$this->className,
+            ResolvedTypeKind::Enum => 'enum ' . $this->className,
+            ResolvedTypeKind::ValueObject => 'value object ' . $this->className,
         };
     }
 

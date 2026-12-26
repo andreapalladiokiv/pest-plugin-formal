@@ -6,8 +6,8 @@ use Pest\Formal\Tests\Support\Tools;
 
 it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired to real files', function (): void {
     $root = Tools::root();
-    $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
-    $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
+    $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
     expect($composer['require-dev'])->toHaveKey('laravel/pint');
     expect($composer['scripts'] ?? [])->toHaveKeys(['format', 'lint']);
@@ -32,7 +32,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
         'release-1-0:',
         'release-candidate:',
     ] as $job) {
-        expect($workflow)->toContain('  '.$job);
+        expect($workflow)->toContain('  ' . $job);
     }
 
     foreach ([
@@ -66,7 +66,7 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
             continue;
         }
 
-        expect(is_file($root.'/'.$path))->toBeTrue("Workflow references missing PHP file: {$path}");
+        expect(is_file($root . '/' . $path))->toBeTrue("Workflow references missing PHP file: {$path}");
     }
 
     preg_match_all('/(?:^|\n)[ \t]*composer\s+([a-z][a-z0-9:_-]*)/', $workflow, $matches);
@@ -84,8 +84,8 @@ it('keeps CI jobs, toolchain assertions, Z3 and package validation steps wired t
 
 it('hardens CI permissions, job timeouts, action pins and shared elan installation', function (): void {
     $root = Tools::root();
-    $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
-    $setupElan = (string) file_get_contents($root.'/.github/actions/setup-elan/action.yml');
+    $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
+    $setupElan = (string) file_get_contents($root . '/.github/actions/setup-elan/action.yml');
 
     expect($workflow)->toMatch('/^permissions:\n  contents: read\n/m');
 
@@ -128,7 +128,7 @@ it('hardens CI permissions, job timeouts, action pins and shared elan installati
         $reference = $match[1];
 
         if (str_starts_with($reference, './')) {
-            expect(is_file($root.'/'.substr($reference, 2).'/action.yml'))->toBeTrue("Missing local action {$reference}");
+            expect(is_file($root . '/' . substr($reference, 2) . '/action.yml'))->toBeTrue("Missing local action {$reference}");
 
             continue;
         }
@@ -187,8 +187,8 @@ it('hardens CI permissions, job timeouts, action pins and shared elan installati
 
 it('keeps required branch protection checks in sync with workflow job names', function (): void {
     $root = Tools::root();
-    $workflow = (string) file_get_contents($root.'/.github/workflows/ci.yml');
-    $branchProtection = (string) file_get_contents($root.'/scripts/configure-main-branch-protection.sh');
+    $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
+    $branchProtection = (string) file_get_contents($root . '/scripts/configure-main-branch-protection.sh');
 
     expect($workflow)->toContain("php: ['8.4', '8.5']");
 

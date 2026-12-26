@@ -17,7 +17,7 @@ use Throwable;
 final class RefundHistoryConformance
 {
     public function __construct(
-        private readonly RefundReplayer $replayer = new RefundReplayer,
+        private readonly RefundReplayer $replayer = new RefundReplayer(),
     ) {}
 
     public function detect(RefundHistory $history, RefundImplementation $implementation): ?HistoryFailure
@@ -34,7 +34,7 @@ final class RefundHistoryConformance
                 $expectedStep = $expected->steps[$index] ?? null;
                 $expectedKind = $expectedStep !== null ? $expectedStep->kind : StepKind::DeclinedDuplicate;
                 $expectedState = $expectedStep !== null ? $expectedStep->state : $initial;
-                $error = $exception::class.': '.$exception->getMessage();
+                $error = $exception::class . ': ' . $exception->getMessage();
 
                 $signature = "conformance:exception:{$expectedKind->value}";
 

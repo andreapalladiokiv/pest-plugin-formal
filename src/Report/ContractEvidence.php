@@ -73,9 +73,9 @@ final readonly class ContractEvidence
             ],
             'contract' => [
                 'fingerprint' => $this->contract->fingerprint(),
-                'sources' => array_map(static fn ($source): string => $source->value, $this->contract->sources),
-                'requires' => array_map(static fn (ContractClause $clause): string => $clause->format(), $this->contract->requires),
-                'ensures' => array_map(static fn (ContractClause $clause): string => $clause->format(), $this->contract->ensures),
+                'sources' => array_map(static fn($source): string => $source->value, $this->contract->sources),
+                'requires' => array_map(static fn(ContractClause $clause): string => $clause->format(), $this->contract->requires),
+                'ensures' => array_map(static fn(ContractClause $clause): string => $clause->format(), $this->contract->ensures),
             ],
             'assumptions' => $this->assumptions,
             'failureLocation' => $this->failureLocation?->describe(),
@@ -87,19 +87,19 @@ final readonly class ContractEvidence
     public function describe(): string
     {
         $lines = [
-            'Evidence: '.$this->kind->value.' - '.$this->kind->describe(),
-            'Status: '.$this->status->value,
-            'Experimental: '.($this->experimental ? 'yes (unvalidated translation; not proof evidence)' : 'no'),
-            'Method: '.$this->contract->target(),
-            'Source: '.$this->contract->source->span->format().' (method fingerprint '.$this->contract->source->fingerprint.')',
-            'Contract: '.$this->contract->fingerprint().' ['.($this->contract->sources === [] ? 'model-only' : implode(', ', array_map(static fn ($source): string => $source->value, $this->contract->sources))).']',
+            'Evidence: ' . $this->kind->value . ' - ' . $this->kind->describe(),
+            'Status: ' . $this->status->value,
+            'Experimental: ' . ($this->experimental ? 'yes (unvalidated translation; not proof evidence)' : 'no'),
+            'Method: ' . $this->contract->target(),
+            'Source: ' . $this->contract->source->span->format() . ' (method fingerprint ' . $this->contract->source->fingerprint . ')',
+            'Contract: ' . $this->contract->fingerprint() . ' [' . ($this->contract->sources === [] ? 'model-only' : implode(', ', array_map(static fn($source): string => $source->value, $this->contract->sources))) . ']',
         ];
 
         if ($this->contract->requires === []) {
             $lines[] = '  Requires: (none)';
         } else {
             foreach ($this->contract->requires as $clause) {
-                $lines[] = '  Requires: '.$clause->format().' at '.$clause->span->format();
+                $lines[] = '  Requires: ' . $clause->format() . ' at ' . $clause->span->format();
             }
         }
 
@@ -107,7 +107,7 @@ final readonly class ContractEvidence
             $lines[] = '  Ensures: (none)';
         } else {
             foreach ($this->contract->ensures as $clause) {
-                $lines[] = '  Ensures: '.$clause->format().' at '.$clause->span->format();
+                $lines[] = '  Ensures: ' . $clause->format() . ' at ' . $clause->span->format();
             }
         }
 
@@ -117,30 +117,30 @@ final readonly class ContractEvidence
             $lines[] = '  - (none)';
         } else {
             foreach ($this->assumptions as $assumption) {
-                $lines[] = '  - '.$assumption;
+                $lines[] = '  - ' . $assumption;
             }
         }
 
         if ($this->failureLocation !== null) {
-            $lines[] = 'Failure location: '.$this->failureLocation->format();
+            $lines[] = 'Failure location: ' . $this->failureLocation->format();
         }
 
         foreach (['checkedSamples', 'passedSamples', 'failedSamples', 'skippedSamples'] as $counter) {
             if (array_key_exists($counter, $this->details)) {
-                $lines[] = 'Samples: checked='.($this->details['checkedSamples'] ?? 0)
-                    .' passed='.($this->details['passedSamples'] ?? 0)
-                    .' failed='.($this->details['failedSamples'] ?? 0)
-                    .' skipped='.($this->details['skippedSamples'] ?? 0);
+                $lines[] = 'Samples: checked=' . ($this->details['checkedSamples'] ?? 0)
+                    . ' passed=' . ($this->details['passedSamples'] ?? 0)
+                    . ' failed=' . ($this->details['failedSamples'] ?? 0)
+                    . ' skipped=' . ($this->details['skippedSamples'] ?? 0);
 
                 break;
             }
         }
 
         if (isset($this->details['sourceChange']) && is_string($this->details['sourceChange'])) {
-            $lines[] = 'Source change: '.$this->details['sourceChange'];
+            $lines[] = 'Source change: ' . $this->details['sourceChange'];
         }
 
-        $lines[] = 'Message: '.$this->summary;
+        $lines[] = 'Message: ' . $this->summary;
 
         return implode("\n", $lines);
     }

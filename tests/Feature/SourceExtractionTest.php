@@ -25,13 +25,13 @@ use PestFormalFixture\ExtractionNoStrict\NoStrict;
 use PestFormalFixture\PhpSemantics\AverageCalculation;
 use PestFormalFixture\PhpSemantics\SubtractionMethod;
 
-require_once __DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php';
-require_once __DIR__.'/../../fixtures/source-extraction/NoStrictMethods.php';
-require_once __DIR__.'/../../fixtures/php-semantics/src/ArithmeticMethods.php';
+require_once __DIR__ . '/../../fixtures/source-extraction/ExtractionMethods.php';
+require_once __DIR__ . '/../../fixtures/source-extraction/NoStrictMethods.php';
+require_once __DIR__ . '/../../fixtures/php-semantics/src/ArithmeticMethods.php';
 
 function extractionFixtureFile(): string
 {
-    return realpath(__DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php') ?: __DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php';
+    return realpath(__DIR__ . '/../../fixtures/source-extraction/ExtractionMethods.php') ?: __DIR__ . '/../../fixtures/source-extraction/ExtractionMethods.php';
 }
 
 function extractionLineContaining(string $needle): int
@@ -55,7 +55,7 @@ it('extracts a typed straight-line subtraction method as experimental prototype 
     $assessment = SourceTranslationAssessment::current();
     expect($assessment->isApproved())->toBeFalse();
 
-    $extraction = (new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'sub');
+    $extraction = (new StraightLineMethodExtractor())->extract(PureSubtraction::class, 'sub');
 
     expect($extraction->status)->toBe(ExtractionStatus::Extracted);
     expect($extraction->isExtracted())->toBeTrue();
@@ -75,13 +75,13 @@ it('extracts a typed straight-line subtraction method as experimental prototype 
     expect($extraction->source->fingerprint)->toMatch('/^[0-9a-f]{64}$/');
     expect($extraction->expression?->span()?->file)->toBe(extractionFixtureFile());
     expect($extraction->expression?->span()?->startLine)->toBe(extractionLineContaining('return $a - $b;'));
-    expect(array_map(static fn ($binding): string => $binding->name.':'.$binding->type->value, $extraction->bindings))
+    expect(array_map(static fn($binding): string => $binding->name . ':' . $binding->type->value, $extraction->bindings))
         ->toBe(['a:integer', 'b:integer']);
     expect($extraction->describe())->toContain('Translation: experimental');
     expect($extraction->describe())->toContain('no_go in ADR 0001');
     expect($extraction->describe())->toContain('Expression: ($a - $b)');
 
-    $boolean = (new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'isOrdered');
+    $boolean = (new StraightLineMethodExtractor())->extract(PureSubtraction::class, 'isOrdered');
     expect($boolean->isExtracted())->toBeTrue();
     expect($boolean->bindings[0]->type)->toBe(ExpressionType::Integer);
     expect($boolean->expression?->type())->toBe(ExpressionType::Boolean);
@@ -94,7 +94,7 @@ it('rejects extracted expressions whose type does not match the declared return 
         ['boolReturnsInt', 'return $a + 100;', 'integer', 'boolean'],
         ['intReturnsEnum', 'return ExtractedMode::Only;', 'enum', 'integer'],
     ] as [$method, $needle, $expressionType, $returnType]) {
-        $extraction = (new StraightLineMethodExtractor)->extract(ReturnTypeMismatchMethod::class, $method);
+        $extraction = (new StraightLineMethodExtractor())->extract(ReturnTypeMismatchMethod::class, $method);
 
         expect($extraction->isRejected())->toBeTrue($method);
         expect($extraction->isExtracted())->toBeFalse($method);
@@ -106,12 +106,12 @@ it('rejects extracted expressions whose type does not match the declared return 
             ->toContain("return type {$returnType}");
     }
 
-    expect((new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'sub')->isExtracted())->toBeTrue();
-    expect((new StraightLineMethodExtractor)->extract(PureSubtraction::class, 'isOrdered')->isExtracted())->toBeTrue();
+    expect((new StraightLineMethodExtractor())->extract(PureSubtraction::class, 'sub')->isExtracted())->toBeTrue();
+    expect((new StraightLineMethodExtractor())->extract(PureSubtraction::class, 'isOrdered')->isExtracted())->toBeTrue();
 });
 
 it('rejects side effects, dynamic calls and control flow with exact source line numbers', function (string $class, string $method, string $code, string $needle): void {
-    $extraction = (new StraightLineMethodExtractor)->extract($class, $method);
+    $extraction = (new StraightLineMethodExtractor())->extract($class, $method);
 
     expect($extraction->isRejected())->toBeTrue();
     expect($extraction->isExtracted())->toBeFalse();
@@ -124,7 +124,7 @@ it('rejects side effects, dynamic calls and control flow with exact source line 
     $rejection = $extraction->rejection;
     expect($rejection)->not->toBeNull();
     $described = $rejection->describe();
-    $needleText = extractionFixtureFile().':'.extractionLineContaining($needle).':';
+    $needleText = extractionFixtureFile() . ':' . extractionLineContaining($needle) . ':';
     expect($described)->toContain($needleText);
 })->with([
     'statement mutation' => [SideEffectMethod::class, 'mutationStatement', 'side_effect', '$a++;'],
@@ -145,8 +145,8 @@ it('rejects side effects, dynamic calls and control flow with exact source line 
 ]);
 
 it('rejects missing strict_types and throws a located unsupported exception on demand', function (): void {
-    $extraction = (new StraightLineMethodExtractor)->extract(NoStrict::class, 'sub');
-    $noStrictFile = realpath(__DIR__.'/../../fixtures/source-extraction/NoStrictMethods.php') ?: __DIR__.'/../../fixtures/source-extraction/NoStrictMethods.php';
+    $extraction = (new StraightLineMethodExtractor())->extract(NoStrict::class, 'sub');
+    $noStrictFile = realpath(__DIR__ . '/../../fixtures/source-extraction/NoStrictMethods.php') ?: __DIR__ . '/../../fixtures/source-extraction/NoStrictMethods.php';
 
     expect($extraction->isRejected())->toBeTrue();
     expect($extraction->rejection?->code)->toBe('missing_strict_types');
@@ -155,18 +155,18 @@ it('rejects missing strict_types and throws a located unsupported exception on d
     expect($extraction->rejection?->reason)->toContain('declare(strict_types=1)');
 
     try {
-        (new StraightLineMethodExtractor)->extractOrThrow(SideEffectMethod::class, 'mutationStatement');
+        (new StraightLineMethodExtractor())->extractOrThrow(SideEffectMethod::class, 'mutationStatement');
         $this->fail('Expected unsupported source exception.');
     } catch (UnsupportedSourceException $exception) {
         expect($exception->rejection->code)->toBe('side_effect');
         expect($exception->rejection->span->startLine)->toBe(extractionLineContaining('$a++;'));
-        expect($exception->getMessage())->toContain(extractionFixtureFile().':'.$exception->rejection->span->startLine);
+        expect($exception->getMessage())->toContain(extractionFixtureFile() . ':' . $exception->rejection->span->startLine);
     }
 });
 
 it('records file identity, signature and body changes as method fingerprints change', function (): void {
     $directory = Tools::buildDirectory('source-method-change');
-    $file = $directory.'/MutableSubtraction.php';
+    $file = $directory . '/MutableSubtraction.php';
     $initial = <<<'PHP'
 <?php
 
@@ -182,7 +182,7 @@ final class MutableSubtraction
     }
 }
 PHP;
-    file_put_contents($file, $initial."\n");
+    file_put_contents($file, $initial . "\n");
     require_once $file;
 
     $first = MethodSource::resolve(\PestFormalFixture\ExtractionChange\MutableSubtraction::class, 'sub');
@@ -191,7 +191,7 @@ PHP;
     expect($first->fileIdentity())->toBe($unchanged->fileIdentity());
 
     $mutatedBody = str_replace('return $a - $b;', 'return $a + $b;', $initial);
-    file_put_contents($file, $mutatedBody."\n");
+    file_put_contents($file, $mutatedBody . "\n");
     $bodyChanged = MethodSource::resolve(\PestFormalFixture\ExtractionChange\MutableSubtraction::class, 'sub');
     $bodyChange = $bodyChanged->changesFrom($first);
 
@@ -205,7 +205,7 @@ PHP;
     expect($bodyChanged->fingerprint)->not->toBe($first->fingerprint);
     expect($bodyChange->describe())->toContain('bodyChanged=yes')->toContain('signatureChanged=no');
 
-    $extraction = (new StraightLineMethodExtractor)->extract(
+    $extraction = (new StraightLineMethodExtractor())->extract(
         \PestFormalFixture\ExtractionChange\MutableSubtraction::class,
         'sub',
         $first,
@@ -216,7 +216,7 @@ PHP;
     expect($extraction->describe())->toContain('Source change:')->toContain('bodyChanged=yes');
 
     $mutatedSignature = str_replace('sub(int $a, int $b): int', 'sub(int $a, int $b, int $c = 0): int', $initial);
-    file_put_contents($file, $mutatedSignature."\n");
+    file_put_contents($file, $mutatedSignature . "\n");
     $signatureChanged = MethodSource::resolve(\PestFormalFixture\ExtractionChange\MutableSubtraction::class, 'sub');
     $signatureChange = $signatureChanged->changesFrom($first);
 
@@ -229,21 +229,21 @@ PHP;
 
 it('provides an explicit typed subtraction model adapter instead of an approved translator', function (): void {
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $adapter = new SubtractionModelAdapter;
+    $adapter = new SubtractionModelAdapter();
     $contract = $adapter->adapt($source);
 
     expect($contract->sources)->toBe([ContractSource::ModelAdapter]);
-    expect($contract->target())->toBe(SubtractionMethod::class.'::sub');
+    expect($contract->target())->toBe(SubtractionMethod::class . '::sub');
     expect($contract->fingerprint())->toMatch('/^[0-9a-f]{64}$/');
-    expect(array_map(static fn ($parameter): string => $parameter->name, $contract->parameters))->toBe(['a', 'b']);
+    expect(array_map(static fn($parameter): string => $parameter->name, $contract->parameters))->toBe(['a', 'b']);
     expect($contract->requires[0]->format())->toBe('(0 <= $b)');
     expect($contract->ensures[0]->format())->toBe('($result === ($a - $b))');
     expect($contract->requires[0]->source)->toBe(ContractSource::ModelAdapter);
-    expect($contract->requires[0]->span->file)->toBe(realpath(__DIR__.'/../../src/Source/SubtractionModelAdapter.php'));
+    expect($contract->requires[0]->span->file)->toBe(realpath(__DIR__ . '/../../src/Source/SubtractionModelAdapter.php'));
     expect($contract->describe())->toContain('model_adapter');
 
     $directory = Tools::buildDirectory('source-method-change');
-    $file = $directory.'/MutableSubtraction.php';
+    $file = $directory . '/MutableSubtraction.php';
     $initial = <<<'PHP'
 <?php
 
@@ -259,14 +259,14 @@ final class MutableSubtraction
     }
 }
 PHP;
-    file_put_contents($file, $initial."\n");
+    file_put_contents($file, $initial . "\n");
 
     if (! class_exists(\PestFormalFixture\ExtractionChange\MutableSubtraction::class)) {
         require_once $file;
     }
 
     $firstSource = MethodSource::resolve(\PestFormalFixture\ExtractionChange\MutableSubtraction::class, 'sub');
-    file_put_contents($file, str_replace('return $a - $b;', 'return $a + $b;', $initial)."\n");
+    file_put_contents($file, str_replace('return $a - $b;', 'return $a + $b;', $initial) . "\n");
     $changedSource = MethodSource::resolve(\PestFormalFixture\ExtractionChange\MutableSubtraction::class, 'sub');
     $firstContract = $adapter->adapt($firstSource);
     $changedContract = $adapter->adapt($changedSource);
@@ -275,9 +275,9 @@ PHP;
     expect($changedContract->fingerprint())->toBe($firstContract->fingerprint());
     expect($changedContract->source->fingerprint)->not->toBe($firstContract->source->fingerprint);
 
-    file_put_contents($file, str_replace('sub(int $a, int $b): int', 'sub(int $a, int $b, int $c = 0): int', $initial)."\n");
-    expect(fn () => $adapter->adapt($firstSource))->toThrow(ModelAdapterException::class, 'signature changed');
+    file_put_contents($file, str_replace('sub(int $a, int $b): int', 'sub(int $a, int $b, int $c = 0): int', $initial) . "\n");
+    expect(fn() => $adapter->adapt($firstSource))->toThrow(ModelAdapterException::class, 'signature changed');
 
     $average = MethodSource::resolve(AverageCalculation::class, 'average');
-    expect(fn () => $adapter->adapt($average))->toThrow(ModelAdapterException::class, 'only adapts a method named sub');
+    expect(fn() => $adapter->adapt($average))->toThrow(ModelAdapterException::class, 'only adapts a method named sub');
 });

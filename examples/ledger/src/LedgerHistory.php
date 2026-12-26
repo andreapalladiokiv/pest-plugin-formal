@@ -29,7 +29,7 @@ final readonly class LedgerHistory
         $data = [
             'format' => self::FORMAT,
             'version' => self::VERSION,
-            'steps' => array_map(static fn (LedgerStep $step): array => $step->toArray(), $this->steps),
+            'steps' => array_map(static fn(LedgerStep $step): array => $step->toArray(), $this->steps),
         ];
 
         if ($this->name !== null) {
@@ -41,7 +41,7 @@ final readonly class LedgerHistory
 
     public function toJson(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
     public static function fromFile(string $path): self
@@ -53,7 +53,7 @@ final readonly class LedgerHistory
         try {
             $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidArgumentException('Invalid ledger history JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid ledger history JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded) || ($decoded['format'] ?? null) !== self::FORMAT || ($decoded['version'] ?? null) !== self::VERSION) {

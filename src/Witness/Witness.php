@@ -146,7 +146,7 @@ final readonly class Witness
 
         if (! $this->semantics->isCurrent()) {
             throw new StaleWitnessException(
-                "Witness semantics {$this->semantics->name}/v{$this->semantics->version} is stale; expected ".WitnessSemantics::current()->name.'/v'.WitnessSemantics::current()->version.'.',
+                "Witness semantics {$this->semantics->name}/v{$this->semantics->version} is stale; expected " . WitnessSemantics::current()->name . '/v' . WitnessSemantics::current()->version . '.',
             );
         }
 
@@ -174,7 +174,7 @@ final readonly class Witness
             'property' => $this->property->toArray(),
             'semantics' => $this->semantics->toArray(),
             'assignments' => array_values(array_map(
-                static fn (TypedAssignment $assignment): array => $assignment->toArray(),
+                static fn(TypedAssignment $assignment): array => $assignment->toArray(),
                 $this->assignments,
             )),
             'reproducibility' => $this->reproducibility->toArray(),
@@ -183,7 +183,7 @@ final readonly class Witness
 
     public function toJson(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
+        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
     }
 
     public static function fromJson(string $json, ?PropertySpecification $expectedProperty = null): self
@@ -191,7 +191,7 @@ final readonly class Witness
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidWitnessException('Invalid witness JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidWitnessException('Invalid witness JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {
@@ -255,7 +255,7 @@ final readonly class Witness
 
         if (! $semantics->isCurrent()) {
             throw new StaleWitnessException(
-                "Witness semantics {$semantics->name}/v{$semantics->version} is stale; expected ".WitnessSemantics::current()->name.'/v'.WitnessSemantics::current()->version.'.',
+                "Witness semantics {$semantics->name}/v{$semantics->version} is stale; expected " . WitnessSemantics::current()->name . '/v' . WitnessSemantics::current()->version . '.',
             );
         }
 
@@ -308,16 +308,16 @@ final readonly class Witness
 
             if ($binding->type === ExpressionType::Integer) {
                 if (! is_int($value)) {
-                    throw new InvalidWitnessException("Witness assignment {$name} must be an integer, got ".get_debug_type($value).'.');
+                    throw new InvalidWitnessException("Witness assignment {$name} must be an integer, got " . get_debug_type($value) . '.');
                 }
             } elseif ($binding->type === ExpressionType::Boolean) {
                 if (! is_bool($value)) {
-                    throw new InvalidWitnessException("Witness assignment {$name} must be a bool, got ".get_debug_type($value).'.');
+                    throw new InvalidWitnessException("Witness assignment {$name} must be a bool, got " . get_debug_type($value) . '.');
                 }
             } elseif ($binding->type === ExpressionType::Enum) {
                 if (! $value instanceof \UnitEnum || ! enum_exists($value::class)) {
                     throw new InvalidWitnessException(
-                        "Witness assignment {$name} must be an actual enum case of {$binding->enumClass}, got ".get_debug_type($value).'.',
+                        "Witness assignment {$name} must be an actual enum case of {$binding->enumClass}, got " . get_debug_type($value) . '.',
                     );
                 }
 

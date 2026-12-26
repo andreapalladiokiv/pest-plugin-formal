@@ -132,7 +132,7 @@ final readonly class DeclaredSemantics
 
         if ($expression instanceof VariableReference) {
             if (! array_key_exists($expression->name, $environment)) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new InvalidArgumentException("{$location}Unknown variable: {$expression->name}");
             }
 
@@ -198,7 +198,7 @@ final readonly class DeclaredSemantics
             return $this->evaluateBinary($expression, $environment);
         }
 
-        throw new InvalidArgumentException('Unsupported expression class: '.$expression::class);
+        throw new InvalidArgumentException('Unsupported expression class: ' . $expression::class);
     }
 
     /**

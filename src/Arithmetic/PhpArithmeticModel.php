@@ -18,7 +18,7 @@ use RuntimeException;
 final readonly class PhpArithmeticModel implements ArithmeticModel
 {
     public function __construct(
-        public PhpTargetPlatform $platform = new PhpTargetPlatform,
+        public PhpTargetPlatform $platform = new PhpTargetPlatform(),
     ) {}
 
     public function evaluate(ArithmeticOperation $operation, int $left, int $right): PhpArithmeticOutcome
@@ -59,7 +59,7 @@ final readonly class PhpArithmeticModel implements ArithmeticModel
     {
         if (! $this->platform->matchesRuntime()) {
             throw new RuntimeException(
-                'Current PHP runtime does not match the declared arithmetic target: '.$this->platform->describe(),
+                'Current PHP runtime does not match the declared arithmetic target: ' . $this->platform->describe(),
             );
         }
     }

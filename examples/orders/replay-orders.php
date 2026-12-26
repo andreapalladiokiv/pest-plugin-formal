@@ -3,7 +3,7 @@
 
 declare(strict_types=1);
 
-$autoload = __DIR__.'/vendor/autoload.php';
+$autoload = __DIR__ . '/vendor/autoload.php';
 
 if (! is_file($autoload)) {
     fwrite(STDERR, "Unable to locate Composer autoloader. Run composer install first.\n");
@@ -27,24 +27,24 @@ $fixturePath = (string) ($options['fixture'] ?? 'scenarios/order-lifecycle.json'
 $variant = (string) ($options['variant'] ?? 'correct');
 
 if (! is_file($fixturePath)) {
-    $candidate = __DIR__.'/'.$fixturePath;
+    $candidate = __DIR__ . '/' . $fixturePath;
     if (is_file($candidate)) {
         $fixturePath = $candidate;
     }
 }
 
 $service = match ($variant) {
-    'correct' => new OrderService,
-    'terminal-mutation' => new TerminalAllowingOrderService,
+    'correct' => new OrderService(),
+    'terminal-mutation' => new TerminalAllowingOrderService(),
     default => throw new RuntimeException("Unknown variant: {$variant}"),
 };
 
-$runner = new OrderScenarioRunner;
+$runner = new OrderScenarioRunner();
 $fixture = $runner->loadFixture($fixturePath);
 $report = $runner->run($fixture, $service, $fixturePath, $variant);
 
-echo "Order replay fixture=".basename($fixturePath)." variant={$variant} scenarios=".count($fixture['scenarios'])."\n";
-echo $report->describe()."\n";
+echo "Order replay fixture=" . basename($fixturePath) . " variant={$variant} scenarios=" . count($fixture['scenarios']) . "\n";
+echo $report->describe() . "\n";
 
 if (! $report->isSuccessful()) {
     echo "Divergence reproduced\n";

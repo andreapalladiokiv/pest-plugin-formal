@@ -53,27 +53,27 @@ final readonly class MethodExtraction
     public function describe(): string
     {
         $lines = [
-            'Status: '.$this->status->value,
-            'Method: '.$this->source->target(),
+            'Status: ' . $this->status->value,
+            'Method: ' . $this->source->target(),
             "Source: {$this->source->file}:{$this->source->span->startLine}:{$this->source->span->startColumn}",
-            'Source fingerprint: '.$this->source->fingerprint,
-            'Translation: '.($this->translationApproved ? 'approved' : 'experimental (source translation is no_go in ADR 0001; not proof evidence)'),
+            'Source fingerprint: ' . $this->source->fingerprint,
+            'Translation: ' . ($this->translationApproved ? 'approved' : 'experimental (source translation is no_go in ADR 0001; not proof evidence)'),
         ];
 
         if ($this->expression !== null) {
-            $lines[] = 'Expression: '.ExpressionFormatter::format($this->expression);
+            $lines[] = 'Expression: ' . ExpressionFormatter::format($this->expression);
         }
 
         if ($this->expression !== null && $this->expression->span() !== null) {
-            $lines[] = 'Expression location: '.$this->expression->span()->format();
+            $lines[] = 'Expression location: ' . $this->expression->span()->format();
         }
 
         if ($this->rejection !== null) {
-            $lines[] = 'Rejection: '.$this->rejection->describe();
+            $lines[] = 'Rejection: ' . $this->rejection->describe();
         }
 
         if ($this->change !== null) {
-            $lines[] = 'Source change: '.$this->change->describe();
+            $lines[] = 'Source change: ' . $this->change->describe();
         }
 
         return implode("\n", $lines);

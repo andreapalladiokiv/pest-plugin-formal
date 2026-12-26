@@ -24,12 +24,12 @@ final class VerificationReportRunner
     private readonly PropertyVerifier $properties;
 
     public function __construct(
-        private readonly TheoremVerifier $theorems = new TheoremVerifier,
+        private readonly TheoremVerifier $theorems = new TheoremVerifier(),
         ?PropertyVerifier $properties = null,
         private readonly ?string $cacheDirectory = null,
         private readonly bool $cacheEnabled = true,
     ) {
-        $this->properties = $properties ?? new PropertyVerifier;
+        $this->properties = $properties ?? new PropertyVerifier();
     }
 
     /**
@@ -41,7 +41,7 @@ final class VerificationReportRunner
     {
         $selected = $selector === null
             ? $checks
-            : array_values(array_filter($checks, static fn (CheckDefinition $check): bool => $selector($check)));
+            : array_values(array_filter($checks, static fn(CheckDefinition $check): bool => $selector($check)));
 
         if ($selected === []) {
             return VerificationReport::fromChecks([], $selection);
@@ -59,7 +59,7 @@ final class VerificationReportRunner
     public function runCheck(CheckDefinition $check): ReportCheck
     {
         $replay = new ReplayHint(
-            $check->replayCommand ?? 'vendor/bin/pest-formal verify --filter='.escapeshellarg($check->id),
+            $check->replayCommand ?? 'vendor/bin/pest-formal verify --filter=' . escapeshellarg($check->id),
             'Re-run with the same manifest, options and content-addressed cache.',
         );
 
@@ -138,7 +138,7 @@ final class VerificationReportRunner
                 evidenceKind: $evidenceKind,
                 passed: false,
                 replay: $replay,
-                message: $exception::class.': '.$exception->getMessage(),
+                message: $exception::class . ': ' . $exception->getMessage(),
                 details: ['kind' => $check->kind->value, 'exception' => $exception::class],
             );
         }

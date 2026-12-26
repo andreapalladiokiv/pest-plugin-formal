@@ -10,6 +10,4 @@ namespace Pest\Formal;
  * The public proof API is exposed through src/Autoload.php and src/functions.php.
   * @api
   */
-final class Plugin
-{
-}
+final class Plugin {}

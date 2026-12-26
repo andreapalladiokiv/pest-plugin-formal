@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Expression;
 
-use InvalidArgumentException;
-
 /**
  * @api
  */
@@ -75,14 +73,14 @@ final class VariableEnvironment
     {
         if ($expression instanceof VariableReference) {
             if (! isset($this->bindings[$expression->name])) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new UnknownVariableException("{$location}Unknown variable: {$expression->name}");
             }
 
             $declared = $this->bindings[$expression->name];
 
             if ($declared->type !== $expression->type) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new ExpressionTypeException(sprintf(
                     '%sVariable %s has type %s, not %s.',
                     $location,
@@ -93,7 +91,7 @@ final class VariableEnvironment
             }
 
             if ($declared->type === ExpressionType::Enum && $declared->enumClass !== $expression->enumClass) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new ExpressionTypeException(sprintf(
                     '%sVariable %s has enum type %s, not %s.',
                     $location,
@@ -114,10 +112,10 @@ final class VariableEnvironment
             $enum = \Pest\Formal\Domain\FiniteEnum::fromClass($expression->enumClass);
 
             if (! $enum->hasCase($expression->caseName)) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new ExpressionTypeException(
                     "{$location}Unknown enum case {$expression->enumClass}::{$expression->caseName}; declared cases: "
-                    .implode(', ', $enum->caseNames()).'.',
+                    . implode(', ', $enum->caseNames()) . '.',
                 );
             }
 
@@ -129,7 +127,7 @@ final class VariableEnvironment
             $right = $this->check($expression->right);
 
             if (! $expression->operator->accepts($left, $right)) {
-                $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                 throw new ExpressionTypeException(sprintf(
                     '%sOperator %s cannot combine %s and %s.',
                     $location,
@@ -145,7 +143,7 @@ final class VariableEnvironment
                 $rightEnum = ExpressionDescriptions::enumClass($expression->right);
 
                 if ($leftEnum !== $rightEnum) {
-                    $location = $expression->span() !== null ? $expression->span()->format().': ' : '';
+                    $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
                     throw new ExpressionTypeException(sprintf(
                         '%sOperator %s cannot compare strict enum identities %s and %s.',
                         $location,
@@ -167,14 +165,14 @@ final class VariableEnvironment
             foreach ($expression->arms as $arm) {
                 foreach ($arm->cases as $case) {
                     if ($case->enumClass !== $subjectClass) {
-                        $location = $case->span !== null ? $case->span->format().': ' : '';
+                        $location = $case->span !== null ? $case->span->format() . ': ' : '';
                         throw new ExpressionTypeException(
                             "{$location}Match arm case {$case->label()} does not belong to enum {$subjectClass}.",
                         );
                     }
 
                     if (isset($seen[$case->caseName])) {
-                        $location = $case->span !== null ? $case->span->format().': ' : '';
+                        $location = $case->span !== null ? $case->span->format() . ': ' : '';
                         throw new ExpressionTypeException(
                             "{$location}Duplicate match arm for {$case->label()}.",
                         );
@@ -190,7 +188,7 @@ final class VariableEnvironment
 
             foreach ($enum->cases as $case) {
                 if (! isset($seen[$case->name])) {
-                    $location = $expression->span->format().': ';
+                    $location = $expression->span->format() . ': ';
                     throw new ExpressionTypeException(
                         "{$location}Match expression on {$enum->class} is not exhaustive; missing case {$case->describe()}.",
                     );

@@ -24,12 +24,11 @@ use Pest\Formal\Verification\VerificationStatus;
 use Symfony\Component\Process\Process;
 
 use function Pest\Formal\finiteEnum;
-use function Pest\Formal\integer;
 use function Pest\Formal\prove;
 
 function ordersBuildDirectory(string $name): string
 {
-    $directory = __DIR__.'/../build/'.$name;
+    $directory = __DIR__ . '/../build/' . $name;
 
     if (! is_dir($directory) && ! mkdir($directory, 0o777, true) && ! is_dir($directory)) {
         throw new RuntimeException("Unable to create {$directory}");
@@ -40,17 +39,17 @@ function ordersBuildDirectory(string $name): string
 
 function ordersFixturePath(): string
 {
-    return __DIR__.'/../scenarios/order-lifecycle.json';
+    return __DIR__ . '/../scenarios/order-lifecycle.json';
 }
 
 function runOrdersReplay(string $variant): Process
 {
     $process = new Process([
         PHP_BINARY,
-        __DIR__.'/../replay-orders.php',
-        '--fixture='.ordersFixturePath(),
-        '--variant='.$variant,
-    ], __DIR__.'/..');
+        __DIR__ . '/../replay-orders.php',
+        '--fixture=' . ordersFixturePath(),
+        '--variant=' . $variant,
+    ], __DIR__ . '/..');
     $process->run();
 
     return $process;
@@ -62,18 +61,18 @@ prove('an order follows only the allowed status transitions')
         next: finiteEnum(OrderStatus::class),
     )
     ->assuming(
-        fn ($state, $next) => match ($state) {
+        fn($state, $next) => match ($state) {
             OrderStatus::Pending => $next === OrderStatus::Reserved,
             OrderStatus::Reserved => $next === OrderStatus::Paid,
             OrderStatus::Paid => $next === OrderStatus::Shipped,
             OrderStatus::Shipped => $next === OrderStatus::Delivered,
             OrderStatus::Delivered => false,
             OrderStatus::Cancelled => false,
-        }
+        },
     )
     ->that(
-        fn ($state, $next) =>
-            $state !== OrderStatus::Delivered && $state !== OrderStatus::Cancelled
+        fn($state, $next)
+            => $state !== OrderStatus::Delivered && $state !== OrderStatus::Cancelled,
     );
 
 it('rejects non-exhaustive match closures and invalid terminal transition mutations', function (): void {
@@ -82,7 +81,7 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
         VariableDeclaration::finiteEnum(OrderStatus::class)->bind('next'),
     ];
 
-    $missingBranch = fn ($state, $next) => match ($state) {
+    $missingBranch = fn($state, $next) => match ($state) {
         OrderStatus::Pending => true,
         OrderStatus::Reserved => true,
         OrderStatus::Paid => true,
@@ -91,11 +90,11 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
     };
 
     try {
-        (new PropertyParser)->parse(
+        (new PropertyParser())->parse(
             'stale match without cancelled branch',
             $bindings,
             $missingBranch,
-            fn ($state, $next) => true,
+            fn($state, $next) => true,
         );
         $this->fail('Expected missing enum branch to be rejected.');
     } catch (ParseException $exception) {
@@ -105,10 +104,10 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
         expect($exception->span?->file)->toBe(__FILE__);
     }
 
-    $invalidTransition = (new PropertyParser)->parse(
+    $invalidTransition = (new PropertyParser())->parse(
         'invalid terminal transition mutation',
         $bindings,
-        fn ($state, $next) => match ($state) {
+        fn($state, $next) => match ($state) {
             OrderStatus::Pending => $next === OrderStatus::Reserved,
             OrderStatus::Reserved => $next === OrderStatus::Paid,
             OrderStatus::Paid => $next === OrderStatus::Shipped,
@@ -116,11 +115,11 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
             OrderStatus::Delivered => $next === OrderStatus::Paid,
             OrderStatus::Cancelled => false,
         },
-        fn ($state, $next) =>
-            $state !== OrderStatus::Delivered && $state !== OrderStatus::Cancelled
+        fn($state, $next)
+            => $state !== OrderStatus::Delivered && $state !== OrderStatus::Cancelled,
     );
 
-    $result = (new PropertyVerifier)->verify(
+    $result = (new PropertyVerifier())->verify(
         $invalidTransition,
         temporaryBaseDirectory: ordersBuildDirectory('invalid-terminal-proof'),
     );
@@ -130,9 +129,9 @@ it('rejects non-exhaustive match closures and invalid terminal transition mutati
 });
 
 it('runs scenario conformance against the PHP service and catches terminal mutations from the CLI', function (): void {
-    $runner = new OrderScenarioRunner;
+    $runner = new OrderScenarioRunner();
     $fixture = $runner->loadFixture(ordersFixturePath());
-    $correct = $runner->run($fixture, new OrderService, ordersFixturePath(), 'correct');
+    $correct = $runner->run($fixture, new OrderService(), ordersFixturePath(), 'correct');
 
     expect($correct->isSuccessful())->toBeTrue($correct->describe());
     expect($correct->scenarioCount)->toBe(4);
@@ -141,7 +140,7 @@ it('runs scenario conformance against the PHP service and catches terminal mutat
     expect($correct->passedSteps)->toBe(19);
     expect($correct->summary())->toBe('Order conformance: 4/4 scenarios, 19/19 steps passed, 0 failure(s)');
 
-    $mutated = $runner->run($fixture, new TerminalAllowingOrderService, ordersFixturePath(), 'terminal-mutation');
+    $mutated = $runner->run($fixture, new TerminalAllowingOrderService(), ordersFixturePath(), 'terminal-mutation');
     expect($mutated->isSuccessful())->toBeFalse();
     expect($mutated->passedScenarios)->toBe(3);
     expect($mutated->failures)->toHaveCount(1);
@@ -157,13 +156,13 @@ it('runs scenario conformance against the PHP service and catches terminal mutat
         ->toContain('Replay: ');
 
     $okProcess = runOrdersReplay('correct');
-    $okOutput = $okProcess->getOutput().$okProcess->getErrorOutput();
+    $okOutput = $okProcess->getOutput() . $okProcess->getErrorOutput();
     expect($okProcess->getExitCode())->toBe(0, $okOutput);
     expect($okOutput)->toContain('No divergence');
     expect($okOutput)->toContain('Order conformance: 4/4 scenarios, 19/19 steps passed');
 
     $badProcess = runOrdersReplay('terminal-mutation');
-    $badOutput = $badProcess->getOutput().$badProcess->getErrorOutput();
+    $badOutput = $badProcess->getOutput() . $badProcess->getErrorOutput();
     expect($badProcess->getExitCode())->toBe(1, $badOutput);
     expect($badOutput)->toContain('Divergence reproduced');
     expect($badOutput)->toContain('Scenario: rejected-terminal-pay');
@@ -173,7 +172,7 @@ it('runs scenario conformance against the PHP service and catches terminal mutat
 
 it('rejects out-of-stock reservations consistently between the service and the model', function (): void {
     $initial = OrderWorkflowState::initial(0);
-    $service = new OrderService;
+    $service = new OrderService();
     $action = OrderAction::Reserve;
 
     expect($service->eventType($initial, $action))->toBe('order.rejected');
@@ -186,7 +185,7 @@ it('rejects out-of-stock reservations consistently between the service and the m
 });
 
 it('counts only scenarios completed before the first conformance failure', function (): void {
-    $runner = new OrderScenarioRunner;
+    $runner = new OrderScenarioRunner();
     $fixture = [
         'initial' => OrderWorkflowState::initial(5),
         'scenarios' => [
@@ -194,7 +193,7 @@ it('counts only scenarios completed before the first conformance failure', funct
             ['name' => 'not-reached', 'steps' => ['reserve']],
         ],
     ];
-    $report = $runner->run($fixture, new TerminalAllowingOrderService, 'scenarios/order-lifecycle.json', 'terminal-mutation');
+    $report = $runner->run($fixture, new TerminalAllowingOrderService(), 'scenarios/order-lifecycle.json', 'terminal-mutation');
 
     expect($report->isSuccessful())->toBeFalse();
     expect($report->passedScenarios)->toBe(0);
@@ -204,10 +203,10 @@ it('counts only scenarios completed before the first conformance failure', funct
 it('verifies the order stateful invariants with real Lean base and preservation obligations', function (): void {
     $initial = OrderWorkflowState::initial(5);
     $specification = OrderMachine::specification($initial);
-    $report = (new StatefulObligationVerifier(packageLeanDirectory: __DIR__.'/../lean'))->verify(
+    $report = (new StatefulObligationVerifier(packageLeanDirectory: __DIR__ . '/../lean'))->verify(
         $specification,
         OrderMachine::leanModel(5),
-        temporaryBaseDirectory: __DIR__.'/../build/stateful-orders-proof',
+        temporaryBaseDirectory: __DIR__ . '/../build/stateful-orders-proof',
     );
 
     expect($report->isVerified())->toBeTrue($report->describe());
@@ -222,7 +221,7 @@ it('verifies the order stateful invariants with real Lean base and preservation 
 it('explores the stateful order specification and catches a terminal mutation invariant violation', function (): void {
     $initial = OrderWorkflowState::initial(5);
     $specification = OrderMachine::specification($initial);
-    $explorer = new StatefulExplorer;
+    $explorer = new StatefulExplorer();
     $report = $explorer->explore($specification, new ExplorationLimits(maxSteps: 4, maxStates: 100));
 
     expect($report->isSuccessful())->toBeTrue($report->describe());
@@ -242,12 +241,12 @@ it('explores the stateful order specification and catches a terminal mutation in
 
     expect($statuses)->toContain(OrderStatus::Delivered, OrderStatus::Cancelled);
 
-    $scenarios = (new StatefulScenarioGenerator)->generate($specification, maxSteps: 2, maxScenarios: 12);
+    $scenarios = (new StatefulScenarioGenerator())->generate($specification, maxSteps: 2, maxScenarios: 12);
     expect($scenarios)->not->toBeEmpty();
 
     foreach ($scenarios as $scenario) {
         $state = $initial;
-        $service = new OrderService;
+        $service = new OrderService();
 
         foreach ($scenario->trace->steps as $step) {
             $action = OrderMachine::actionFromCommand($step->command);
@@ -261,9 +260,9 @@ it('explores the stateful order specification and catches a terminal mutation in
     $mutated = new StatefulSpecification(
         name: 'orders-terminal-mutation',
         initialStates: [new InitialState('initial', $initial)],
-        commands: array_map(static fn (OrderAction $action) => OrderMachine::command($action), OrderAction::cases()),
+        commands: array_map(static fn(OrderAction $action) => OrderMachine::command($action), OrderAction::cases()),
         outcomes: ['accepted'],
-        admissible: static fn (mixed $state, $command): bool => $state instanceof OrderWorkflowState
+        admissible: static fn(mixed $state, $command): bool => $state instanceof OrderWorkflowState
             && OrderMachine::admissible($state, $command),
         eventFor: static function (mixed $state, $command, string $outcome): array {
             if (! $state instanceof OrderWorkflowState) {

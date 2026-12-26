@@ -25,7 +25,7 @@ final class OrderScenarioRunner
         try {
             $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidArgumentException('Invalid order scenario JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid order scenario JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($data)
@@ -82,7 +82,7 @@ final class OrderScenarioRunner
         $replay = sprintf(
             '%s %s --fixture=%s --variant=%s',
             escapeshellarg(PHP_BINARY),
-            escapeshellarg(__DIR__.'/../replay-orders.php'),
+            escapeshellarg(__DIR__ . '/../replay-orders.php'),
             escapeshellarg($fixturePath ?? 'scenarios/order-lifecycle.json'),
             escapeshellarg($variant ?? 'correct'),
         );

@@ -13,13 +13,13 @@ uses()->group('lean');
 function verifierProject(string $name = 'verification-project'): LeanProject
 {
     $directory = Tools::buildDirectory($name);
-    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/verify', $directory);
+    Tools::copyDirectory(Tools::root() . '/tests/Fixtures/lean-runner/verify', $directory);
 
     return new LeanProject($directory, 'VerificationCases');
 }
 
 it('accepts a complete theorem with the expected proposition', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject(),
         'VerificationCases.complete',
         '2 + 2 = 4',
@@ -35,13 +35,13 @@ it('accepts a complete theorem with the expected proposition', function (): void
 function collisionProject(string $name): LeanProject
 {
     $directory = Tools::buildDirectory($name);
-    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/collision', $directory);
+    Tools::copyDirectory(Tools::root() . '/tests/Fixtures/lean-runner/collision', $directory);
 
     return new LeanProject($directory, 'Collision');
 }
 
 it('verifies a theorem whose type shares a name with a Lean internal (#52)', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         collisionProject('verifier-issue-52-collision'),
         'expr_refl',
         '∀ e : Expr, e.n = e.n',
@@ -56,8 +56,8 @@ it('verifies a theorem whose type shares a name with a Lean internal (#52)', fun
 });
 
 it('reports an unelaboratable expected proposition for a name-colliding type as invalid_statement (#52)', function (string $expected): void {
-    $result = (new TheoremVerifier)->verify(
-        collisionProject('verifier-issue-52-invalid-'.md5($expected)),
+    $result = (new TheoremVerifier())->verify(
+        collisionProject('verifier-issue-52-invalid-' . md5($expected)),
         'expr_refl',
         $expected,
         cacheEnabled: false,
@@ -77,14 +77,14 @@ it('reports an unelaboratable expected proposition for a name-colliding type as 
 function truthProject(string $name): LeanProject
 {
     $directory = Tools::buildDirectory($name);
-    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/truth', $directory);
+    Tools::copyDirectory(Tools::root() . '/tests/Fixtures/lean-runner/truth', $directory);
 
     return new LeanProject($directory, 'Truth');
 }
 
 it('rejects expected propositions containing NUL bytes instead of truncating them', function (string $expected): void {
-    $result = (new TheoremVerifier)->verify(
-        truthProject('verifier-nul-'.md5($expected)),
+    $result = (new TheoremVerifier())->verify(
+        truthProject('verifier-nul-' . md5($expected)),
         'Truth.alwaysTrue',
         $expected,
         cacheEnabled: false,
@@ -100,7 +100,7 @@ it('rejects expected propositions containing NUL bytes instead of truncating the
 ]);
 
 it('classifies elaboration errors after newline junk as invalid statements', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         truthProject('verifier-newline-junk'),
         'Truth.alwaysTrue',
         "True\njunk",
@@ -114,7 +114,7 @@ it('classifies elaboration errors after newline junk as invalid statements', fun
 });
 
 it('still verifies and mismatches valid expected propositions unchanged', function (): void {
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     $verified = $verifier->verify(truthProject('verifier-truth-true'), 'Truth.alwaysTrue', 'True', cacheEnabled: false);
     expect($verified->status)->toBe(VerificationStatus::Verified, $verified->describe());
@@ -126,7 +126,7 @@ it('still verifies and mismatches valid expected propositions unchanged', functi
 });
 
 it('rejects a missing declaration name', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-missing'),
         'VerificationCases.doesNotExist',
         '2 + 2 = 4',
@@ -138,7 +138,7 @@ it('rejects a missing declaration name', function (): void {
 });
 
 it('rejects a declaration that is not a theorem', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-not-theorem'),
         'VerificationCases.notATheorem',
     );
@@ -149,8 +149,8 @@ it('rejects a declaration that is not a theorem', function (): void {
 });
 
 it('rejects direct and indirect sorry', function (string $declaration): void {
-    $result = (new TheoremVerifier)->verify(
-        verifierProject('verifier-'.strtolower($declaration)),
+    $result = (new TheoremVerifier())->verify(
+        verifierProject('verifier-' . strtolower($declaration)),
         "VerificationCases.{$declaration}",
         '1 + 1 = 2',
     );
@@ -162,8 +162,8 @@ it('rejects direct and indirect sorry', function (string $declaration): void {
 })->with(['directSorry', 'indirectSorry']);
 
 it('rejects custom axioms directly and transitively', function (string $declaration): void {
-    $result = (new TheoremVerifier)->verify(
-        verifierProject('verifier-'.strtolower($declaration)),
+    $result = (new TheoremVerifier())->verify(
+        verifierProject('verifier-' . strtolower($declaration)),
         "VerificationCases.{$declaration}",
         '2 + 2 = 4',
     );
@@ -174,7 +174,7 @@ it('rejects custom axioms directly and transitively', function (string $declarat
 })->with(['customAxiom', 'indirectCustom']);
 
 it('rejects a mismatched expected statement', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-mismatch'),
         'VerificationCases.complete',
         '2 + 2 = 5',
@@ -187,7 +187,7 @@ it('rejects a mismatched expected statement', function (): void {
 });
 
 it('rejects an unelaboratable expected statement', function (): void {
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-invalid-statement'),
         'VerificationCases.complete',
         'not a term !!!',
@@ -204,7 +204,7 @@ it('accepts a custom axiom only when the explicit allowlist includes it', functi
         'VerificationCases.customBlackBox',
     ]);
 
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-allowlist'),
         'VerificationCases.customAxiom',
         '2 + 2 = 4',
@@ -218,7 +218,7 @@ it('accepts a custom axiom only when the explicit allowlist includes it', functi
 it('never allows sorryAx through an explicit allowlist', function (): void {
     $policy = new AxiomPolicy(['sorryAx', ...AxiomPolicy::STANDARD_AXIOMS]);
 
-    $result = (new TheoremVerifier)->verify(
+    $result = (new TheoremVerifier())->verify(
         verifierProject('verifier-sorry-allowlist'),
         'VerificationCases.directSorry',
         '1 + 1 = 2',
@@ -233,15 +233,15 @@ it('maps a missing toolchain into a failed verification result', function (): vo
     $project = verifierProject('verifier-missing-toolchain');
     $missing = new LeanProject($project->directory, 'VerificationCases', lakeBinary: '/nonexistent/lake');
 
-    $result = (new TheoremVerifier)->verify($missing, 'VerificationCases.complete');
+    $result = (new TheoremVerifier())->verify($missing, 'VerificationCases.complete');
 
     expect($result->status)->toBe(VerificationStatus::MissingToolchain);
     expect($result->isVerified())->toBeFalse();
 });
 
 it('rejects placeholder or non-closed expected propositions instead of matching them', function (string $expected): void {
-    $result = (new TheoremVerifier)->verify(
-        verifierProject('verifier-placeholder-'.md5($expected)),
+    $result = (new TheoremVerifier())->verify(
+        verifierProject('verifier-placeholder-' . md5($expected)),
         'VerificationCases.complete',
         $expected,
         cacheEnabled: false,

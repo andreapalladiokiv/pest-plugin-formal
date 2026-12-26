@@ -15,7 +15,7 @@ use Pest\Formal\Conformance\RefundImplementation;
 final class RefundHistoryComparator
 {
     public function __construct(
-        private readonly RefundReplayer $replayer = new RefundReplayer,
+        private readonly RefundReplayer $replayer = new RefundReplayer(),
     ) {}
 
     /**
@@ -27,7 +27,7 @@ final class RefundHistoryComparator
         ?SnapshotStore $snapshots = null,
         ?array $splitPoints = null,
     ): SplitComparisonReport {
-        $snapshots ??= new RefundSnapshotStore;
+        $snapshots ??= new RefundSnapshotStore();
         $steps = $history->steps();
         $count = count($steps);
         $initial = $history->initialState();
@@ -43,7 +43,7 @@ final class RefundHistoryComparator
 
             foreach ($splitPoints as $split) {
                 if (! is_int($split) || $split < 0 || $split > $count) {
-                    throw new InvalidArgumentException("Invalid split point: ".(is_scalar($split) ? (string) $split : get_debug_type($split)));
+                    throw new InvalidArgumentException("Invalid split point: " . (is_scalar($split) ? (string) $split : get_debug_type($split)));
                 }
 
                 if (in_array($split, $generated, true)) {
