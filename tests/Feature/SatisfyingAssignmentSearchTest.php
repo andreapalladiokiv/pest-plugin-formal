@@ -83,6 +83,83 @@ it('derives a variable defined by a linear equality from the other variables', f
     ]);
 });
 
+it('derives candidate values from bounds propagated through strict inequality chains', function (): void {
+    $bindings = [];
+
+    foreach (['a', 'b', 'c', 'd', 'e'] as $name) {
+        $bindings[] = new VariableBinding($name, ExpressionType::Integer);
+    }
+
+    $property = (new PropertyParser)->parse(
+        'strict inequality chain',
+        $bindings,
+        fn ($a, $b, $c, $d, $e) =>
+            0 < $a && $a < $b && $b < $c && $c < $d && $d < $e,
+        fn ($a, $b, $c, $d, $e) => $a < $e,
+    );
+    $search = new SatisfyingAssignmentSearch;
+    $values = decimalAssignment($search->find($property, maxAssignments: 20));
+    ksort($values);
+
+    expect($values)->toBe([
+        'a' => '1',
+        'b' => '2',
+        'c' => '3',
+        'd' => '4',
+        'e' => '5',
+    ]);
+});
+
+it('derives candidate values from bounds propagated through offset inequalities', function (): void {
+    $bindings = [
+        new VariableBinding('a', ExpressionType::Integer),
+        new VariableBinding('b', ExpressionType::Integer),
+        new VariableBinding('c', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser)->parse(
+        'offset inequality chain',
+        $bindings,
+        fn ($a, $b, $c) =>
+            1000 <= $a && $a + 500 <= $b && $b + 500 <= $c,
+        fn ($a, $b, $c) => $a < $c,
+    );
+    $search = new SatisfyingAssignmentSearch;
+    $values = decimalAssignment($search->find($property, maxAssignments: 20));
+    ksort($values);
+
+    expect($values)->toBe([
+        'a' => '1000',
+        'b' => '1500',
+        'c' => '2000',
+    ]);
+});
+
+it('keeps an unsuccessful bounded search fast and deterministic', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser)->parse(
+        'unsuccessful bounded search',
+        $bindings,
+        fn ($x, $y) =>
+            27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
+            && $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y <= 45
+            && -10 <= $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y
+            && $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4,
+        fn ($x, $y) => true,
+    );
+    $search = new SatisfyingAssignmentSearch;
+
+    $started = hrtime(true);
+    $first = $search->find($property);
+    $elapsedSeconds = (hrtime(true) - $started) / 1_000_000_000;
+
+    expect($first)->toBeNull();
+    expect($elapsedSeconds)->toBeLessThan(1.5);
+    expect($search->find($property, maxAssignments: 20000))->toBeNull();
+});
+
 it('rechecks a supplied assignment with DeclaredSemantics before accepting it', function (): void {
     $bindings = [
         new VariableBinding('x', ExpressionType::Integer),

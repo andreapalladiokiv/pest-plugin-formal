@@ -26,7 +26,8 @@ use Pest\Formal\Semantics\DeclaredSemantics;
  * null, never unsatisfiability.
  *
  * The search derives integer variables defined by linear equalities (for
- * example `gross === net + 30 + 7`) from the remaining variables, then visits
+ * example `gross === net + 30 + 7`) from the remaining variables, propagates
+ * sound lower/upper bounds through chains of linear inequalities, then visits
  * candidate tuples in a balanced deterministic order: synchronized candidate
  * ranks, single-variable sweeps, and finally diagonal tuples ordered by total
  * candidate rank. This avoids holding early variables at one value until the
@@ -67,6 +68,13 @@ final readonly class SatisfyingAssignmentSearch
 
         $literals = [];
         $this->collectIntegerLiterals($property->assumption, $literals);
+        $constraints = $this->linearConstraints($property->assumption, $property->bindings);
+        $bounds = $this->propagateBounds($property->bindings, $constraints);
+
+        if ($bounds['inconsistent']) {
+            return null;
+        }
+
         $definitions = $this->deriveDefinitions($property->assumption, $property->bindings);
         $derived = [];
 
@@ -83,7 +91,12 @@ final readonly class SatisfyingAssignmentSearch
                 continue;
             }
 
-            $values = $this->candidatesFor($binding, $literals);
+            $values = $this->candidatesFor(
+                $binding,
+                $literals,
+                $bounds['lower'][$binding->name] ?? null,
+                $bounds['upper'][$binding->name] ?? null,
+            );
 
             if ($values === []) {
                 return null;
@@ -103,7 +116,7 @@ final readonly class SatisfyingAssignmentSearch
         $examined = 0;
 
         if ($order === []) {
-            return $this->evaluateTuple($property, [], [], [], $definitions, $examined);
+            return $this->evaluateTuple($property, [], [], [], $definitions, $constraints, $examined);
         }
 
         $counts = [];
@@ -135,7 +148,7 @@ final readonly class SatisfyingAssignmentSearch
             }
 
             $visited[$key] = true;
-            $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+            $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
             if ($found !== null) {
                 return $found;
@@ -159,7 +172,7 @@ final readonly class SatisfyingAssignmentSearch
                 }
 
                 $visited[$key] = true;
-                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
                     return $found;
@@ -194,7 +207,7 @@ final readonly class SatisfyingAssignmentSearch
                 }
 
                 $visited[$key] = true;
-                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $examined);
+                $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
                     return $found;
@@ -220,6 +233,7 @@ final readonly class SatisfyingAssignmentSearch
      * @param  array<string, int>  $indices
      * @param  array<string, list<BigInteger|bool|EnumValue>>  $candidates
      * @param  list<array{target: string, constant: BigInteger, coefficients: array<string, BigInteger>}>  $definitions
+     * @param  list<array{coefficients: array<string, BigInteger>, bound: BigInteger}>  $constraints
      * @return array<string, mixed>|null
      */
     private function evaluateTuple(
@@ -228,8 +242,10 @@ final readonly class SatisfyingAssignmentSearch
         array $indices,
         array $candidates,
         array $definitions,
+        array $constraints,
         int &$examined,
     ): ?array {
+        $examined++;
         $assignment = [];
 
         foreach ($order as $name) {
@@ -271,7 +287,10 @@ final readonly class SatisfyingAssignmentSearch
             $assignment[$target] = $value;
         }
 
-        $examined++;
+        if (! $this->satisfiesLinearConstraints($constraints, $assignment)) {
+            return null;
+        }
+
         $replay = $this->semantics->tryReplay($property, $assignment);
 
         if ($replay->error === null && $replay->assumptionSatisfied) {
@@ -279,6 +298,37 @@ final readonly class SatisfyingAssignmentSearch
         }
 
         return null;
+    }
+
+    /**
+     * Sound necessary condition used only to prune candidate tuples before the
+     * authoritative DeclaredSemantics recheck. Every constraint is a conjunct
+     * of the assumption in canonical `Σ coefficient * variable <= bound` form.
+     *
+     * @param  list<array{coefficients: array<string, BigInteger>, bound: BigInteger}>  $constraints
+     * @param  array<string, mixed>  $assignment
+     */
+    private function satisfiesLinearConstraints(array $constraints, array $assignment): bool
+    {
+        foreach ($constraints as $constraint) {
+            $sum = BigInteger::zero();
+
+            foreach ($constraint['coefficients'] as $name => $coefficient) {
+                $value = $assignment[$name] ?? null;
+
+                if (! $value instanceof BigInteger) {
+                    return false;
+                }
+
+                $sum = $sum->add($coefficient->multiply($value));
+            }
+
+            if ($sum->compareTo($constraint['bound']) > 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -338,6 +388,232 @@ final readonly class SatisfyingAssignmentSearch
                 $indices,
             );
         }
+    }
+
+    /**
+     * Extracts integer linear conjuncts of the assumption, normalized to
+     * `sum(coefficient * variable) <= bound`. Non-linear conjuncts are ignored.
+     *
+     * @param  list<VariableBinding>  $bindings
+     * @return list<array{coefficients: array<string, BigInteger>, bound: BigInteger}>
+     */
+    private function linearConstraints(Expression $assumption, array $bindings): array
+    {
+        $bindingMap = [];
+
+        foreach ($bindings as $binding) {
+            $bindingMap[$binding->name] = $binding;
+        }
+
+        $conjuncts = [];
+        $this->collectConjuncts($assumption, $conjuncts);
+        $constraints = [];
+        $one = BigInteger::fromInt(1);
+
+        foreach ($conjuncts as $conjunct) {
+            if (! $conjunct instanceof BinaryExpression) {
+                continue;
+            }
+
+            if ($conjunct->operator !== BinaryOperator::LessThan
+                && $conjunct->operator !== BinaryOperator::LessOrEqual
+                && $conjunct->operator !== BinaryOperator::GreaterThan
+                && $conjunct->operator !== BinaryOperator::GreaterOrEqual
+                && $conjunct->operator !== BinaryOperator::Equal) {
+                continue;
+            }
+
+            if ($conjunct->left->type() !== ExpressionType::Integer
+                || $conjunct->right->type() !== ExpressionType::Integer) {
+                continue;
+            }
+
+            $left = $this->linearForm($conjunct->left, $bindingMap);
+            $right = $this->linearForm($conjunct->right, $bindingMap);
+
+            if ($left === null || $right === null) {
+                continue;
+            }
+
+            $form = $this->subtractLinear($left, $right);
+            $constant = $form['constant'];
+            $coefficients = $form['coefficients'];
+
+            switch ($conjunct->operator) {
+                case BinaryOperator::LessOrEqual:
+                    $constraints[] = [
+                        'coefficients' => $coefficients,
+                        'bound' => $constant->negate(),
+                    ];
+                    break;
+                case BinaryOperator::LessThan:
+                    $constraints[] = [
+                        'coefficients' => $coefficients,
+                        'bound' => $constant->negate()->subtract($one),
+                    ];
+                    break;
+                case BinaryOperator::GreaterOrEqual:
+                    $constraints[] = [
+                        'coefficients' => $this->negateCoefficients($coefficients),
+                        'bound' => $constant,
+                    ];
+                    break;
+                case BinaryOperator::GreaterThan:
+                    $constraints[] = [
+                        'coefficients' => $this->negateCoefficients($coefficients),
+                        'bound' => $constant->subtract($one),
+                    ];
+                    break;
+                case BinaryOperator::Equal:
+                    $constraints[] = [
+                        'coefficients' => $coefficients,
+                        'bound' => $constant->negate(),
+                    ];
+                    $constraints[] = [
+                        'coefficients' => $this->negateCoefficients($coefficients),
+                        'bound' => $constant,
+                    ];
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return $constraints;
+    }
+
+    /**
+     * @param  array<string, BigInteger>  $coefficients
+     * @return array<string, BigInteger>
+     */
+    private function negateCoefficients(array $coefficients): array
+    {
+        $negated = [];
+
+        foreach ($coefficients as $name => $coefficient) {
+            $negated[$name] = $coefficient->negate();
+        }
+
+        return $negated;
+    }
+
+    /**
+     * Propagates integer lower and upper bounds implied by linear inequalities
+     * through chains of variables and offsets. Bounds are only used to prune
+     * and order candidates; accepted assignments are still rechecked by
+     * DeclaredSemantics.
+     *
+     * @param  list<VariableBinding>  $bindings
+     * @param  list<array{coefficients: array<string, BigInteger>, bound: BigInteger}>  $constraints
+     * @return array{lower: array<string, BigInteger>, upper: array<string, BigInteger>, inconsistent: bool}
+     */
+    private function propagateBounds(array $bindings, array $constraints): array
+    {
+        $lower = [];
+        $upper = [];
+        $maxPasses = max(2, count($bindings) * 2 + 2);
+        $changed = true;
+
+        for ($pass = 0; $changed && $pass < $maxPasses; $pass++) {
+            $changed = false;
+
+            foreach ($constraints as $constraint) {
+                if ($constraint['coefficients'] === []) {
+                    if (BigInteger::zero()->compareTo($constraint['bound']) > 0) {
+                        return ['lower' => $lower, 'upper' => $upper, 'inconsistent' => true];
+                    }
+
+                    continue;
+                }
+
+                foreach ($constraint['coefficients'] as $name => $coefficient) {
+                    if ($coefficient->isZero()) {
+                        continue;
+                    }
+
+                    $minOther = BigInteger::zero();
+                    $available = true;
+
+                    foreach ($constraint['coefficients'] as $other => $otherCoefficient) {
+                        if ($other === $name || $otherCoefficient->isZero()) {
+                            continue;
+                        }
+
+                        $bound = $otherCoefficient->sign() > 0
+                            ? ($lower[$other] ?? null)
+                            : ($upper[$other] ?? null);
+
+                        if ($bound === null) {
+                            $available = false;
+
+                            break;
+                        }
+
+                        $minOther = $minOther->add($otherCoefficient->multiply($bound));
+                    }
+
+                    if (! $available) {
+                        continue;
+                    }
+
+                    if ($coefficient->sign() > 0) {
+                        $candidate = $this->floorDiv($constraint['bound']->subtract($minOther), $coefficient);
+                        $current = $upper[$name] ?? null;
+
+                        if ($current === null || $candidate->compareTo($current) < 0) {
+                            $upper[$name] = $candidate;
+                            $changed = true;
+                        }
+                    } else {
+                        $candidate = $this->ceilDiv(
+                            $minOther->subtract($constraint['bound']),
+                            $coefficient->negate(),
+                        );
+                        $current = $lower[$name] ?? null;
+
+                        if ($current === null || $candidate->compareTo($current) > 0) {
+                            $lower[$name] = $candidate;
+                            $changed = true;
+                        }
+                    }
+                }
+            }
+
+            foreach ($bindings as $binding) {
+                if ($binding->type !== ExpressionType::Integer) {
+                    continue;
+                }
+
+                $low = $lower[$binding->name] ?? null;
+                $high = $upper[$binding->name] ?? null;
+
+                if ($low !== null && $high !== null && $low->compareTo($high) > 0) {
+                    return ['lower' => $lower, 'upper' => $upper, 'inconsistent' => true];
+                }
+            }
+        }
+
+        return ['lower' => $lower, 'upper' => $upper, 'inconsistent' => false];
+    }
+
+    private function floorDiv(BigInteger $numerator, BigInteger $positiveDivisor): BigInteger
+    {
+        $quotient = $numerator->truncatedQuotient($positiveDivisor);
+        $remainder = $numerator->subtract($quotient->multiply($positiveDivisor));
+
+        return $remainder->sign() < 0
+            ? $quotient->subtract(BigInteger::fromInt(1))
+            : $quotient;
+    }
+
+    private function ceilDiv(BigInteger $numerator, BigInteger $positiveDivisor): BigInteger
+    {
+        $quotient = $numerator->truncatedQuotient($positiveDivisor);
+        $remainder = $numerator->subtract($quotient->multiply($positiveDivisor));
+
+        return $remainder->sign() > 0
+            ? $quotient->add(BigInteger::fromInt(1))
+            : $quotient;
     }
 
     /**
@@ -601,8 +877,12 @@ final readonly class SatisfyingAssignmentSearch
      * @param  list<BigInteger>  $literals
      * @return list<BigInteger|bool|EnumValue>
      */
-    private function candidatesFor(VariableBinding $binding, array $literals): array
-    {
+    private function candidatesFor(
+        VariableBinding $binding,
+        array $literals,
+        ?BigInteger $lower = null,
+        ?BigInteger $upper = null,
+    ): array {
         if ($binding->type === ExpressionType::Boolean) {
             return [false, true];
         }
@@ -617,7 +897,38 @@ final readonly class SatisfyingAssignmentSearch
             return $values;
         }
 
+        $one = BigInteger::fromInt(1);
+        $values = [];
+        $seen = [];
+
+        // Keep the deterministic low-rank baseline attempts at indices 0..4.
+        foreach (['0', '1', '-1', '2', '-2'] as $base) {
+            $candidate = BigInteger::fromDecimal($base);
+            $values[] = $candidate;
+            $seen[$candidate->toDecimal()] = true;
+        }
+
+        // Place the propagated lower bound at candidate index 5 for every
+        // variable, so synchronized ranks reach the tight lower-bound tuple
+        // immediately even when the bound repeats an earlier baseline value.
+        if ($lower !== null) {
+            $values[] = $lower;
+            $seen[$lower->toDecimal()] = true;
+        }
+
         $ordered = [];
+
+        if ($lower !== null) {
+            $ordered[] = $lower;
+            $ordered[] = $lower->add($one);
+            $ordered[] = $lower->subtract($one);
+        }
+
+        if ($upper !== null) {
+            $ordered[] = $upper;
+            $ordered[] = $upper->subtract($one);
+            $ordered[] = $upper->add($one);
+        }
 
         foreach (['0', '1', '-1', '2', '-2', '3', '-3', '4', '-4', '5', '-5', '6', '-6', '7', '-7', '8', '-8'] as $base) {
             $ordered[] = BigInteger::fromDecimal($base);
@@ -633,8 +944,8 @@ final readonly class SatisfyingAssignmentSearch
         foreach ($literals as $literal) {
             $candidates = [
                 $literal,
-                $literal->add(BigInteger::fromInt(1)),
-                $literal->subtract(BigInteger::fromInt(1)),
+                $literal->add($one),
+                $literal->subtract($one),
                 $literal->negate(),
                 $literal->truncatedQuotient(BigInteger::fromInt(2)),
             ];
@@ -648,13 +959,18 @@ final readonly class SatisfyingAssignmentSearch
             }
         }
 
-        $values = [];
-        $seen = [];
-
         foreach ($ordered as $candidate) {
             $key = $candidate->toDecimal();
 
             if (isset($seen[$key])) {
+                continue;
+            }
+
+            if ($lower !== null && $candidate->compareTo($lower) < 0) {
+                continue;
+            }
+
+            if ($upper !== null && $candidate->compareTo($upper) > 0) {
                 continue;
             }
 

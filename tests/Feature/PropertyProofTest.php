@@ -334,6 +334,58 @@ it('verifies a property whose equality defines gross from net (#45)', function (
     expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
+it('verifies a chain of strict inequalities without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-strict-inequality-chain');
+    $definition = new ProofDefinition('endpoints of a strict inequality chain are ordered');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+            d: integer(),
+            e: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a && $a < $b && $b < $c && $c < $d && $d < $e
+        )
+        ->that(
+            fn ($a, $b, $c, $d, $e) =>
+                $a < $e
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies an offset inequality chain without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-offset-inequality-chain');
+    $definition = new ProofDefinition('offset inequality chain orders the endpoints');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c) =>
+                1000 <= $a && $a + 500 <= $b && $b + 500 <= $c
+        )
+        ->that(
+            fn ($a, $b, $c) =>
+                $a < $c
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
 it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it (#45)', function (): void {
     $base = Tools::buildDirectory('property-supplied-assignment');
     $definition = new ProofDefinition('a supplied Diophantine assignment establishes satisfiability');

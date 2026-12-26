@@ -68,6 +68,15 @@ The search improves on plain depth-first enumeration in three ways:
   `gross = 1037` even when `1037` is not a literal candidate. Both equality
   orientations and general affine equalities with a unit coefficient are
   supported; cyclic or non-unit definitions are left to search.
+- **Inequality bound propagation:** integer linear conjuncts of the
+  assumption are propagated as interval bounds through chains of variables and
+  offsets. For example `0 < $a && $a < $b && $b < $c` propagates `a >= 1`,
+  `b >= 2`, `c >= 3`, and `1000 <= $a && $a + 500 <= $b` propagates
+  `1500 <= b` from `a >= 1000`. Propagated bounds prune
+  candidates to the feasible interval and place the tight lower-bound tuple
+  among the first synchronized candidate ranks. Candidate tuples that violate
+  a linear conjunct are pruned cheaply before the authoritative
+  `DeclaredSemantics` recheck.
 - **Balanced candidate ordering:** instead of holding early variables at their
   first candidate until the budget runs out, the search visits synchronized
   candidate ranks, single-variable sweeps and diagonal tuples ordered by total

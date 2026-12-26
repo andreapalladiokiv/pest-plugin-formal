@@ -44,6 +44,15 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- Property satisfiability search now propagates lower and upper integer bounds
+  derived from linear inequalities (including offsets and equality-defined
+  chains) to prune and order candidate assignments, and prunes tuples that
+  violate linear conjuncts before the `DeclaredSemantics` recheck. Satisfiable
+  inequality chains such as `0 < $a && $a < $b && ... && $d < $e` and
+  `1000 <= $a && $a + 500 <= $b && $b + 500 <= $c` now verify without
+  `satisfiedBy()`, while unsuccessful bounded searches stay fast and remain
+  deterministic within the assignment budget; impossible assumptions from #38
+  and #39 still never verify (#49).
 - Property satisfiability search now finds simple satisfying assignments instead
   of returning `satisfiability_unknown`: integer variables defined by linear
   equalities are derived from the remaining variables (for example

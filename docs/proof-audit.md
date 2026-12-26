@@ -153,11 +153,15 @@ findings were found and fixed in code:
    that held early variables at `0` until the assignment budget ran out, and
    never derived equality-defined variables such as `gross === net + 30 + 7`.
    It now derives integer variables defined by linear equalities from the
-   remaining variables and enumerates candidates in a balanced deterministic
-   order (synchronized ranks, single-variable sweeps, then diagonal tuples by
-   candidate rank). The optional `->satisfiedBy(...)` DSL assignment is
-   rechecked by `DeclaredSemantics` and never establishes satisfiability when
-   invalid; an invalid hint falls through to bounded search. `satisfiability_unknown`
+   remaining variables, propagates sound interval bounds through chains of
+   linear inequalities (including offsets) to prune and order candidates, and
+   enumerates candidates in a balanced deterministic order (synchronized
+   ranks, single-variable sweeps, then diagonal tuples by candidate rank).
+   Candidate tuples violating a linear conjunct are pruned before the
+   authoritative `DeclaredSemantics` recheck. The optional
+   `->satisfiedBy(...)` DSL assignment is rechecked by `DeclaredSemantics` and
+   never establishes satisfiability when invalid; an invalid hint falls
+   through to bounded search. `satisfiability_unknown`
    now explains how to supply an assignment, simplify assumptions or use the
    opt-in Z3 adapter. Impossible/contradictory assumption regressions from #38
    and #39 still fail closed (never `verified`), and the five-variable and
