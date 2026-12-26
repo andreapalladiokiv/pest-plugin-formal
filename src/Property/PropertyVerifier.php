@@ -55,6 +55,19 @@ final class PropertyVerifier
             );
         }
 
+        if ($property->satisfyingAssignment !== null) {
+            $suppliedError = (new SatisfyingAssignmentSearch)->validateSuppliedAssignment($property);
+
+            if ($suppliedError !== null) {
+                return new VerificationResult(
+                    status: VerificationStatus::InvalidStatement,
+                    module: LeanObligationGenerator::DEFAULT_MODULE,
+                    declaration: '',
+                    message: $suppliedError,
+                );
+            }
+        }
+
         $result = $this->runObligation(
             $property,
             $obligation->module,

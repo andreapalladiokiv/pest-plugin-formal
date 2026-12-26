@@ -334,6 +334,58 @@ it('verifies a property whose equality defines gross from net (#45)', function (
     expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
+it('verifies a chain of strict inequalities without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-strict-inequality-chain');
+    $definition = new ProofDefinition('endpoints of a strict inequality chain are ordered');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+            d: integer(),
+            e: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c, $d, $e) =>
+                0 < $a && $a < $b && $b < $c && $c < $d && $d < $e
+        )
+        ->that(
+            fn ($a, $b, $c, $d, $e) =>
+                $a < $e
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies an offset inequality chain without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-offset-inequality-chain');
+    $definition = new ProofDefinition('offset inequality chain orders the endpoints');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+        )
+        ->assuming(
+            fn ($a, $b, $c) =>
+                1000 <= $a && $a + 500 <= $b && $b + 500 <= $c
+        )
+        ->that(
+            fn ($a, $b, $c) =>
+                $a < $c
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
 it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it (#45)', function (): void {
     $base = Tools::buildDirectory('property-supplied-assignment');
     $definition = new ProofDefinition('a supplied Diophantine assignment establishes satisfiability');
@@ -359,6 +411,53 @@ it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it 
     expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
     expect($result->isVerified())->toBeTrue();
 })->group('lean');
+
+it('fails closed when satisfiedBy() assignment does not satisfy the assumptions (#50)', function (): void {
+    $definition = new ProofDefinition('positive x implies nonnegative x');
+    $definition
+        ->forAll(x: integer())
+        ->assuming(fn ($x) => 0 < $x)
+        ->that(fn ($x) => 0 <= $x)
+        ->satisfiedBy(['x' => -5]);
+
+    $result = $definition->verify();
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->message)->toContain("['x' => -5]")
+        ->toContain('does not satisfy the assumptions')
+        ->toContain('positive x implies nonnegative x');
+});
+
+it('reports invalid supplied assignments with reasons instead of searching (#50)', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser)->parse(
+        'invalid supplied assignment reasons',
+        $bindings,
+        fn ($x, $y) => 0 < $x && 0 < $y,
+        fn ($x, $y) => true,
+    );
+    $verifier = new PropertyVerifier;
+
+    $cases = [
+        'non-satisfying' => [$property->satisfiedBy(['x' => 1, 'y' => -2]), "['x' => 1, 'y' => -2]", 'does not satisfy the assumptions'],
+        'missing' => [$property->satisfiedBy(['x' => 1]), "['x' => 1]", 'Missing assignment for variable y.'],
+        'unknown' => [$property->satisfiedBy(['x' => 1, 'y' => 1, 'z' => 1]), "['x' => 1, 'y' => 1, 'z' => 1]", 'Unknown assignment variable: z'],
+        'wrong type' => [$property->satisfiedBy(['x' => 1.5, 'y' => 1]), "['x' => 1.5, 'y' => 1]", 'Assignment for integer variable x must be an integer or decimal string.'],
+        'malformed integer string' => [$property->satisfiedBy(['x' => 'not-an-integer', 'y' => 1]), "['x' => 'not-an-integer', 'y' => 1]", 'Invalid decimal integer: not-an-integer'],
+    ];
+
+    foreach ($cases as $name => [$invalid, $assignment, $reason]) {
+        $result = $verifier->verify($invalid);
+
+        expect($result->isVerified())->toBeFalse($name);
+        expect($result->status)->toBe(VerificationStatus::InvalidStatement, $name);
+        expect((string) $result->message)->toContain($assignment)->toContain($reason);
+    }
+});
 
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
     $base = Tools::buildDirectory('property-temporary-build-failure');
