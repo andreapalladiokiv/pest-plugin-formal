@@ -155,9 +155,13 @@ You can also build the Lean project directly from the directory containing
 `prove()` registers a normal Pest test named `Lean proof Manual.cap`. The
 verifier runs `lake build Manual`, inspects the exact declaration, checks it is
 a theorem, compares its type with the expected proposition when supplied, and
-collects transitive axioms. It accepts only the standard axiom allowlist
-(`propext`, `Classical.choice`, `Quot.sound`) by default; `sorryAx` is always
-rejected. Missing declarations, non-theorems, elaboration failures, statement
+collects transitive axioms. The expected proposition is elaborated with no
+extra namespaces opened by the checker and in the root namespace; use qualified
+names such as `MyNamespace.Expr` for namespaced declarations (see
+[quickstart.md](quickstart.md#verify-a-named-lean-theorem)), and an
+unelaboratable proposition is reported as `invalid_statement`. It accepts only
+the standard axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`) by
+default; `sorryAx` is always rejected. Missing declarations, non-theorems, elaboration failures, statement
 mismatches, timeouts and disallowed axioms fail the test with the theorem name,
 status and source diagnostics. See [axioms.md](axioms.md) and
 [quickstart.md](quickstart.md).

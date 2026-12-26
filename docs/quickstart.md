@@ -38,7 +38,15 @@ prove('Demo.cap')
   before the final dot (`Demo` for `Demo.cap`); use `->module('Demo.Basic')` when
   the theorem is imported from another module or the module name differs.
 - `expect()` is optional. When supplied, Lean elaborates the proposition and
-  checks it definitionally against the theorem's type.
+  checks it definitionally against the theorem's type. The proposition is
+  elaborated in the root namespace with no extra namespaces opened by the
+  checker: unqualified names resolve to root-level declarations exported by the
+  checked module or its imports (so a user type named `Expr` is `Expr`, not
+  `Lean.Expr`), and declarations inside a namespace must be qualified (for
+  example `MyNamespace.Expr` or `Lean.Expr`). `open` directives in the checked
+  module are not applied. A term that cannot be elaborated (syntax error,
+  unknown or ambiguous name, placeholder/metavariable, or a non-`Prop` type) is
+  reported as `invalid_statement`, never as a process failure.
 - `timeout()` is optional and defaults to 120 seconds per Lean process.
 - `prove('Demo.cap', '2 + 2 = 4')` is shorthand for the expected proposition.
 

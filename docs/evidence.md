@@ -93,17 +93,25 @@ A failing evidence item's message includes:
   method declaration, for extraction rejections the exact offending AST node),
 - `Samples:` checked/passed/failed/skipped counters for sampled checks.
 
-`ContractCheckFailed` is an assertion failure whose message is the evidence
-report, so Pest output shows the same fields. `ContractReport` keeps items by
-kind (`evidenceOf(...)`) so model evidence, translated obligations and sampled
-PHP checks stay distinguishable in one report. Only `proven` model evidence
+`ContractCheckFailed` is an assertion failure whose message is the failed
+evidence report, so Pest output shows the same fields. When a report contains
+failed evidence, `ContractCheckFailed::$evidence` is that first failed item and
+the message is its full description. `ContractReport` keeps items by kind
+(`evidenceOf(...)`) so model evidence, translated obligations and sampled PHP
+checks stay distinguishable in one report. Only `proven` model evidence
 and passing sampled checks satisfy `ContractEvidence::isSuccessful()`;
 `specification_consistent` is a non-proof, non-passing status. A `ContractReport`
 is successful only when it has at least one successful method-contract evidence
 item and no failed evidence: typed property proofs (`details.claim =
 typed_property`) and other model-only evidence (`details.modelOnly = true`)
 cannot make a report successful on their own, and `assertPassed()` fails closed
-when only such evidence is present.
+when only such evidence is present. In that incomplete-report case
+`firstFailure()` remains `null` (there is no failed evidence item),
+`ContractCheckFailed::$evidence` is `null`, and the message states that the
+report has no evidence about the method itself and names what can provide it
+(for example a passing `ContractEvidenceReporter::sampledPhpCheck()` or an
+approved translated method-contract obligation) instead of presenting a
+successful property or model-only item as the failure.
 
 ## Changing a method body without editing the contract
 

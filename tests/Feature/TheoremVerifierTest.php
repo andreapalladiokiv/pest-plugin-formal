@@ -32,6 +32,48 @@ it('accepts a complete theorem with the expected proposition', function (): void
     expect($result->disallowedAxioms)->toBe([]);
 });
 
+function collisionProject(string $name): LeanProject
+{
+    $directory = Tools::buildDirectory($name);
+    Tools::copyDirectory(Tools::root().'/tests/Fixtures/lean-runner/collision', $directory);
+
+    return new LeanProject($directory, 'Collision');
+}
+
+it('verifies a theorem whose type shares a name with a Lean internal (#52)', function (): void {
+    $result = (new TheoremVerifier)->verify(
+        collisionProject('verifier-issue-52-collision'),
+        'expr_refl',
+        '∀ e : Expr, e.n = e.n',
+        cacheEnabled: false,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+    expect($result->inspection?->statementMatches)->toBeTrue();
+    expect($result->inspection?->expectedError)->toBeNull();
+    expect($result->inspection?->proposition)->toContain('Expr');
+});
+
+it('reports an unelaboratable expected proposition for a name-colliding type as invalid_statement (#52)', function (string $expected): void {
+    $result = (new TheoremVerifier)->verify(
+        collisionProject('verifier-issue-52-invalid-'.md5($expected)),
+        'expr_refl',
+        $expected,
+        cacheEnabled: false,
+    );
+
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement, $result->describe());
+    expect($result->status)->not->toBe(VerificationStatus::ProcessFailure);
+    expect($result->isVerified())->toBeFalse();
+    expect($result->inspection?->statementMatches)->toBeNull();
+    expect($result->inspection?->expectedError)->not->toBeNull();
+    expect($result->message)->toContain('could not be elaborated');
+})->with([
+    'unknown identifier' => '∀ e : Expr, NoSuchName = e.n',
+    'unknown field' => '∀ e : Expr, e.missing = e.missing',
+]);
+
 function truthProject(string $name): LeanProject
 {
     $directory = Tools::buildDirectory($name);

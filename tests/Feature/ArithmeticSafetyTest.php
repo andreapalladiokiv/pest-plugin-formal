@@ -18,8 +18,10 @@ use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Report\ContractCheckFailed;
 use Pest\Formal\Report\ContractEvidenceKind;
 use Pest\Formal\Report\ContractEvidenceReporter;
+use Pest\Formal\Report\ContractReport;
 use Pest\Formal\Source\StraightLineMethodExtractor;
 use Pest\Formal\Tests\Support\ArithmeticProbeClient;
 use Pest\Formal\Tests\Support\Tools;
@@ -247,6 +249,32 @@ it('preserves model-only contract evidence when extraction is unavailable or rej
     expect($failed->failureLocation?->file)->toBe($contract->source->file);
     expect($failed->details['obligations'])->toHaveCount(2);
     expect($failed->describe())->toContain('Failure location:');
+})->group('lean');
+
+it('reports missing method evidence instead of presenting successful arithmetic safety evidence as a failure (#51)', function (): void {
+    $report = safeAverageReport();
+    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
+    $evidence = (new ContractEvidenceReporter)->arithmeticSafety($contract, safeAverageSpecification(), $report);
+
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->isSuccessful())->toBeTrue();
+    expect($evidence->details['modelOnly'])->toBeTrue();
+
+    $contractReport = (new ContractReport($contract))->add($evidence);
+    expect($contractReport->isSuccessful())->toBeFalse();
+    expect($contractReport->firstFailure())->toBeNull();
+
+    try {
+        $contractReport->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Model-only arithmetic safety obligations verified');
+    }
 })->group('lean');
 
 it('rejects arithmetic safety reports that do not correspond to the supplied specification', function (): void {
