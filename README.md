@@ -173,6 +173,45 @@ own parameters in order (`#[Ensures('sub($a, $b) === $a - $b')]`); Pest
 method does not use (`fn ($r, $a, $b) => $r === $a - $b`), and `$result` is not
 a reserved name.
 
+```php
+use Pest\Formal\Requires;
+use Pest\Formal\Ensures;
+use function Pest\Formal\checkContract;
+
+final class Subtraction
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('sub($a, $b) === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+checkContract(Subtraction::class, 'sub')->seed(1234);
+```
+
+`checkContract()` generates deterministic inputs that satisfy `Requires`,
+calls the real method, and evaluates `Ensures` on its result. It reports the
+number of checked inputs and explicitly labels the run as sampled test
+evidence, not a proof. Extra method calls in `Ensures` (such as
+`add($a, $b) === add($b, $a)`) run the method again and show every call on
+failure; inputs whose extra-call arguments violate `Requires` are discarded and
+counted. Contracts over mapped value objects are checked too, for example:
+
+```php
+#[Requires('$left->currency === $right->currency')]
+#[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+public function subtract(Money $left, Money $right): Money
+```
+
+Register the mapping with `checkContract(..., mappings: $registry)` or
+`->mapping(...)` / `->mappings(...)`; mappings support constructor or factory
+construction, nested value objects, enum fields and accessor methods for
+private fields. The method must be side-effect free because it is called many
+times, and a contract that repeats the method body repeats its mistakes.
+Sampled checks never prove the method body (see ADR 0001).
+
 ### What works with contract attributes
 
 | Attribute feature | Works | Notes |
