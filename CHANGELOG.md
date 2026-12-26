@@ -52,6 +52,15 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `COMPOSER_BINARY` or `PATH`, documentation uses portable commands, and a
   regression test scans tracked files (while dist archive validation scans its
   entries) so a development machine path fails with the offending path.
+- Corrected release metadata and documentation for the canonical repository
+  `andreapalladiokiv/pest-plugin-formal` on `main` (#55): `composer.json`
+  homepage/support/source/docs now point at that repository and its permanent
+  `tree/main/docs` URL, while the Composer package/vendor remains
+  `sanchous98/pest-plugin-formal` by explicit decision. README, release notes,
+  manual, release-candidate, release-checklist, support-policy and API
+  stability docs describe `main` and remove obsolete branch and local-commit
+  notes; they record that issue #33 was closed prematurely and needs reopening
+  because no `v1.0.0` tag, GitHub release or Packagist package exists.
 
 ### Fixed
 
@@ -221,8 +230,10 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   Lean-dependent tests are grouped `lean` so `composer test:unit` genuinely
   excludes them.
 - Release metadata drops the explicit `composer.json` `version` warning and
-  points support/source URLs at the review fork while documenting the upstream
-  project; push/tag/publication status is stated accurately.
+  points homepage/support/source/docs URLs at the canonical repository
+  `andreapalladiokiv/pest-plugin-formal` on `main` while retaining Composer
+  vendor `sanchous98`; tag/publication status and the premature #33 closure
+  are stated accurately.
 
 ## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
 
@@ -273,10 +284,11 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
 
 ### Changed
 
-- Composer package metadata identifies package `sanchous98/pest-plugin-formal`,
-  MIT license and support/source links on the `Sanchous98/pest-plugin-formal`
-  fork (upstream project documented); the release-candidate validation script
-  validates the current `1.0.0` candidate via path-repository options.
+- Composer package metadata identifies package `sanchous98/pest-plugin-formal`
+  (vendor retained by explicit decision), MIT license and canonical
+  `andreapalladiokiv/pest-plugin-formal` homepage/support/source/docs links on
+  `main`; the release-candidate validation script validates the current
+  `1.0.0` candidate via path-repository options.
 - `RELEASE_NOTES.md`, `docs/release-checklist.md` and this changelog record the
   release decisions and unresolved blockers without creating a tag or
   publishing.
@@ -286,9 +298,11 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
 - Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
   extraction remains experimental and never produces proof evidence.
 - Z3 support is opt-in experimental and never required by Composer or CI.
-- Packagist/registry publication and `v1.0.0` tagging are **BLOCKED** pending
-  maintainer authorization, owner/visibility/registry decision and credentials
-  ([docs/release-checklist.md](docs/release-checklist.md)).
+- Packagist/registry publication, GitHub release and `v1.0.0` tagging are
+  **BLOCKED** pending maintainer authorization, owner/visibility/registry
+  decision and credentials
+  ([docs/release-checklist.md](docs/release-checklist.md)); GitHub issue #33
+  was closed prematurely and needs reopening.
 - Self-verification model/PHP gaps and trusted-computing-base limits are
   documented in [docs/self-verification.md](docs/self-verification.md) and
   [docs/proof-audit.md](docs/proof-audit.md).

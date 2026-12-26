@@ -9,7 +9,11 @@ Deferred items are explicitly not part of 1.0.
 `@api` docblocks mark stable public entry points; `@internal` marks cache and
 temporary-directory support classes that are not part of the supported surface.
 The `Pest\Formal\*` namespace remains the package namespace; classes not listed
-as stable are implementation details unless documented as experimental.
+as stable are implementation details unless documented as experimental. The
+canonical source repository is
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+(`main` branch), while the Composer package/vendor remains
+`sanchous98/pest-plugin-formal` by explicit decision.
 
 ## Classification
 
@@ -45,7 +49,7 @@ and contract evidence, with explicit experimental flags and source locations.
 | Item | Status and reason |
 | --- | --- |
 | Automatic PHP source translation | **Deferred / no-go** (ADR 0001). DSL properties and explicit model adapters are the supported proof boundary; loss of overflow/exception semantics makes translation unsound for 1.0. |
-| Packagist publication and distribution-channel install | **Blocked** in [release-checklist.md](release-checklist.md) (#33): branch `agent/pest-formal-1.0` is pushed to the fork for review and the `1.0.0` candidate is validated from a path repository and real `composer archive` dist archive; no registry publication or `v1.0.0` tag is performed pending maintainer authorization/credentials/registry decision. |
+| Packagist publication and distribution-channel install | **Blocked** in [release-checklist.md](release-checklist.md) (#33): the `1.0.0` candidate is prepared on `main` in the canonical repository `andreapalladiokiv/pest-plugin-formal` and validated from a path repository and real `composer archive` dist archive; no registry publication, GitHub release or `v1.0.0` tag is performed pending maintainer authorization/credentials/registry decision. GitHub issue #33 was closed prematurely and needs reopening by a maintainer with upstream issue write access. |
 | Support policy, deprecation process and final 1.0 manual | **Published** for 1.0 in [support-policy.md](support-policy.md), [manual.md](manual.md) and [troubleshooting.md](troubleshooting.md); clean manual fixture validation is part of tests/CI (#32). |
 | Additional SMT solvers / general solver abstraction | **Deferred**; only the pinned opt-in Z3 adapter is approved. |
 | PHP < 8.4, Pest outside 5.4.x, unpinned Lean toolchains, Windows/non-POSIX | **Deferred / unsupported**; tests and process isolation rely on PHP 8.4+ features and POSIX process groups/Lean `v4.37.1`. |

@@ -86,10 +86,10 @@
     "bin": [
         "bin/pest-formal"
     ],
-    "homepage": "https://github.com/Sanchous98/pest-plugin-formal",
+    "homepage": "https://github.com/andreapalladiokiv/pest-plugin-formal",
     "support": {
-        "issues": "https://github.com/Sanchous98/pest-plugin-formal/issues",
-        "source": "https://github.com/Sanchous98/pest-plugin-formal",
-        "docs": "https://github.com/Sanchous98/pest-plugin-formal/tree/agent/pest-formal-1.0/docs"
+        "issues": "https://github.com/andreapalladiokiv/pest-plugin-formal/issues",
+        "source": "https://github.com/andreapalladiokiv/pest-plugin-formal",
+        "docs": "https://github.com/andreapalladiokiv/pest-plugin-formal/tree/main/docs"
     }
 }

@@ -279,6 +279,22 @@ try {
         manualFail('composer.json license is not MIT.');
     }
 
+    $expectedRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
+    if (($package['homepage'] ?? null) !== $expectedRepository) {
+        manualFail('composer.json homepage does not point to the canonical repository.');
+    }
+
+    foreach ([
+        'issues' => $expectedRepository.'/issues',
+        'source' => $expectedRepository,
+        'docs' => $expectedRepository.'/tree/main/docs',
+    ] as $supportKey => $supportUrl) {
+        if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
+            manualFail("composer.json support.{$supportKey} does not point to the canonical repository.");
+        }
+    }
+
     if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
         manualFail('The shipped examples/manual project is missing.');
     }

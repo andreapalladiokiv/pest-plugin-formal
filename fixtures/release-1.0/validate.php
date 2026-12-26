@@ -494,6 +494,22 @@ try {
         releaseFail('composer.json license is not MIT');
     }
 
+    $expectedRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
+    if (($package['homepage'] ?? null) !== $expectedRepository) {
+        releaseFail('composer.json homepage does not point to the canonical repository.');
+    }
+
+    foreach ([
+        'issues' => $expectedRepository.'/issues',
+        'source' => $expectedRepository,
+        'docs' => $expectedRepository.'/tree/main/docs',
+    ] as $supportKey => $supportUrl) {
+        if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
+            releaseFail("composer.json support.{$supportKey} does not point to the canonical repository.");
+        }
+    }
+
     if (! is_file($root.'/examples/manual/tests/ManualTest.php')) {
         releaseFail('The shipped examples/manual consumer project is missing.');
     }
@@ -538,7 +554,7 @@ try {
     $sha256 = hash_file('sha256', $archive);
     echo "Release ".RELEASE_VERSION." candidate validated from path repository and real composer dist archive in clean fixtures.\n";
     echo "Dist archive: {$archive} ({$archiveSize} bytes, sha256 {$sha256})\n";
-    echo "Publication and v1.0.0 tagging remain BLOCKED pending maintainer authorization.\n";
+    echo "Publication, GitHub release and v1.0.0 tagging remain BLOCKED pending maintainer authorization; issue #33 was closed prematurely and needs reopening.\n";
     exit(0);
 } catch (Throwable $exception) {
     releaseFail($exception->getMessage());

@@ -89,21 +89,28 @@ Decisions for the 1.0 package:
   repository dev analysis uses `phpstan/phpstan ^2.4` with
   `phpstan/phpstan-strict-rules ^2.1`; plugin entry
   `Pest\Formal\Plugin`; binary `bin/pest-formal`; PSR-4 `Pest\Formal\` → `src/`.
-  Support/source URLs point to the `Sanchous98/pest-plugin-formal` fork used
-  for review; metadata is validated by the manual fixture and release checks.
-- **Source repository / owner:** the Composer vendor is `sanchous98` and the
-  review fork is `Sanchous98/pest-plugin-formal` (branch
-  `agent/pest-formal-1.0` pushed for review); the upstream project is
-  `andreapalladiokiv/pest-plugin-formal`. Maintainer registry ownership
-  alignment, publication authorization and credentials are **not yet
-  confirmed** and block #33 publication/tagging; see
+  `homepage`, `support.source` and `support.issues` point to the canonical
+  repository `andreapalladiokiv/pest-plugin-formal` on `main`, and
+  `support.docs` points to its permanent `tree/main/docs` URL; metadata is
+  validated by the manual fixture and release checks.
+- **Source repository / owner:** the canonical home repository is
+  [`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+  (`main` branch hosts code, issues, milestones and pull requests). The
+  Composer package/vendor remains `sanchous98/pest-plugin-formal` by explicit
+  decision and is not silently renamed (license Copyright (c) 2026
+  Sanchous98). Maintainer registry ownership alignment, publication
+  authorization and credentials are **not yet confirmed** and block #33
+  publication/tagging. GitHub issue #33 was closed as completed prematurely:
+  no `v1.0.0` tag, GitHub release or Packagist package exists, so #33 needs
+  reopening by a maintainer with upstream issue write access; see
   [release-checklist.md](release-checklist.md).
-- **Visibility / distribution:** source checkout and review branch are
-  accessible to the development workflow; the `1.0.0` candidate is supplied
-  through path-repository `options.versions` and dist package metadata (the
-  root `composer.json` intentionally omits an explicit `version`) and is
-  validated from path and real `composer archive` dist archive installs.
-  Packagist/registry publication is **not performed** and no `v1.0.0` tag is
+- **Visibility / distribution:** source and release preparation live on the
+  public `main` branch of the canonical repository; registry visibility is not
+  configured. The `1.0.0` candidate is supplied through path-repository
+  `options.versions` and dist package metadata (the root `composer.json`
+  intentionally omits an explicit `version`) and is validated from path and
+  real `composer archive` dist archive installs. Packagist/registry
+  publication is **not performed** and no `v1.0.0` tag or GitHub release is
   created; see [release-checklist.md](release-checklist.md).
 
 ## Experimental features (listed separately)

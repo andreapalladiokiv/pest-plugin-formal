@@ -1,10 +1,13 @@
 # Pest Formal 1.0.0 — release notes (DRAFT, NOT TAGGED OR PUBLISHED)
 
 > **Release status: BLOCKED for tagging and publication.** This is the 1.0.0
-> release-note draft for maintainer approval. Branch `agent/pest-formal-1.0`
-> has been pushed to the fork `Sanchous98/pest-plugin-formal` for review; no
-> `v1.0.0` git tag and no Packagist or any other registry publication has been
-> performed. See [docs/release-checklist.md](docs/release-checklist.md) for the
+> release-note draft for maintainer approval on `main` in the
+> canonical repository [`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal).
+> The Composer package/vendor remains `sanchous98/pest-plugin-formal` by
+> explicit decision. No `v1.0.0` git tag, GitHub release and
+> no Packagist or any other registry publication has been performed; GitHub
+> issue #33 was closed prematurely and needs reopening by a maintainer with
+> upstream issue write access. See [docs/release-checklist.md](docs/release-checklist.md) for the
 > unresolved authorization, owner/visibility/registry and credentials decisions
 > and the maintainer-only instructions that must be completed first.
 
@@ -169,13 +172,13 @@ elan on 64-bit Linux/POSIX; consumer optional PHPStan 2.x (tested 2.4.x; the
 repository dev toolchain uses `phpstan/phpstan ^2.4` with
 `phpstan/phpstan-strict-rules ^2.1` at level 8) and pinned Z3 4.13.4 are not
 required; the main CI job also installs pinned Z3 4.13.4 to exercise the
-opt-in benchmark/adapter tests. A point-in-time local review-fix snapshot on
-PHP 8.4 (not a release sign-off; re-run on the final reviewed commit before
-any tag/publication) passed the full Pest suite (`289 passed`, `4401
-assertions`), the non-Lean subset via `composer test:unit` (`181 passed`,
-`3276 assertions`), `composer validate --strict`, PHPStan level 8 with strict
+opt-in benchmark/adapter tests. A point-in-time local validation run on `main`
+on PHP 8.4 (not a release sign-off; re-run on the final approved commit before
+any tag/publication) passed the full Pest suite (`320 passed`, `4713
+assertions`), the non-Lean subset via `composer test:unit` (`192 passed`,
+`3378 assertions`), `composer validate --strict`, PHPStan level 8 with strict
 rules (`[OK] No errors`, PHPStan 2.4.0 + strict-rules 2.1.3),
-`composer validate:examples` and the standalone `FORMAL_COMPOSER` validator
+`composer validate:examples` and the standalone example validator
 (all examples passed), the toolchain assertion (`Pest v5.4.0` and `Lean
 4.37.1`), `lake build Formal`, the independent self-verification Lean check
 (`15 theorem(s)`), self-verification red mutations, proof-audit adversarial
@@ -184,12 +187,10 @@ repository and real composer dist archive validation (proof, conformance,
 replay, default-path stable API smoke tests, and clean installed-dist
 repository-only `validate:examples` skip; archive about 1.3 MB), arithmetic
 differential suite (`324/324`), pinned Z3 benchmark and solver-absent
-behavior, and domain PHPStan passing/invalid fixtures. The branch is pushed
-to the fork for review at the earlier review head; the latest local fix
-commits are unpushed, and PHP 8.5 plus the remote GitHub Actions matrix remain
-CI-only entries because the local wrapper environment provides PHP 8.4.
-Detailed snapshot results and blockers are recorded in
-[docs/release-checklist.md](docs/release-checklist.md).
+behavior, and domain PHPStan passing/invalid fixtures. PHP 8.5 plus the remote
+GitHub Actions matrix remain CI-only entries and must be observed green on
+the final `main` commit. Detailed snapshot results and blockers are recorded
+in [docs/release-checklist.md](docs/release-checklist.md).
 
 ## Known limitations
 
@@ -221,9 +222,12 @@ Detailed snapshot results and blockers are recorded in
 ## License, ownership and publication
 
 License: **MIT** (see [LICENSE](LICENSE); Copyright (c) 2026 Sanchous98).
-Composer package name: `sanchous98/pest-plugin-formal`. Source repository
-(fork used for review): `Sanchous98/pest-plugin-formal`; upstream project:
-`andreapalladiokiv/pest-plugin-formal`. The candidate branch is pushed to the
-fork for review, but `v1.0.0` tagging, publication authorization, registry
-alignment and credentials remain unresolved blockers; this draft is not an
-announcement of a published release.
+Composer package name/vendor (retained by explicit decision):
+`sanchous98/pest-plugin-formal`. Canonical source repository and home:
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+(`main` branch). The 1.0.0 candidate and release preparation live on `main`,
+but no `v1.0.0` git tag, GitHub release or registry publication exists;
+`v1.0.0` tagging, publication authorization, registry alignment and
+credentials remain unresolved blockers, and GitHub issue #33 was closed
+prematurely and needs reopening. This draft is not an announcement of a
+published release.

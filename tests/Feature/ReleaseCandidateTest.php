@@ -9,9 +9,15 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     $root = Tools::root();
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 
+    $canonicalRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
     expect($composer)->not->toHaveKey('version');
     expect($composer['license'])->toBe('MIT');
+    expect($composer['homepage'] ?? '')->toBe($canonicalRepository);
+    expect($composer['support']['source'] ?? '')->toBe($canonicalRepository);
+    expect($composer['support']['issues'] ?? '')->toBe($canonicalRepository.'/issues');
+    expect($composer['support']['docs'] ?? '')->toBe($canonicalRepository.'/tree/main/docs');
     expect($composer['require']['php'])->toBe('^8.4');
     expect($composer['require']['pestphp/pest'])->toBe('~5.4.0');
     expect($composer['extra']['pest']['plugins'])->toContain(\Pest\Formal\Plugin::class);
@@ -39,6 +45,12 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     expect($candidate)->toContain('#33');
     expect($candidate)->toContain('Packagist');
     expect($candidate)->toContain('no-go');
+    expect($candidate)->toContain($canonicalRepository)
+        ->toContain('main')
+        ->toContain('closed prematurely')
+        ->toContain('needs reopening')
+        ->not->toContain('agent/pest-formal-1.0')
+        ->not->toContain('Sanchous98/pest-plugin-formal');
 
     $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
     expect($changelog)->toContain('## [1.0.0-RC.1]');
@@ -118,6 +130,8 @@ it('installs the current 1.0.0 candidate into fresh Composer projects and runs q
     expect($output)->toContain('Release candidate 1.0.0 validated in fresh Composer projects.');
     expect($output)->toContain('Quickstart: normal, filtered, parallel and CLI report passed.');
     expect($output)->toContain('Failing example: non-zero exit with expected Lean diagnostics.');
+    expect($output)->toContain('Package metadata: canonical repository andreapalladiokiv/pest-plugin-formal (main); Composer vendor sanchous98/pest-plugin-formal.');
+    expect($output)->toContain('Tag/publication remain BLOCKED; issue #33 was closed prematurely and needs reopening.');
     expect(is_file($workDirectory.'/quickstart/vendor/bin/pest-formal'))->toBeTrue();
     expect(is_file($workDirectory.'/failing/vendor/bin/pest'))->toBeTrue();
 })->group('lean');

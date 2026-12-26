@@ -222,6 +222,22 @@ try {
         fail('composer.json license is not MIT');
     }
 
+    $expectedRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
+
+    if (($package['homepage'] ?? null) !== $expectedRepository) {
+        fail('composer.json homepage does not point to the canonical repository');
+    }
+
+    foreach ([
+        'issues' => $expectedRepository.'/issues',
+        'source' => $expectedRepository,
+        'docs' => $expectedRepository.'/tree/main/docs',
+    ] as $supportKey => $supportUrl) {
+        if (($package['support'][$supportKey] ?? null) !== $supportUrl) {
+            fail("composer.json support.{$supportKey} does not point to the canonical repository");
+        }
+    }
+
     removeDirectory($workDirectory);
     mkdir($workDirectory, 0o777, true);
 
@@ -284,6 +300,8 @@ try {
     echo "Release candidate ".RC_VERSION." validated in fresh Composer projects.\n";
     echo "Quickstart: normal, filtered, parallel and CLI report passed.\n";
     echo "Failing example: non-zero exit with expected Lean diagnostics.\n";
+    echo "Package metadata: canonical repository andreapalladiokiv/pest-plugin-formal (main); Composer vendor sanchous98/pest-plugin-formal.\n";
+    echo "Tag/publication remain BLOCKED; issue #33 was closed prematurely and needs reopening.\n";
     exit(0);
 } catch (Throwable $exception) {
     fail($exception->getMessage());
