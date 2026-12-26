@@ -49,10 +49,13 @@ function unsupportedMultiplication(): PropertySpecification
 {
     return (new PropertyParser())->parse(
         'unsupported multiplication',
-        [new VariableBinding('x', ExpressionType::Integer)],
-        fn($x)
-            => $x * 2 > 0,
-        fn($x)
+        [
+            new VariableBinding('x', ExpressionType::Integer),
+            new VariableBinding('y', ExpressionType::Integer),
+        ],
+        fn($x, $y)
+            => $x * $y > 0,
+        fn($x, $y)
             => $x > 0,
     );
 }

@@ -414,21 +414,106 @@ evidence kinds; sampled checks and experimental evidence are never upgraded to
 proofs. Contract model evidence is reported only as `specification_consistent`
 when a result-independent `Requires -> Ensures` property verifies; that status
 is not a method proof, is not successful and serializes with `passed = false`.
-Postconditions constraining `$result` require an explicit result model
-(`$result === <expression>`), which is unsupported in 1.0 and fails closed;
+Postconditions that name the returned value by calling the contract method
+(`$this->sub($a, $b) === $a - $b`) require an explicit result model in the model
+property, which is unsupported in 1.0 and fails closed; result-independent
+postconditions are reported only as `specification_consistent`.
 `propertyProof()` is `@internal` for self-verification reporting-policy samples
 and reports typed property proof evidence only; it is not method-contract
 evidence, so typed property proofs cannot make `ContractReport::isSuccessful()`
 true or `assertPassed()` succeed on their own. See
 [reports.md](reports.md), [evidence.md](evidence.md) and [contracts.md](contracts.md).
 
+### Contract checks with `checkContract()`
+
+For a method with `int`, `bool`, finite enum or explicitly mapped immutable
+value-object parameters/result and attribute (or Pest-declared)
+`Requires`/`Ensures`, `checkContract()` registers a normal Pest test that
+generates seeded inputs meeting `Requires`, calls the real PHP method and
+checks `Ensures` on its actual result:
+
+```php
+use function Pest\Formal\checkContract;
+
+checkContract(Subtraction::class, 'sub')
+    ->seed(42)
+    ->withInputs([['a' => 10, 'b' => 3]])
+    ->addInput(['a' => 0, 'b' => 0]);
+```
+
+`checkContract()` also accepts named `seed:`, `inputs:` and `mappings:`
+arguments. Generated inputs are deterministic for a seed and include `0`, `1`,
+`-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires` or
+`Ensures`, seeded combinations and bounded-search assignments (including for
+value-object receiver/parameter/nested fields). For instance methods it also
+generates the receiver object that the method is called on (every enum case
+for an enum method, mapped objects through the mapping constructor or factory,
+reflected fields or reflection for no-constructor private/default fields
+otherwise), shows the receiver in failures, discards and counts deliberate
+`Exception` receiver/argument construction refusals (PHP `Error`s fail), and
+shrinks receiver fields as part of the failing input; static methods need no
+receiver. Fewer than eight checked inputs fail as "Too few inputs" unless the
+finite input domain was exhausted; maps may omit defaulted constructor
+parameters and traits with no state are allowed. Contracts on enum and
+trait methods work, trait contracts resolve `$this`, `self` and `static` as the
+class using the trait, and attributes read receiver fields (`$this->field`,
+including private fields; `Ensures` only for `readonly` fields until Remember
+is implemented), `self::Case`, `self::CONSTANT` and final/enum
+`static::CONSTANT`, plus `self`/`static` parameter and return types. In
+`contract()` closures pass the receiver with `->receiver('subject')` and use
+`$subject` in the closure; direct `$this` in a closure is refused because PHP
+would bind it to the test object. Equivalent closure and attribute contracts
+keep the same fingerprint. See [contracts.md](contracts.md#receiver-self-and-static). A contract without
+`Ensures` is refused, and too few inputs satisfying `Requires` fail the test
+instead of passing silently. On failure the output shows the seed, the
+minimized smallest failing input preserving the failure, the actual result, the
+failed condition with its attribute source location, and every canonical/extra
+method call's arguments and result. Passing output shows the number of inputs
+and explicitly states that this is a test with sampled test evidence, not a
+proof; it counts as `sampled_php_check` in `ContractReport`. Conditions may
+call the method with other arguments (`$this->add($a, $b) === $this->add($b, $a)`,
+`$this->normalize($this->normalize($x)) === $this->normalize($x)`,
+`$this->fee($a) <= $this->fee($a + 1)`); those
+calls run again and inputs whose call arguments violate `Requires` are
+discarded/counted. `modelProof()` refuses extra-call conditions and conditions using `$this`
+(no Lean receiver model).
+
+For mapped immutable value objects (for example the `Money`/`Currency` example
+in [domain-types.md](domain-types.md)), pass a `ValueObjectMappingRegistry`
+(`checkContract(MoneyCalculator::class, 'subtract', mappings: $registry)` or
+`new ContractChecker(mappings: $registry)`). Conditions read mapped fields of
+parameters and results (`$left->minorUnits`,
+`$this->subtract($left, $right)->minorUnits`), including nested value objects and enum
+fields. Objects are built from generated field values through the mapped
+constructor, a named static factory (`->factory('of')`) or a closure factory;
+a field may name an accessor method (`accessor: 'amount'`) to read private
+fields without a wrapper. If a constructor/factory throws a deliberate `Exception` refusal for a
+generated combination, that input is discarded (counted and shown); a PHP
+`Error` fails the check. Unmapped optional constructor parameters use their
+defaults. Failing inputs are shrunk field by field, recursively for nested
+value objects, and shown readably. The real `Money\Money` class works without a
+wrapper through a canonical numeric string accessor such as `getAmount()` and a
+factory; traits contributing no state are allowed. User inputs may be mapped objects or associative arrays of field
+values. `checkContract()` runs only the checked concrete calls: it does not
+prove the body, does not cover ungenerated inputs, and value-object conditions
+fail closed in `modelProof()` (no Lean translation). Conditions may multiply by
+an integer literal constant (`$this->fee($x) * 100 <= $x * 5`); variable-times-variable
+multiplication is rejected everywhere. See
+[contracts.md](contracts.md#value-object-contracts) and
+[domain-contracts.md](domain-contracts.md#what-running-the-method-checks-and-what-it-does-not).
+
+Limits: the method must be free of side effects because it is called many
+times; a contract that repeats the body repeats its mistakes, and conditions
+simpler than the code find more; proving the method body is out of scope
+(ADR 0001). See [contracts.md](contracts.md) and [evidence.md](evidence.md).
+
 ## 6. Feature status: stable, experimental and deferred
 
 **Stable for 1.0** (covered by semantic-versioning compatibility):
 
 - Pest DSL (`prove`, `integer`, `boolean`, `finiteEnum`, `forAll`, `assuming`,
-  `that`, `satisfiedBy`), contracts/attributes, `domainContract`, `conform`,
-  `counterexample`;
+  `that`, `satisfiedBy`), contracts/attributes, `contract`, `checkContract`,
+  `domainContract`, `conform`, `counterexample`;
 - Lean runner/verifier with explicit `AxiomPolicy`, typed property proofs,
   bounded timeouts and diagnostics;
 - content-addressed proof cache (internal implementation, documented env/options);

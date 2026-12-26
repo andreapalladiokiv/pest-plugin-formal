@@ -6,13 +6,19 @@ supports:
 
 - integer variables (`integer()`) and Boolean variables (`boolean()`),
 - integer literals and Boolean literals,
-- integer addition (`+`) and subtraction (`-`),
+- integer addition (`+`), subtraction (`-`) and multiplication by an integer
+  literal constant (`*`; at least one operand must be an integer literal, e.g.
+  `$this->fee($x) * 100 <= $x * 5`),
 - integer comparisons (`<`, `<=`, `>`, `>=`, `===`, `!==`),
 - conjunction (`&&`).
 
 Loose PHP comparisons (`==`, `!=`) are rejected because they perform implicit
-coercions. Casts, function calls, assignments and mutations are also rejected
-by the parser.
+coercions. Multiplication of two non-literal expressions (for example `$a * $b`),
+division, modulo, casts, function calls, assignments and mutations are rejected
+by the parser. Constant literal multiplication is accepted consistently by the
+parser, `DeclaredSemantics`, domain contract validation and `checkContract()`;
+Lean model obligations translate it as linear arithmetic for `omega` and
+`modelProof()` still fails closed for mapped value-object conditions.
 
 ## Unbounded mathematical integers
 
@@ -26,9 +32,10 @@ for every integer assignment satisfying its assumptions.
 From tightest to loosest:
 
 1. Parentheses and unary minus on an integer literal/expression.
-2. Addition and subtraction (`+`, `-`), left-associative.
-3. Comparisons (`<`, `<=`, `>`, `>=`, `===`, `!==`), non-associative in intent.
-4. Conjunction (`&&`), left-associative.
+2. Multiplication (`*`) by an integer literal constant.
+3. Addition and subtraction (`+`, `-`), left-associative.
+4. Comparisons (`<`, `<=`, `>`, `>=`, `===`, `!==`), non-associative in intent.
+5. Conjunction (`&&`), left-associative.
 
 Parentheses are recommended whenever comparisons and conjunctions are mixed.
 The parser follows PHP's own precedence for the supported subset, so the AST

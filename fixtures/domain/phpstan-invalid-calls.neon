@@ -1,0 +1,11 @@
+parameters:
+    level: 0
+    paths:
+        - InvalidDomainCallContracts.php
+    bootstrapFiles:
+        - InvalidDomainCallContracts.php
+services:
+    -
+        class: Pest\Formal\Integration\PHPStan\DomainContractRule
+        tags:
+            - phpstan.rules.rule

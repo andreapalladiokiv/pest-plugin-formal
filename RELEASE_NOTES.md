@@ -65,6 +65,22 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
 
 ## Changes since 1.0.0-RC.1
 
+- Receiver, `self` and `static` contracts (#64): `$this->field` reads mapped or
+  reflected class properties including private fields (`Ensures` only for
+  `readonly` fields; non-readonly is refused with the ambiguous before/after
+  reason until Remember/Later), enum methods use `$this` as the enum case with
+  `self::Case` and exhaustive `match ($this)`, static methods refuse `$this`,
+  `self`/`static` constants (int/bool/enum only; other types refused by name)
+  and types work, `static::CONSTANT` is limited to final classes/constants or
+  enums, and trait contracts resolve `$this`/`self`/`static` as the class using
+  the trait. `checkContract()` generates and shows the receiver object/enum
+  case, builds mapped receivers through constructor/factory mappings, discards
+  and counts receiver construction refusals and shrinks receiver fields as part
+  of the input; `contract()` closures pass the receiver through a declared
+  `receiver()`/`withReceiver()` parameter (direct `$this` refused) with the
+  same fingerprint as attributes; `modelProof()` refuses receiver conditions
+  as `unsupported_receiver_in_condition`. Discovery, domain validation/PHPStan,
+  diagnostics, documentation and tests updated.
 - Removed development-machine paths from the package, tests, fixtures and
   documentation: the pre-freeze `Z3Solver::DEFAULT_BINARY` constant was
   removed, Z3 is resolved only via the constructor argument,
@@ -78,8 +94,33 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   partial conformance counts no longer report success. Method-contract model
   evidence now reports at most `specification_consistent` (never method
   `proven` or a passing verdict), result-dependent postconditions fail closed
-  because explicit `$result === <expression>` models are unsupported in 1.0,
-  and typed property proof evidence uses internal `propertyProof()` (#41, #47).
+  because explicit result models are unsupported in 1.0, and typed property
+  proof evidence uses internal `propertyProof()` (#41, #47). Contract
+  postconditions now name the returned value by calling the contract method
+  with its own parameters in order using PHP notation (for example `$this->sub($a, $b) === $a - $b`, or `self::sub($a, $b)` for a static method);
+  `$result` is no longer reserved and Pest closures take the result as their
+  first parameter under any unused name. `Ensures` may also call the method
+  with other arguments, which run again as sampled PHP calls, report every
+  call's arguments/result, discard inputs whose call arguments violate
+  `Requires`, and are refused by `modelProof()` (no Lean translation).
+  Added `checkContract()`: a registered Pest test over deterministic seeded
+  inputs meeting `Requires` for `int`, `bool`, enum and explicitly mapped
+  value-object parameters/results (strict enum case validation; nested value
+  objects, constructor/factory and accessor-method mappings, constructor/
+  factory-refused discarded inputs counted/shown, recursive field-wise
+  shrinking, modelProof fail-closed for value-object conditions), with
+  user-added inputs (mapped objects or field arrays),
+  seed configuration, minimized failing inputs via `WitnessMinimizer`, clear
+  failures for exceptions/wrong result types/too few inputs/missing `Ensures`,
+  condition source locations and explicit "test, not proof" sampled evidence
+  (`checkContract()` counts as `sampled_php_check` in `ContractReport`). Limits:
+  methods must be side-effect free because they are called many times; a contract
+  repeating the body repeats its mistakes; conditions simpler than the code find
+  more; proving the body remains out of scope (ADR 0001) (#62, #63).
+  Constant literal multiplication (`$this->fee($x) * 100 <= $x * 5`) is supported
+  consistently across parser, semantics, domain contracts, sampled checks and
+  Lean `omega`, while variable-times-variable products are rejected
+  fail-closed.
 - Fixed the README quickstart `prove('Formal.smoke')` example to pass the
   repository root containing `lean-toolchain` and `lakefile.toml`
   (`->in(__DIR__.'/..')` from `tests/`), with a real Lean regression test
@@ -200,8 +241,8 @@ in [docs/release-checklist.md](docs/release-checklist.md).
 - **Lean proofs are universal only over the declared typed model** and trusted
   pinned Lean toolchain; they do not prove PHP method bodies. Method-contract
   model evidence is at most `specification_consistent` and never method
-  `proven`; explicit result models (`$result === <expression>`) are unsupported
-  in 1.0 and fail closed. Contradiction probing is limited to its supported
+  `proven`; explicit result models for result-call postconditions are
+  unsupported in 1.0 and fail closed. Contradiction probing is limited to its supported
   tactic fragment; vacuous/unsupported forms fail closed rather than silently
   approximating.
 - **Sampled PHP checks and scenario conformance are finite evidence**, not

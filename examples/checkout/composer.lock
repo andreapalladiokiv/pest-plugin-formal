@@ -2060,6 +2060,8 @@
             },
             "require-dev": {
                 "laravel/pint": "^1.33",
+                "moneyphp/money": "^4.10",
+                "phpseclib/bcmath_compat": "^2.0",
                 "phpstan/phpstan": "^2.4",
                 "phpstan/phpstan-strict-rules": "^2.1"
             },

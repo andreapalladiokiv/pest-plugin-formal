@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Semantics;
 
+use Closure;
 use InvalidArgumentException;
 use Pest\Formal\Domain\EnumValue;
+use Pest\Formal\Domain\ValueObjectValue;
 use Pest\Formal\Dsl\PropertySpecification;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\ExpressionDescriptions;
+use Pest\Formal\Expression\FieldAccessExpression;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\MethodCallExpression;
+use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableReference;
 
@@ -32,6 +38,13 @@ final readonly class DeclaredSemantics
     public const string NAME = 'pest-formal.unbounded-integers';
 
     public const int VERSION = 1;
+
+    /**
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue|ValueObjectValue>): (BigInteger|bool|EnumValue|ValueObjectValue))|null  $methodCall
+     */
+    public function __construct(
+        private ?Closure $methodCall = null,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $assignments
@@ -59,7 +72,7 @@ final readonly class DeclaredSemantics
 
     /**
      * @param  array<string, mixed>  $assignments
-     * @return array<string, BigInteger|bool|EnumValue>
+     * @return array<string, BigInteger|bool|EnumValue|ValueObjectValue>
      */
     public function normalizeAssignments(PropertySpecification $property, array $assignments): array
     {
@@ -88,7 +101,11 @@ final readonly class DeclaredSemantics
     /**
      * @param  array<string, mixed>  $assignments
      */
-    public function evaluate(Expression $expression, array $assignments): BigInteger|bool|EnumValue
+    /**
+     * @param  array<string, mixed>  $assignments
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue|ValueObjectValue>): (BigInteger|bool|EnumValue|ValueObjectValue))|null  $methodCall
+     */
+    public function evaluate(Expression $expression, array $assignments, ?Closure $methodCall = null): BigInteger|bool|EnumValue|ValueObjectValue
     {
         $normalized = [];
 
@@ -105,18 +122,21 @@ final readonly class DeclaredSemantics
                 $normalized[$name] = $value;
             } elseif ($value instanceof \UnitEnum) {
                 $normalized[$name] = new EnumValue($value::class, $value->name);
+            } elseif ($value instanceof ValueObjectValue) {
+                $normalized[$name] = $value;
             } else {
                 throw new InvalidArgumentException("Unsupported assignment value for variable {$name}.");
             }
         }
 
-        return $this->evaluateExpression($expression, $normalized);
+        return $this->evaluateExpression($expression, $normalized, $methodCall ?? $this->methodCall);
     }
 
     /**
-     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue|ValueObjectValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue|ValueObjectValue>): (BigInteger|bool|EnumValue|ValueObjectValue))|null  $methodCall
      */
-    private function evaluateExpression(Expression $expression, array $environment): BigInteger|bool|EnumValue
+    private function evaluateExpression(Expression $expression, array $environment, ?Closure $methodCall): BigInteger|bool|EnumValue|ValueObjectValue
     {
         if ($expression instanceof IntegerLiteral) {
             return BigInteger::fromInt($expression->value);
@@ -136,36 +156,94 @@ final readonly class DeclaredSemantics
                 throw new InvalidArgumentException("{$location}Unknown variable: {$expression->name}");
             }
 
-            $value = $environment[$expression->name];
+            return $this->typedValue(
+                $environment[$expression->name],
+                $expression->type,
+                $expression->enumClass,
+                "Variable {$expression->name}",
+                $expression->valueObjectClass,
+            );
+        }
 
-            if ($expression->type === ExpressionType::Integer && ! $value instanceof BigInteger) {
-                throw new InvalidArgumentException("Variable {$expression->name} requires an integer assignment.");
+        if ($expression instanceof \Pest\Formal\Expression\ThisExpression) {
+            if (! array_key_exists(\Pest\Formal\Expression\ThisExpression::ASSIGNMENT_KEY, $environment)) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException("{$location}Receiver value \$this was not supplied for this contract condition.");
             }
 
-            if ($expression->type === ExpressionType::Boolean && ! is_bool($value)) {
-                throw new InvalidArgumentException("Variable {$expression->name} requires a Boolean assignment.");
+            return $this->typedValue(
+                $environment[\Pest\Formal\Expression\ThisExpression::ASSIGNMENT_KEY],
+                $expression->type,
+                $expression->enumClass,
+                'Receiver $this',
+                $expression->valueObjectClass,
+            );
+        }
+
+        if ($expression instanceof ResultExpression) {
+            if (! array_key_exists(ResultExpression::ASSIGNMENT_KEY, $environment)) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException("{$location}Contract result value was not supplied for {$expression->formatDeclaration()}.");
             }
 
-            if ($expression->type === ExpressionType::Enum) {
-                if (! $value instanceof EnumValue) {
-                    throw new InvalidArgumentException("Variable {$expression->name} requires an enum case assignment.");
-                }
+            return $this->typedValue(
+                $environment[ResultExpression::ASSIGNMENT_KEY],
+                $expression->type,
+                $expression->enumClass,
+                "Contract result {$expression->formatDeclaration()}",
+                $expression->valueObjectClass,
+            );
+        }
 
-                if ($value->enumClass !== $expression->enumClass) {
-                    throw new InvalidArgumentException(sprintf(
-                        'Variable %s requires enum %s, got enum %s.',
-                        $expression->name,
-                        (string) $expression->enumClass,
-                        $value->enumClass,
-                    ));
-                }
+        if ($expression instanceof FieldAccessExpression) {
+            $object = $this->evaluateExpression($expression->object, $environment, $methodCall);
+
+            if (! $object instanceof ValueObjectValue) {
+                throw new InvalidArgumentException(
+                    "Field access ->{$expression->fieldName} requires a mapped value object value.",
+                );
             }
 
-            return $value;
+            $expectedClass = ExpressionDescriptions::valueObjectClass($expression->object);
+
+            if ($expectedClass !== null && strcasecmp($object->mapping->class, $expectedClass) !== 0) {
+                throw new InvalidArgumentException(
+                    "Field access ->{$expression->fieldName} requires value object {$expectedClass}, got {$object->mapping->class}.",
+                );
+            }
+
+            $raw = $object->get($expression->runtimeFieldName ?? $expression->fieldName);
+
+            return $this->fieldModelValue($expression, $raw);
+        }
+
+        if ($expression instanceof MethodCallExpression) {
+            $arguments = [];
+
+            foreach ($expression->arguments as $argument) {
+                $arguments[] = $this->evaluateExpression($argument, $environment, $methodCall);
+            }
+
+            if ($methodCall === null) {
+                $location = $expression->span() !== null ? $expression->span()->format() . ': ' : '';
+                throw new InvalidArgumentException(
+                    "{$location}Contract method call {$expression->formatDeclaration()} cannot be evaluated without a method-call evaluator. Extra method calls have no direct translation to Lean or pure declared semantics; use checkContract() or sampledPhpCheck() for sampled PHP checks.",
+                );
+            }
+
+            $value = $methodCall($expression, $arguments);
+
+            return $this->typedValue(
+                $value,
+                $expression->type,
+                $expression->enumClass,
+                "Contract call {$expression->formatDeclaration()}",
+                $expression->valueObjectClass,
+            );
         }
 
         if ($expression instanceof MatchExpression) {
-            $subject = $this->evaluateExpression($expression->subject, $environment);
+            $subject = $this->evaluateExpression($expression->subject, $environment, $methodCall);
 
             if (! $subject instanceof EnumValue) {
                 throw new InvalidArgumentException('Match requires a finite enum subject.');
@@ -184,7 +262,7 @@ final readonly class DeclaredSemantics
             foreach ($expression->arms as $arm) {
                 foreach ($arm->cases as $case) {
                     if ($case->caseName === $subject->caseName) {
-                        return $this->evaluateExpression($arm->result, $environment);
+                        return $this->evaluateExpression($arm->result, $environment, $methodCall);
                     }
                 }
             }
@@ -195,20 +273,126 @@ final readonly class DeclaredSemantics
         }
 
         if ($expression instanceof BinaryExpression) {
-            return $this->evaluateBinary($expression, $environment);
+            return $this->evaluateBinary($expression, $environment, $methodCall);
         }
 
         throw new InvalidArgumentException('Unsupported expression class: ' . $expression::class);
     }
 
+    private function typedValue(mixed $value, ExpressionType $type, ?string $enumClass, string $label, ?string $valueObjectClass = null): BigInteger|bool|EnumValue|ValueObjectValue
+    {
+        if ($type === ExpressionType::Integer) {
+            if (! $value instanceof BigInteger) {
+                throw new InvalidArgumentException("{$label} requires an integer assignment.");
+            }
+
+            return $value;
+        }
+
+        if ($type === ExpressionType::Boolean) {
+            if (! is_bool($value)) {
+                throw new InvalidArgumentException("{$label} requires a Boolean assignment.");
+            }
+
+            return $value;
+        }
+
+        if ($type === ExpressionType::ValueObject) {
+            if (! $value instanceof ValueObjectValue) {
+                throw new InvalidArgumentException("{$label} requires a mapped value-object value.");
+            }
+
+            if ($valueObjectClass !== null && strcasecmp($value->mapping->class, $valueObjectClass) !== 0) {
+                throw new InvalidArgumentException(sprintf(
+                    '%s requires value object %s, got %s.',
+                    $label,
+                    $valueObjectClass,
+                    $value->mapping->class,
+                ));
+            }
+
+            return $value;
+        }
+
+        if (! $value instanceof EnumValue) {
+            throw new InvalidArgumentException("{$label} requires an enum case assignment.");
+        }
+
+        if ($value->enumClass !== $enumClass) {
+            throw new InvalidArgumentException(sprintf(
+                '%s requires enum %s, got enum %s.',
+                $label,
+                (string) $enumClass,
+                $value->enumClass,
+            ));
+        }
+
+        return $value;
+    }
+
+    private function fieldModelValue(
+        FieldAccessExpression $expression,
+        mixed $raw,
+    ): BigInteger|bool|EnumValue|ValueObjectValue {
+        if ($expression->type === ExpressionType::Integer) {
+            if (! is_int($raw)) {
+                throw new InvalidArgumentException(
+                    "Mapped field ->{$expression->fieldName} requires an int value, got " . get_debug_type($raw) . '.',
+                );
+            }
+
+            return BigInteger::fromInt($raw);
+        }
+
+        if ($expression->type === ExpressionType::Boolean) {
+            if (! is_bool($raw)) {
+                throw new InvalidArgumentException(
+                    "Mapped field ->{$expression->fieldName} requires a bool value, got " . get_debug_type($raw) . '.',
+                );
+            }
+
+            return $raw;
+        }
+
+        if ($expression->type === ExpressionType::Enum) {
+            if ($raw instanceof \UnitEnum && $raw::class === $expression->enumClass) {
+                return new EnumValue($raw::class, $raw->name);
+            }
+
+            if ($raw instanceof EnumValue && $raw->enumClass === $expression->enumClass) {
+                return $raw;
+            }
+
+            throw new InvalidArgumentException(
+                "Mapped field ->{$expression->fieldName} requires an enum case of " . (string) $expression->enumClass . '.',
+            );
+        }
+
+        if (! $raw instanceof ValueObjectValue) {
+            throw new InvalidArgumentException(
+                "Mapped field ->{$expression->fieldName} requires a mapped value object.",
+            );
+        }
+
+        if ($expression->valueObjectClass !== null
+            && strcasecmp($raw->mapping->class, $expression->valueObjectClass) !== 0) {
+            throw new InvalidArgumentException(
+                "Mapped field ->{$expression->fieldName} requires value object {$expression->valueObjectClass}, got {$raw->mapping->class}.",
+            );
+        }
+
+        return $raw;
+    }
+
     /**
-     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue|ValueObjectValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue|ValueObjectValue>): (BigInteger|bool|EnumValue|ValueObjectValue))|null  $methodCall
      */
-    private function evaluateBinary(BinaryExpression $expression, array $environment): BigInteger|bool
+    private function evaluateBinary(BinaryExpression $expression, array $environment, ?Closure $methodCall): BigInteger|bool
     {
         if ($expression->operator === BinaryOperator::And) {
-            $left = $this->evaluateExpression($expression->left, $environment);
-            $right = $this->evaluateExpression($expression->right, $environment);
+            $left = $this->evaluateExpression($expression->left, $environment, $methodCall);
+            $right = $this->evaluateExpression($expression->right, $environment, $methodCall);
 
             if (! is_bool($left) || ! is_bool($right)) {
                 throw new InvalidArgumentException('Conjunction requires Boolean operands.');
@@ -217,8 +401,16 @@ final readonly class DeclaredSemantics
             return $left && $right;
         }
 
-        $left = $this->evaluateExpression($expression->left, $environment);
-        $right = $this->evaluateExpression($expression->right, $environment);
+        if ($expression->operator === BinaryOperator::Multiply
+            && ! $expression->left instanceof IntegerLiteral
+            && ! $expression->right instanceof IntegerLiteral) {
+            throw new InvalidArgumentException(
+                'Multiplication is supported only when one operand is an integer literal constant.',
+            );
+        }
+
+        $left = $this->evaluateExpression($expression->left, $environment, $methodCall);
+        $right = $this->evaluateExpression($expression->right, $environment, $methodCall);
 
         if ($left instanceof EnumValue || $right instanceof EnumValue) {
             if (! $left instanceof EnumValue || ! $right instanceof EnumValue) {
@@ -241,6 +433,18 @@ final readonly class DeclaredSemantics
             };
         }
 
+        if (is_bool($left) || is_bool($right)) {
+            if (! is_bool($left) || ! is_bool($right)) {
+                throw new InvalidArgumentException("Operator {$expression->operator->value} requires Boolean operands.");
+            }
+
+            return match ($expression->operator) {
+                BinaryOperator::Equal => $left === $right,
+                BinaryOperator::NotEqual => $left !== $right,
+                default => throw new InvalidArgumentException("Unsupported Boolean operator {$expression->operator->value}."),
+            };
+        }
+
         if (! $left instanceof BigInteger || ! $right instanceof BigInteger) {
             throw new InvalidArgumentException("Operator {$expression->operator->value} requires integer operands.");
         }
@@ -253,6 +457,7 @@ final readonly class DeclaredSemantics
         return match ($operator) {
             BinaryOperator::Add => $left->add($right),
             BinaryOperator::Subtract => $left->subtract($right),
+            BinaryOperator::Multiply => $left->multiply($right),
             BinaryOperator::LessThan => $left->compareTo($right) < 0,
             BinaryOperator::LessOrEqual => $left->compareTo($right) <= 0,
             BinaryOperator::GreaterThan => $left->compareTo($right) > 0,
@@ -264,11 +469,12 @@ final readonly class DeclaredSemantics
     }
 
     /**
-     * @param  array<string, BigInteger|bool|EnumValue>  $environment
+     * @param  array<string, BigInteger|bool|EnumValue|ValueObjectValue>  $environment
+     * @param  (Closure(MethodCallExpression, list<BigInteger|bool|EnumValue|ValueObjectValue>): (BigInteger|bool|EnumValue|ValueObjectValue))|null  $methodCall
      */
-    private function evaluateBoolean(Expression $expression, array $environment): bool
+    private function evaluateBoolean(Expression $expression, array $environment, ?Closure $methodCall = null): bool
     {
-        $value = $this->evaluateExpression($expression, $environment);
+        $value = $this->evaluateExpression($expression, $environment, $methodCall);
 
         if (! is_bool($value)) {
             throw new InvalidArgumentException('Expected a Boolean expression during semantics replay.');
@@ -277,7 +483,7 @@ final readonly class DeclaredSemantics
         return $value;
     }
 
-    private static function normalizeValue(VariableBinding $binding, mixed $value): BigInteger|bool|EnumValue
+    private static function normalizeValue(VariableBinding $binding, mixed $value): BigInteger|bool|EnumValue|ValueObjectValue
     {
         if ($binding->type === ExpressionType::Boolean) {
             if (! is_bool($value)) {
@@ -308,6 +514,26 @@ final readonly class DeclaredSemantics
             }
 
             return $case;
+        }
+
+        if ($binding->type === ExpressionType::ValueObject) {
+            if (! $value instanceof ValueObjectValue) {
+                throw new InvalidArgumentException(
+                    "Assignment for value-object variable {$binding->name} must be a mapped value-object value.",
+                );
+            }
+
+            if ($binding->valueObjectClass !== null
+                && strcasecmp($value->mapping->class, $binding->valueObjectClass) !== 0) {
+                throw new InvalidArgumentException(sprintf(
+                    'Assignment for value-object variable %s must be %s, got %s.',
+                    $binding->name,
+                    $binding->valueObjectClass,
+                    $value->mapping->class,
+                ));
+            }
+
+            return $value;
         }
 
         if ($value instanceof BigInteger) {

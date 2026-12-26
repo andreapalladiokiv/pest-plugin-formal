@@ -11,6 +11,101 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Receiver, `self` and `static` contract support (#64): `$this->field` reads
+  mapped fields (explicit `ValueObjectMapping`) or reflected class properties
+  including private fields in `Requires`/`Ensures`; `$this` in an enum method
+  is the case (`$this === self::Draft`, exhaustive `match ($this)`) and
+  contracts on enum methods are discovered, domain-validated/PHPStan-checked
+  and sampled-checked; `$this` in a static method is refused. Reading
+  `$this->field` in `Ensures` requires a `readonly` field and non-readonly
+  fields are refused with the ambiguous before/after reason until Remember
+  (Later) in discovery, domain validation/PHPStan and runtime checks.
+  `self::Case` and `self::CONSTANT` read enum cases and `int`/`bool`/enum class
+  constants (other constant types refused by name, unknown constants reported
+  as class constants rather than enum cases); `static::CONSTANT` is accepted
+  only for final classes/constants or enums and otherwise refused because a
+  subclass may change it. `self` parameters/returns and `static` returns
+  resolve the declaring/using class with strict types. Trait method contracts
+  resolve `$this`/`self`/`static` as the class using the trait in discovery,
+  domain contract validation/PHPStan and `checkContract()`. `checkContract()`
+  generates the receiver object/enum case (mapped receivers through mapping
+  constructor/factory), shows it in failures, counts/discards receiver
+  construction refusals and shrinks receiver fields as part of the input;
+  static methods need no receiver. `contract()` closures take the receiver
+  through an explicit named parameter declared with
+  `PendingContract::receiver()/withReceiver()` (default `receiver`), refuse
+  direct `$this` and parameter collisions, and keep the same fingerprint as
+  equivalent attributes. `modelProof()` fails closed for `$this` receiver
+  conditions (`unsupported_receiver_in_condition`). README, contracts,
+  domain-contracts, evidence, manual, API stability, release notes and tests
+  updated.
+- Value-object contract support for `checkContract()` (#63): methods taking and
+  returning explicitly mapped immutable value objects can now be checked by
+  running the real PHP method, with conditions reading mapped fields of
+  parameters and results (including nested value objects, enum fields and
+  `$this->subtract($left, $right)->minorUnits` result-call field notation). Objects
+  are built from generated field values through the constructor or a mapping
+  factory (`ValueObjectMappingBuilder::factory(string|Closure)`); mappings can
+  name accessor methods per field (`field(..., accessor: 'getter')`,
+  `integer/boolean/enum/valueObject(..., accessor: ...)`) so classes with
+  private fields/getters work without a wrapper. Constructor/factory-refused
+  combinations discard the input (counted in `discardedSamples` and shown as
+  readable `constructor/factory refused` entries), failing inputs shrink field
+  by field recursively for nested value objects, and user inputs may be mapped
+  objects or associative field arrays. `ContractChecker`,
+  `MethodContractDiscovery`, `ContractInputGenerator` and
+  `ContractEvidenceReporter` accept an optional `ValueObjectMappingRegistry`;
+  `checkContract()`/`ContractCheckDefinition`/`PendingContractCheck` expose
+  `mapping()`/`mappings()` and named `mappings:`. `modelProof()` fails closed
+  for value-object conditions. Constant literal multiplication (`$this->fee($x) * 100
+  <= $x * 5`) is supported consistently by the parser, `DeclaredSemantics`,
+  domain contract resolver, bounded search, `checkContract()` and Lean
+  obligations (`omega` linear arithmetic), while variable-times-variable
+  products are rejected fail-closed; README, contracts, domain-contracts,
+  domain-types, evidence, manual, API stability, proof audit, troubleshooting
+  and release notes document what running the method checks and what it does
+  not.
+- Method contract postconditions now name the returned value by calling the
+  contract method itself with its own parameters in order
+  (`#[Ensures('$this->sub($a, $b) === $a - $b')]`, or `self::sub($a, $b)` for a
+  static method); the call denotes the result symbolically and does not invoke
+  the method again. Conditions are ordinary PHP expressions: every bare call
+  (including `sub(...)` and `count(...)`) is refused, only the contract method
+  may be called on `$this` (instance) or `self` (static), other names or
+  receivers are refused with a diagnostic naming both the called name and the
+  method, and a bare call of the method suggests `$this->sub(...)`/`self::sub(...)`;
+  calls in `Requires` are refused,
+  and `$result` is no longer reserved: a method may have a parameter `$result`,
+  which `$result` in conditions refers to. Pest `Ensures` closures take the
+  result as their first parameter under any name the method does not use
+  (`fn ($r, $a, $b) => $r === $a - $b`) and reject unknown names; attribute and
+  closure contracts canonicalize to the same fingerprint. Domain contracts use
+  the same notation including field access on call results
+  (`$this->subtractSameCurrency($left, $right)->minorUnits`), and model-proof
+  result-dependent postconditions continue to fail closed as `unsupported`.
+  `Ensures` may call the method with other arguments (`$this->add($a, $b) ===
+  $this->add($b, $a)`, nested `$this->normalize($this->normalize($x)) === $this->normalize($x)`,
+  `$this->fee($a) <= $this->fee($a + 1)`); those calls run the method again in sampled PHP
+  checks, show arguments/result of every canonical and extra call on failure,
+  discard inputs whose call arguments violate `Requires` (counted and shown),
+  are validated with arity/type checks by domain contracts, and are refused by
+  `modelProof()` (no Lean translation). (Issue #62, Part 1 and 2)
+- Added `checkContract(Class::class, 'method')` public Pest API: it registers a
+  Pest test that generates deterministic seeded inputs meeting `Requires`
+  (including `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds from
+  `Requires` and `SatisfyingAssignmentSearch` assignments), calls the real PHP
+  method and checks `Ensures` on the actual result as sampled `ContractEvidence`
+  (never a proof), shrinks the failing input with `WitnessMinimizer` while
+  preserving the failure, and shows the seed, minimized failing input, result,
+  failed condition/location and every call's arguments/result. Supports `int`,
+  `bool`, unit/backed enum and mapped value-object parameters/results with
+  strict case validation, chainable `->seed()` / `->withSeed()` /
+  `->withInputs()` / `->inputs()` / `->addInput()` / `->input()` options and
+  named `seed:`/`inputs:` arguments; exceptions, wrong result types (e.g.
+  `float` after overflow), too few inputs satisfying `Requires` and contracts
+  without `Ensures` fail/refuse clearly. Added `ContractChecker`,
+  `ContractCheckDefinition`, `PendingContractCheck`, `ContractCheckResult`,
+  `ContractCheckRefused` and `ContractInputGenerator`. (Issue #62, Part 2)
 - Added Laravel Pint (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
   preset in `pint.json`, `composer format` and `composer lint` scripts, a PHP
   8.4 `static-analysis` CI style-check step, and README/CONTRIBUTING/quickstart
@@ -26,9 +121,9 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `ContractEvidenceReporter::propertyProof()` for self-verification
   typed-property proof reporting. Method-contract `modelProof()` now reports at most specification
   consistency and never claims a PHP method body, returned value or method
-  `proven`; result-dependent postconditions (`$result`) require explicit result
-  models (`$result === <expression>`), which are unsupported in 1.0 and fail
-  closed as `unsupported` (or keep the underlying Lean failure status). Reports
+  `proven`; result-dependent postconditions require explicit result models,
+  which are unsupported in 1.0 and fail closed as `unsupported` (or keep the
+  underlying Lean failure status). Reports
   serialize and parse `specification_consistent` only with `passed = false`;
   evidence/docs/API stability/support policy/manual updated, with regression
   tests for both issue rows (#41).
@@ -74,6 +169,27 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   because no `v1.0.0` tag, GitHub release or Packagist package exists.
 
 ### Fixed
+
+- PR #65 review follow-ups: generated contract inputs now try integer
+  boundaries (`PHP_INT_MIN`, `PHP_INT_MAX`, literals from `Requires` and
+  `Ensures`) for value-object receiver, parameter and nested fields, and
+  `checkContract()` reports PHP integer overflow in object operations as a
+  failure. Constructor/factory refusals discard inputs only for deliberate
+  `Exception` refusals; PHP `Error`s such as `TypeError` or undefined functions
+  are reported as failures. Value-object mappings support real
+  `Money\Money` (`moneyphp/money`) through traits that contribute no state,
+  private immutable non-readonly properties, static properties ignored,
+  canonical decimal-string integer accessors (lossless conversion, non-canonical
+  strings rejected) and factories that supply unmapped properties. Unmapped
+  constructor parameters with defaults use their defaults while required
+  unmapped parameters remain rejected. Checks with fewer than eight
+  non-exhaustive checked inputs fail as `unsupported`, finite boolean/enum and
+  bounded integer domains derived from `Requires` are detected as exhaustive,
+  and bounded deterministic near-accepted-value inputs are generated after
+  constructor/factory refusals. Contract closures using `$this` in method calls
+  are refused with the receiver-parameter diagnostic; no-constructor receiver
+  classes with private default fields are built via reflection. Docs, README,
+  PHPStan/Pint and regression tests updated.
 
 - `satisfiedBy()` assignments with unnamed/positional keys (for example
   `satisfiedBy([5])`) or a mix of named and unnamed values now fail closed as
@@ -195,8 +311,8 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `realpath()`, so version checks and temporary-directory searches use the same
   absolute binary and cache key.
 - Model-proof contract evidence now requires the property conclusion to
-  canonically correspond to the contract `Ensures`, requires a `$result`
-  binding whenever `Ensures` references `$result`, and rejects contract
+  canonically correspond to the contract `Ensures`, requires a non-parameter
+  result binding whenever `Ensures` calls the method for its result, and rejects contract
   `Ensures` clauses used as property assumptions; corresponding
   result-independent properties are now reported as `specification_consistent`
   under #41, never as method `proven`.

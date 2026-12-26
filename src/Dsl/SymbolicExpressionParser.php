@@ -5,24 +5,31 @@ declare(strict_types=1);
 namespace Pest\Formal\Dsl;
 
 use Closure;
+use Pest\Formal\Contract\ContractCallNotation;
+use Pest\Formal\Contract\ContractClauseKind;
+use Pest\Formal\Contract\ContractExpressionContext;
+use Pest\Formal\Contract\ContractMemberResolver;
 use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Expression\BinaryExpression;
 use Pest\Formal\Expression\BinaryOperator;
 use Pest\Formal\Expression\BooleanLiteral;
 use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\EnumCaseReference;
+use Pest\Formal\Expression\FieldAccessExpression;
 use Pest\Formal\Expression\ExpressionDescriptions;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ExpressionTypeException;
 use Pest\Formal\Expression\IntegerLiteral;
 use Pest\Formal\Expression\MatchArm;
 use Pest\Formal\Expression\MatchExpression;
+use Pest\Formal\Expression\MethodCallExpression;
 use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\UnknownVariableException;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
+use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\BinaryOp;
@@ -99,6 +106,133 @@ final class SymbolicExpressionParser
     public function parseNode(Expr $node, VariableEnvironment $environment, callable $spanResolver): Expression
     {
         return $this->parseExpressionNode($node, $environment, $spanResolver);
+    }
+
+    /**
+     * Parses a contract attribute expression with method-call result notation.
+     *
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    public function parseContractNode(
+        Expr $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        ContractExpressionContext $context,
+    ): Expression {
+        return $this->parseExpressionNode($node, $environment, $spanResolver, $context);
+    }
+
+    /**
+     * Parses a contract closure. For Ensures closures the first parameter is
+     * the result value under a name the method does not use; Requires closures
+     * keep only method parameter names.
+     */
+    public function parseContractClosure(
+        Closure $closure,
+        VariableEnvironment $parameters,
+        ContractExpressionContext $context,
+        string $environmentLabel = 'the method contract',
+        ?string $receiverVariableName = null,
+    ): ParsedClosureExpression {
+        [$node, $file, $source] = $this->locateClosure($closure);
+        $this->assertPlainClosure($node, $file, $source);
+        $context = $context->forClosure($receiverVariableName);
+        $receiverDeclared = false;
+
+        $params = $node->getParams();
+        $bindings = [];
+        $envBindings = [];
+        $seen = [];
+        $resultParamName = null;
+
+        if ($context->kind === ContractClauseKind::Ensures && $params !== []) {
+            $first = array_shift($params);
+            $paramSpan = $this->span($file, $source, $first);
+            $candidate = $this->plainClosureParamName($first, $paramSpan);
+
+            if ($receiverVariableName !== null && $candidate === $receiverVariableName) {
+                throw new ParseException(
+                    $paramSpan,
+                    "The first Ensures closure parameter is the contract result, not the receiver \${$candidate}; declare the receiver parameter after the result.",
+                );
+            }
+
+            if ($parameters->has($candidate)) {
+                throw new ParseException(
+                    $paramSpan,
+                    "The first Ensures closure parameter is the contract result and must use a name the method does not use; \${$candidate} is a parameter of {$context->methodName}().",
+                );
+            }
+
+            $resultParamName = $candidate;
+            $binding = new VariableBinding(
+                $candidate,
+                $context->resultType,
+                $paramSpan,
+                $context->resultEnumClass,
+                $context->resultValueObjectClass,
+            );
+            $bindings[] = $binding;
+            $envBindings[] = $binding;
+            $seen[$candidate] = true;
+        }
+
+        foreach ($params as $param) {
+            $paramSpan = $this->span($file, $source, $param);
+            $name = $this->plainClosureParamName($param, $paramSpan);
+
+            if (isset($seen[$name])) {
+                throw new ParseException($paramSpan, "Duplicate closure parameter \${$name}.");
+            }
+
+            if ($receiverVariableName !== null && $name === $receiverVariableName) {
+                if ($context->isStatic) {
+                    throw new ParseException(
+                        $paramSpan,
+                        "\$this is not available in static method " . (string) $context->contractClass . "::{$context->methodName}(); static methods have no receiver object.",
+                    );
+                }
+
+                $receiverDeclared = true;
+                $seen[$name] = true;
+
+                continue;
+            }
+
+            if (! $parameters->has($name)) {
+                throw new ParseException($paramSpan, "Unknown parameter \${$name}: it is not declared in {$environmentLabel}.");
+            }
+
+            $seen[$name] = true;
+            $declared = $parameters->binding($name);
+            $binding = new VariableBinding($name, $declared->type, $paramSpan, $declared->enumClass, $declared->valueObjectClass);
+            $bindings[] = $binding;
+            $envBindings[] = $binding;
+        }
+
+        $environment = new VariableEnvironment($envBindings);
+        $context = $context->forClosure($receiverDeclared ? $receiverVariableName : null);
+
+        if ($node instanceof ArrowFunction) {
+            $body = $node->expr;
+        } else {
+            if (count($node->stmts) !== 1 || ! $node->stmts[0] instanceof Node\Stmt\Return_ || $node->stmts[0]->expr === null) {
+                $span = $this->span($file, $source, $node);
+                throw new ParseException($span, 'Only arrow functions and closures with a single return expression are supported.');
+            }
+
+            $body = $node->stmts[0]->expr;
+        }
+
+        $expression = $this->parseExpressionNode(
+            $body,
+            $environment,
+            fn(Node $node): SourceSpan => $this->span($file, $source, $node),
+            $context,
+            $resultParamName,
+        );
+
+        return new ParsedClosureExpression($expression, $bindings);
     }
 
     /**
@@ -218,33 +352,13 @@ final class SymbolicExpressionParser
         string $source,
         string $environmentLabel = 'forAll()',
     ): array {
-        if ($node instanceof ClosureNode && $node->uses !== []) {
-            throw new ParseException($this->span($file, $source, $node), 'Closure `use` variables are not supported; pass variables as parameters.');
-        }
-
-        if ($node->static) {
-            // Staticness does not change symbolic interpretation, so accept it.
-        }
-
-        if ($node->returnType !== null) {
-            throw new ParseException($this->span($file, $source, $node->returnType), 'Closure return type declarations are not supported in symbolic properties.');
-        }
-
+        $this->assertPlainClosure($node, $file, $source);
         $bindings = [];
         $seen = [];
 
         foreach ($node->getParams() as $param) {
             $paramSpan = $this->span($file, $source, $param);
-
-            if (! $param->var instanceof Variable || ! is_string($param->var->name)) {
-                throw new ParseException($paramSpan, 'Only simple named closure parameters are supported.');
-            }
-
-            if ($param->byRef || $param->variadic || $param->default !== null || $param->type !== null) {
-                throw new ParseException($paramSpan, 'Closure parameters must be plain named parameters without types, defaults, references or variadics.');
-            }
-
-            $name = $param->var->name;
+            $name = $this->plainClosureParamName($param, $paramSpan);
 
             if (! $declared->has($name)) {
                 throw new ParseException($paramSpan, "Unknown parameter \${$name}: it is not declared in {$environmentLabel}.");
@@ -262,11 +376,44 @@ final class SymbolicExpressionParser
         return [new VariableEnvironment($bindings), $bindings];
     }
 
+    private function assertPlainClosure(ArrowFunction|ClosureNode $node, string $file, string $source): void
+    {
+        if ($node instanceof ClosureNode && $node->uses !== []) {
+            throw new ParseException($this->span($file, $source, $node), 'Closure `use` variables are not supported; pass variables as parameters.');
+        }
+
+        if ($node->static) {
+            // Staticness does not change symbolic interpretation, so accept it.
+        }
+
+        if ($node->returnType !== null) {
+            throw new ParseException($this->span($file, $source, $node->returnType), 'Closure return type declarations are not supported in symbolic properties.');
+        }
+    }
+
+    private function plainClosureParamName(Param $param, SourceSpan $paramSpan): string
+    {
+        if (! $param->var instanceof Variable || ! is_string($param->var->name)) {
+            throw new ParseException($paramSpan, 'Only simple named closure parameters are supported.');
+        }
+
+        if ($param->byRef || $param->variadic || $param->default !== null || $param->type !== null) {
+            throw new ParseException($paramSpan, 'Closure parameters must be plain named parameters without types, defaults, references or variadics.');
+        }
+
+        return $param->var->name;
+    }
+
     /**
      * @param  callable(Node): SourceSpan  $spanResolver
      */
-    private function parseExpressionNode(Expr $node, VariableEnvironment $environment, callable $spanResolver): Expression
-    {
+    private function parseExpressionNode(
+        Expr $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        ?ContractExpressionContext $context = null,
+        ?string $resultVariableName = null,
+    ): Expression {
         $span = $spanResolver($node);
 
         if ($node instanceof Scalar\Int_) {
@@ -300,6 +447,29 @@ final class SymbolicExpressionParser
                 throw new ParseException($span, 'Variable variables are not supported in symbolic properties.');
             }
 
+            if ($node->name === 'this') {
+                if ($context === null) {
+                    throw new ParseException($span, 'Unknown variable $this: $this is only available inside method contract conditions.');
+                }
+
+                if (! $context->thisSyntaxAllowed) {
+                    throw new ParseException(
+                        $span,
+                        '$this in a contract() closure would be the test object in PHP, not the method receiver; declare a receiver parameter with ->receiver(\'subject\') and use that name in the closure, or use an attribute for $this.',
+                    );
+                }
+
+                return $context->receiverExpression($span);
+            }
+
+            if ($context !== null && $context->receiverVariableName !== null && $node->name === $context->receiverVariableName) {
+                return $context->receiverExpression($span);
+            }
+
+            if ($context !== null && $resultVariableName !== null && $node->name === $resultVariableName) {
+                return $context->resultExpression($span);
+            }
+
             try {
                 return $environment->reference($node->name, $span);
             } catch (UnknownVariableException) {
@@ -308,15 +478,15 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof ClassConstFetch) {
-            return $this->parseEnumCase($node, $span);
+            return $this->parseClassConstFetch($node, $span, $context);
         }
 
         if ($node instanceof MatchExpressionNode) {
-            return $this->parseMatch($node, $environment, $spanResolver, $span);
+            return $this->parseMatch($node, $environment, $spanResolver, $span, $context, $resultVariableName);
         }
 
         if ($node instanceof Expr\UnaryMinus) {
-            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver);
+            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver, $context, $resultVariableName);
 
             if ($inner->type() !== ExpressionType::Integer) {
                 throw new ParseException($span, 'Unary minus requires an integer operand.');
@@ -330,7 +500,7 @@ final class SymbolicExpressionParser
         }
 
         if ($node instanceof Expr\UnaryPlus) {
-            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver);
+            $inner = $this->parseExpressionNode($node->expr, $environment, $spanResolver, $context, $resultVariableName);
 
             if ($inner->type() !== ExpressionType::Integer) {
                 throw new ParseException($span, 'Unary plus requires an integer operand.');
@@ -345,18 +515,295 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Mutations and assignments are not supported in symbolic properties.');
         }
 
-        if ($node instanceof Expr\CallLike || $node instanceof Expr\Clone_) {
+        if ($node instanceof Expr\PropertyFetch) {
+            return $this->parseFieldAccess($node, $environment, $spanResolver, $span, $context, $resultVariableName);
+        }
+
+        if ($node instanceof Expr\CallLike) {
+            if ($context === null) {
+                throw new ParseException($span, 'Function, method and constructor calls are not supported in symbolic properties.');
+            }
+
+            $problem = ContractCallNotation::diagnose(
+                $node,
+                $context->kind,
+                $context->methodName,
+                $context->parameterNames(),
+                $context->isStatic,
+                $context->receiverVariableName,
+                $context->thisSyntaxAllowed,
+            );
+
+            if ($problem !== null) {
+                throw new ParseException($span, $problem);
+            }
+
+            if (ContractCallNotation::isCanonicalResultCall(
+                $node,
+                $context->methodName,
+                $context->parameterNames(),
+                $context->isStatic,
+                $context->receiverVariableName,
+            )) {
+                return $context->resultExpression($span);
+            }
+
+            return $this->parseMethodCall(
+                $node,
+                $environment,
+                $spanResolver,
+                $span,
+                $context,
+                $resultVariableName,
+            );
+        }
+
+        if ($node instanceof Expr\Clone_) {
             throw new ParseException($span, 'Function, method and constructor calls are not supported in symbolic properties.');
         }
 
         if ($node instanceof BinaryOp) {
-            return $this->parseBinary($node, $environment, $spanResolver, $span);
+            return $this->parseBinary($node, $environment, $spanResolver, $span, $context, $resultVariableName);
         }
 
         throw new ParseException($span, 'Unsupported PHP expression ' . get_class($node) . ' in symbolic property.');
     }
 
-    private function parseEnumCase(ClassConstFetch $node, SourceSpan $span): Expression
+    /**
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    private function parseFieldAccess(
+        Expr\PropertyFetch $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+        ?ContractExpressionContext $context,
+        ?string $resultVariableName,
+    ): FieldAccessExpression {
+        if (! $node->name instanceof Node\Identifier) {
+            throw new ParseException($span, 'Dynamic field access is not supported in contract conditions.');
+        }
+
+        if ($context === null || $context->mappings === null) {
+            throw new ParseException($span, 'Field access on value objects requires an explicit ValueObjectMapping registry.');
+        }
+
+        $fieldName = $node->name->toString();
+        $objectSpan = $spanResolver($node->var);
+        $object = $this->parseExpressionNode(
+            $node->var,
+            $environment,
+            $spanResolver,
+            $context,
+            $resultVariableName,
+        );
+
+        if ($object instanceof \Pest\Formal\Expression\ThisExpression && $object->type === ExpressionType::Enum) {
+            throw new ParseException(
+                $span,
+                "Field access ->{$fieldName} is not supported on \$this in enum method {$context->contractClass}::{$context->methodName}(): \$this is an enum case, not an object with fields.",
+            );
+        }
+
+        if ($object->type() !== ExpressionType::ValueObject) {
+            throw new ParseException(
+                $objectSpan,
+                sprintf(
+                    'Field access ->%s requires a mapped value object; got %s.',
+                    $fieldName,
+                    ExpressionDescriptions::describe($object),
+                ),
+            );
+        }
+
+        $class = ExpressionDescriptions::valueObjectClass($object);
+
+        if ($class === null) {
+            throw new ParseException($objectSpan, 'Field access requires a value object with a mapped class.');
+        }
+
+        $isReceiver = $object instanceof \Pest\Formal\Expression\ThisExpression;
+        $isEnsures = $context->kind === ContractClauseKind::Ensures;
+        $resolved = ContractMemberResolver::resolveField(
+            $class,
+            $fieldName,
+            $context->mappings,
+            requireReadonly: $isReceiver && $isEnsures,
+            isReceiver: $isReceiver,
+            clauseIsEnsures: $isEnsures,
+        );
+
+        if ($resolved->isError() || $resolved->type === null) {
+            throw new ParseException($span, $resolved->errorMessage ?? "Unable to resolve field ->{$fieldName}.");
+        }
+
+        return new FieldAccessExpression(
+            object: $object,
+            fieldName: $fieldName,
+            type: $resolved->type,
+            enumClass: $resolved->enumClass,
+            valueObjectClass: $resolved->valueObjectClass,
+            span: $span,
+            runtimeFieldName: $resolved->runtimeFieldName,
+        );
+    }
+
+    /**
+     * @param  callable(Node): SourceSpan  $spanResolver
+     */
+    private function parseMethodCall(
+        Expr\CallLike $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+        ContractExpressionContext $context,
+        ?string $resultVariableName,
+    ): MethodCallExpression {
+        if (! $node instanceof Expr\MethodCall && ! $node instanceof Expr\StaticCall) {
+            throw new ParseException($span, 'Unsupported contract method call.');
+        }
+
+        $rawArgs = $node->getRawArgs();
+        $parameters = $context->parameters;
+        $expectedCount = count($parameters);
+
+        if (count($rawArgs) !== $expectedCount) {
+            throw new ParseException(
+                $span,
+                sprintf(
+                    'Contract Ensures for %s calls %s() with %d argument(s), but %s() expects %d (%s).',
+                    $context->methodName,
+                    $context->methodName,
+                    count($rawArgs),
+                    $context->methodName,
+                    $expectedCount,
+                    $expectedCount === 0
+                        ? 'no arguments'
+                        : '$' . implode(', $', $context->parameterNames()),
+                ),
+            );
+        }
+
+        $arguments = [];
+
+        foreach ($rawArgs as $index => $argument) {
+            $parameter = $parameters[$index];
+
+            if (! $argument instanceof Arg
+                || $argument->name !== null
+                || $argument->byRef
+                || $argument->unpack) {
+                throw new ParseException(
+                    $spanResolver($argument),
+                    sprintf(
+                        'Contract Ensures for %s may only call %s() with positional plain arguments.',
+                        $context->methodName,
+                        $context->methodName,
+                    ),
+                );
+            }
+
+            $argumentSpan = $spanResolver($argument->value);
+            $parsed = $this->parseExpressionNode(
+                $argument->value,
+                $environment,
+                $spanResolver,
+                $context,
+                $resultVariableName,
+            );
+
+            if (! $this->argumentMatchesParameter($parsed, $parameter)) {
+                throw new ParseException(
+                    $argumentSpan,
+                    sprintf(
+                        'Argument %d of %s() call must have type %s; got %s.',
+                        $index + 1,
+                        $context->methodName,
+                        $parameter->describeType(),
+                        ExpressionDescriptions::describe($parsed),
+                    ),
+                );
+            }
+
+            $arguments[] = $parsed;
+        }
+
+        return new MethodCallExpression(
+            methodName: $context->methodName,
+            arguments: $arguments,
+            type: $context->resultType,
+            enumClass: $context->resultEnumClass,
+            span: $span,
+            valueObjectClass: $context->resultValueObjectClass,
+            static: $context->isStatic,
+        );
+    }
+
+    private function argumentMatchesParameter(Expression $expression, VariableBinding $parameter): bool
+    {
+        if ($expression->type() !== $parameter->type) {
+            return false;
+        }
+
+        if ($parameter->type === ExpressionType::Enum) {
+            return ExpressionDescriptions::enumClass($expression) === $parameter->enumClass;
+        }
+
+        if ($parameter->type === ExpressionType::ValueObject) {
+            $actual = ExpressionDescriptions::valueObjectClass($expression);
+
+            return $actual !== null
+                && $parameter->valueObjectClass !== null
+                && strcasecmp($actual, $parameter->valueObjectClass) === 0;
+        }
+
+        return true;
+    }
+
+    private function parseClassConstFetch(ClassConstFetch $node, SourceSpan $span, ?ContractExpressionContext $context = null): Expression
+    {
+        if ($context === null) {
+            return $this->parseEnumCase($node, $span, null);
+        }
+
+        if (! $node->class instanceof Node\Name) {
+            throw new ParseException($span, 'Class constants and enum cases require a named class or self/static.');
+        }
+
+        if (! $node->name instanceof Node\Identifier) {
+            throw new ParseException($span, 'Dynamic class constants and enum cases are not supported.');
+        }
+
+        $rawClass = $node->class->toString();
+        $lower = strtolower($rawClass);
+        $staticSyntax = false;
+
+        if ($lower === 'self' || $lower === 'static') {
+            $class = $context->contractClass;
+
+            if ($class === null || $class === '') {
+                throw new ParseException($span, "self::{$node->name->toString()} requires a known method class.");
+            }
+
+            $staticSyntax = $lower === 'static';
+        } elseif ($node->class instanceof Node\Name\FullyQualified || str_starts_with($rawClass, '\\')) {
+            $class = ltrim($rawClass, '\\');
+        } elseif ($context->classNameResolver !== null) {
+            $class = ($context->classNameResolver)($rawClass);
+        } else {
+            $class = ltrim($rawClass, '\\');
+        }
+
+        $resolved = ContractMemberResolver::resolveConstant($class, $node->name->toString(), $staticSyntax);
+
+        if ($resolved->isError()) {
+            throw new ParseException($span, (string) $resolved->errorMessage);
+        }
+
+        return $resolved->expression($span);
+    }
+
+    private function parseEnumCase(ClassConstFetch $node, SourceSpan $span, ?ContractExpressionContext $context = null): Expression
     {
         if (! $node->class instanceof Node\Name) {
             throw new ParseException($span, 'Enum case references require a named finite enum class.');
@@ -366,7 +813,13 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Dynamic enum case references are not supported.');
         }
 
-        $class = ltrim($node->class->toString(), '\\');
+        $class = $node->class->toString();
+
+        if ($context !== null && $context->classNameResolver !== null) {
+            $class = ($context->classNameResolver)($class);
+        } else {
+            $class = ltrim($class, '\\');
+        }
         $case = $node->name->toString();
 
         if ($case === 'class') {
@@ -397,8 +850,10 @@ final class SymbolicExpressionParser
         VariableEnvironment $environment,
         callable $spanResolver,
         SourceSpan $span,
+        ?ContractExpressionContext $context,
+        ?string $resultVariableName,
     ): Expression {
-        $subject = $this->parseExpressionNode($node->cond, $environment, $spanResolver);
+        $subject = $this->parseExpressionNode($node->cond, $environment, $spanResolver, $context, $resultVariableName);
 
         if ($subject->type() !== ExpressionType::Enum) {
             throw new ParseException(
@@ -431,7 +886,7 @@ final class SymbolicExpressionParser
 
             foreach ($armNode->conds as $condition) {
                 $conditionSpan = $spanResolver($condition);
-                $caseExpression = $this->parseExpressionNode($condition, $environment, $spanResolver);
+                $caseExpression = $this->parseExpressionNode($condition, $environment, $spanResolver, $context, $resultVariableName);
 
                 if (! $caseExpression instanceof EnumCaseReference) {
                     throw new ParseException(
@@ -459,7 +914,7 @@ final class SymbolicExpressionParser
                 $cases[] = $caseExpression;
             }
 
-            $result = $this->parseExpressionNode($armNode->body, $environment, $spanResolver);
+            $result = $this->parseExpressionNode($armNode->body, $environment, $spanResolver, $context, $resultVariableName);
             $arms[] = new MatchArm($cases, $result, $armSpan);
         }
 
@@ -487,11 +942,18 @@ final class SymbolicExpressionParser
         }
     }
 
-    private function parseBinary(BinaryOp $node, VariableEnvironment $environment, callable $spanResolver, SourceSpan $span): Expression
-    {
+    private function parseBinary(
+        BinaryOp $node,
+        VariableEnvironment $environment,
+        callable $spanResolver,
+        SourceSpan $span,
+        ?ContractExpressionContext $context,
+        ?string $resultVariableName,
+    ): Expression {
         $operator = match (true) {
             $node instanceof BinaryOp\Plus => BinaryOperator::Add,
             $node instanceof BinaryOp\Minus => BinaryOperator::Subtract,
+            $node instanceof BinaryOp\Mul => BinaryOperator::Multiply,
             $node instanceof BinaryOp\Smaller => BinaryOperator::LessThan,
             $node instanceof BinaryOp\SmallerOrEqual => BinaryOperator::LessOrEqual,
             $node instanceof BinaryOp\Greater => BinaryOperator::GreaterThan,
@@ -517,8 +979,17 @@ final class SymbolicExpressionParser
             ),
         };
 
-        $left = $this->parseExpressionNode($node->left, $environment, $spanResolver);
-        $right = $this->parseExpressionNode($node->right, $environment, $spanResolver);
+        $left = $this->parseExpressionNode($node->left, $environment, $spanResolver, $context, $resultVariableName);
+        $right = $this->parseExpressionNode($node->right, $environment, $spanResolver, $context, $resultVariableName);
+
+        if ($operator === BinaryOperator::Multiply
+            && ! $left instanceof IntegerLiteral
+            && ! $right instanceof IntegerLiteral) {
+            throw new ParseException(
+                $span,
+                'Multiplication is supported only when one operand is an integer literal constant; variable-times-variable products are not supported in symbolic conditions.',
+            );
+        }
 
         try {
             return new BinaryExpression($operator, $left, $right, $span);

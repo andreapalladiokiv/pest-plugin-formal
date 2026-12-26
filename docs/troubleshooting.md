@@ -55,11 +55,15 @@ construct:
   declarations exactly; use plain named parameters with no types, defaults,
   references or variadics.
 - **Unsupported operator/syntax** — loose comparisons (`==`, `!=`), logical
-  `and`/`or`, multiplication/division/modulo, negation, casts, strings/floats,
-  function/method calls, assignments/mutations, arrays/objects/property access
-  are rejected fail-closed. Rewrite using the supported DSL fragment
-  (`+`, `-`, comparisons, `===`, `!==`, `&&`, literals/variables, finite-enum
-  exhaustive `match`) or prove a named Lean theorem instead.
+  `and`/`or`, variable-times-variable multiplication (`$a * $b`),
+  division/modulo, negation, casts, strings/floats, function/method calls,
+  assignments/mutations, arrays/objects/property access outside mapped
+  contract fields are rejected fail-closed. Multiplication by an integer
+  literal constant (`$x * 100`, `100 * $x`) is supported consistently in the
+  DSL, domain contracts and sampled checks. Rewrite using the supported DSL
+  fragment (`+`, `-`, literal `*`, comparisons, `===`, `!==`, `&&`,
+  literals/variables, finite-enum exhaustive `match`) or prove a named Lean
+  theorem instead.
 - **Non-exhaustive enum match / unknown enum case / cross-enum comparison** —
   enumerate every declared case of the same finite PHP enum; missing/duplicate
   cases are rejected.

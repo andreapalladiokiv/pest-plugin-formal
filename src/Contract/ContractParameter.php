@@ -16,10 +16,25 @@ final readonly class ContractParameter
         public string $name,
         public ExpressionType $type,
         public SourceSpan $span,
+        public ?string $enumClass = null,
+        public ?string $valueObjectClass = null,
     ) {}
+
+    public function describeType(): string
+    {
+        if ($this->type === ExpressionType::Enum) {
+            return 'enum ' . (string) $this->enumClass;
+        }
+
+        if ($this->type === ExpressionType::ValueObject) {
+            return 'value object ' . (string) $this->valueObjectClass;
+        }
+
+        return $this->type->value;
+    }
 
     public function describe(): string
     {
-        return sprintf('$%s: %s (%s)', $this->name, $this->type->value, $this->span->format());
+        return sprintf('$%s: %s (%s)', $this->name, $this->describeType(), $this->span->format());
     }
 }

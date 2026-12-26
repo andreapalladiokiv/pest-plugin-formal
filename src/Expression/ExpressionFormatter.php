@@ -26,6 +26,28 @@ final class ExpressionFormatter
             return '$' . $expression->name;
         }
 
+        if ($expression instanceof ResultExpression) {
+            return $expression->formatDeclaration();
+        }
+
+        if ($expression instanceof ThisExpression) {
+            return '$this';
+        }
+
+        if ($expression instanceof MethodCallExpression) {
+            return $expression->formatDeclaration();
+        }
+
+        if ($expression instanceof FieldAccessExpression) {
+            $base = self::format($expression->object);
+
+            if ($expression->object instanceof BinaryExpression || $expression->object instanceof MatchExpression) {
+                $base = '(' . $base . ')';
+            }
+
+            return $base . '->' . $expression->fieldName;
+        }
+
         if ($expression instanceof EnumCaseReference) {
             return '\\' . $expression->enumClass . '::' . $expression->caseName;
         }

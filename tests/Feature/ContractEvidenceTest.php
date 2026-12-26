@@ -29,6 +29,7 @@ use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Contracts\Broken;
 use PestFormalFixture\Contracts\ProvableSubtractionContract;
+use PestFormalFixture\Contracts\ReservedResult;
 use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Contracts\ThrowingSubtractionContract;
 use PestFormalFixture\Extraction\SideEffectMethod;
@@ -136,7 +137,7 @@ it('rejects model proofs whose property bindings or assumptions do not correspon
     $unrelatedEvidence = $reporter->modelProof($contract, $unrelated, verifiedResultForProperty($unrelated));
     expect($unrelatedEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
     expect($unrelatedEvidence->isSuccessful())->toBeFalse();
-    expect($unrelatedEvidence->details['correspondenceProblem'])->toContain('property binding $x is not a parameter of the contract');
+    expect($unrelatedEvidence->details['correspondenceProblem'])->toContain('property is missing contract parameter $a');
     expect($unrelatedEvidence->assumptions)->toContain('($x >= 0)');
 
     $extraAssumption = (new PropertyParser())->parse(
@@ -187,7 +188,7 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
     expect($missingEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
     expect($missingEvidence->isSuccessful())->toBeFalse();
     expect($missingEvidence->details['correspondenceProblem'])
-        ->toContain('missing contract result binding $result');
+        ->toContain('missing a contract result binding');
 
     $unrelatedConclusion = (new PropertyParser())->parse(
         'unrelated tautology conclusion',
@@ -275,7 +276,7 @@ it('regresses result-dependent postconditions as non-method evidence', function 
     $injectedVerified = $reporter->modelProof($contract, $property, verifiedResultForProperty($property));
     expect($injectedVerified->status)->toBe(VerificationOutcomeStatus::Unsupported);
     expect($injectedVerified->isSuccessful())->toBeFalse();
-    expect($injectedVerified->summary)->toContain('postcondition that constrains $result');
+    expect($injectedVerified->summary)->toContain('postcondition that constrains the method result');
     expect($injectedVerified->summary)->toContain('not evidence about the PHP method body');
 })->group('lean');
 
@@ -306,7 +307,7 @@ it('reports a throwing method with a result-independent postcondition as specifi
     expect($evidence->details['resultConstrained'])->toBeFalse();
     expect($evidence->details['resultModel'])->toBe('unsupported');
     expect($evidence->summary)->toContain('Contract specification consistency only');
-    expect($evidence->summary)->toContain('does not constrain $result');
+    expect($evidence->summary)->toContain('does not constrain the method result');
     expect($evidence->summary)->toContain('NOT evidence about the PHP method body');
     expect($evidence->describe())->toContain('Status: specification_consistent');
     expect($evidence->describe())->toContain(ThrowingSubtractionContract::class . '::sub');
@@ -844,4 +845,127 @@ it('runs the README attribute contract as it is written there', function (): voi
     file_put_contents($file, str_replace(['namespace ReadmeAttributeContract', 'return $a - $b;'], ['namespace ReadmeBrokenContract', 'return $a + $b;'], (string) file_get_contents($file)));
     $broken = require $file;
     expect($broken)->toThrow(ContractCheckFailed::class, 'postcondition');
+});
+
+it('reports result-dependent model proofs as unsupported under any result binding name', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $property = (new PropertyParser())->parse(
+        'result-dependent subtraction postcondition with arbitrary result binding',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('out', ExpressionType::Integer),
+        ],
+        fn($a, $b, $out) => 0 <= $b,
+        fn($a, $b, $out) => $out === $a - $b,
+    );
+    $reporter = new ContractEvidenceReporter();
+
+    $verified = $reporter->modelProof($contract, $property, verifiedResultForProperty($property));
+    expect($verified->status)->toBe(VerificationOutcomeStatus::Unsupported);
+    expect($verified->isSuccessful())->toBeFalse();
+    expect($verified->details['correspondenceProblem'])->toBeNull();
+    expect($verified->details['resultConstrained'])->toBeTrue();
+    expect($verified->details['resultModel'])->toBe('unsupported');
+
+    $failed = $reporter->modelProof($contract, $property, new VerificationResult(
+        status: VerificationStatus::ProofFailed,
+        module: 'GeneratedObligation',
+        declaration: 'PestFormalGenerated.obligation_failed',
+        message: 'Lean could not prove the generated obligation.',
+    ));
+    expect($failed->status)->toBe(VerificationOutcomeStatus::Unknown);
+    expect($failed->isSuccessful())->toBeFalse();
+    expect($failed->details['resultConstrained'])->toBeTrue();
+});
+
+it('evaluates result-call postconditions without invoking the method again for the canonical result', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $calls = 0;
+    $evidence = (new ContractEvidenceReporter())->sampledPhpCheck(
+        contract: $contract,
+        method: function (int $a, int $b) use (&$calls): int {
+            $calls++;
+
+            return $a - $b;
+        },
+        samples: [
+            ['a' => 5, 'b' => 3],
+            ['a' => 10, 'b' => 4],
+        ],
+    );
+
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Unknown);
+    expect($evidence->details['checkedSamples'])->toBe(2);
+    expect($evidence->details['passedSamples'])->toBe(2);
+    expect($calls)->toBe(2);
+
+    $calls = 0;
+    $wrong = (new ContractEvidenceReporter())->sampledPhpCheck(
+        contract: $contract,
+        method: function (int $a, int $b) use (&$calls): int {
+            $calls++;
+
+            return $a + $b;
+        },
+        samples: [['a' => 5, 'b' => 3]],
+    );
+
+    expect($wrong->status)->toBe(VerificationOutcomeStatus::Refuted);
+    expect($wrong->details['failure']['kind'])->toBe('postcondition');
+    expect($wrong->details['failure']['result'])->toBe('8');
+    expect($wrong->details['failure']['clause'])->toBe('($this->sub($a, $b) === ($a - $b))');
+    expect($calls)->toBe(1);
+});
+
+it('matches a self-call contract with a result binding even when the method has a parameter named result', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(\PestFormalFixture\Contracts\ReservedResult::class, 'sub');
+    $property = (new PropertyParser())->parse(
+        'result parameter with distinct model result binding',
+        [
+            new VariableBinding('result', ExpressionType::Integer),
+            new VariableBinding('out', ExpressionType::Integer),
+        ],
+        fn($result, $out) => 0 <= $result,
+        fn($result, $out) => $out === $result,
+    );
+    $evidence = (new ContractEvidenceReporter())->modelProof($contract, $property, verifiedResultForProperty($property));
+
+    expect($evidence->details['correspondenceProblem'])->toBeNull();
+    expect($evidence->details['resultConstrained'])->toBeTrue();
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Unsupported);
+});
+
+
+it('keeps accepting result-independent properties that carry a result binding and distinguishes a result parameter', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(ThrowingSubtractionContract::class, 'sub');
+    $property = (new PropertyParser())->parse(
+        'result-independent property with unused result binding',
+        [
+            new VariableBinding('a', ExpressionType::Integer),
+            new VariableBinding('b', ExpressionType::Integer),
+            new VariableBinding('result', ExpressionType::Integer),
+        ],
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => 0 <= $b,
+    );
+    $evidence = (new ContractEvidenceReporter())->modelProof($contract, $property, verifiedResultForProperty($property));
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::SpecificationConsistent);
+    expect($evidence->details['resultConstrained'])->toBeFalse();
+
+    $resultParameterContract = (new MethodContractDiscovery())->discover(ReservedResult::class, 'sub');
+    $calls = 0;
+    $sampled = (new ContractEvidenceReporter())->sampledPhpCheck(
+        contract: $resultParameterContract,
+        method: function (int $result) use (&$calls): int {
+            $calls++;
+
+            return $result;
+        },
+        samples: [['result' => 7]],
+    );
+    expect($sampled->status)->toBe(VerificationOutcomeStatus::Unknown);
+    expect($sampled->details['checkedSamples'])->toBe(1);
+    expect($sampled->details['passedSamples'])->toBe(1);
+    expect($calls)->toBe(1);
 });

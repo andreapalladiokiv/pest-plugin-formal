@@ -41,6 +41,10 @@ final readonly class ContractEvidence
         }
 
         if ($this->kind === ContractEvidenceKind::SampledPhpCheck) {
+            if ($this->status !== VerificationOutcomeStatus::Unknown) {
+                return false;
+            }
+
             $checked = $this->details['checkedSamples'] ?? 0;
             $failed = $this->details['failedSamples'] ?? 1;
 
@@ -134,6 +138,69 @@ final readonly class ContractEvidence
 
                 break;
             }
+        }
+
+        if (array_key_exists('inputCount', $this->details)) {
+            $lines[] = 'Inputs: ' . (string) $this->details['inputCount'];
+        }
+
+        if (array_key_exists('discardedSamples', $this->details)) {
+            $lines[] = 'Discarded: ' . (string) $this->details['discardedSamples'];
+        }
+
+        if (isset($this->details['discarded']) && is_array($this->details['discarded'])) {
+            foreach ($this->details['discarded'] as $discarded) {
+                if (! is_array($discarded)) {
+                    continue;
+                }
+
+                $arguments = $discarded['arguments'] ?? [];
+                $argumentList = is_array($arguments)
+                    ? implode(', ', array_map(static fn(mixed $value): string => (string) $value, $arguments))
+                    : (string) $arguments;
+
+                if (($discarded['kind'] ?? null) === 'construction') {
+                    $lines[] = sprintf(
+                        'Discarded input: %s; constructor/factory for %s refused: %s',
+                        json_encode($discarded['assignments'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                        (string) ($discarded['call'] ?? 'value object'),
+                        (string) ($discarded['error'] ?? 'construction failed'),
+                    );
+
+                    continue;
+                }
+
+                $lines[] = sprintf(
+                    'Discarded input: %s; call %s(%s) violated Requires %s at %s',
+                    json_encode($discarded['assignments'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                    (string) ($discarded['call'] ?? ''),
+                    $argumentList,
+                    (string) ($discarded['violatedRequire'] ?? ''),
+                    (string) ($discarded['requireLocation'] ?? ''),
+                );
+            }
+        }
+
+        if (array_key_exists('seed', $this->details)) {
+            $lines[] = 'Seed: ' . (string) $this->details['seed'];
+        }
+
+        if (isset($this->details['failure']) && is_array($this->details['failure'])) {
+            $failure = $this->details['failure'];
+
+            if (isset($failure['clauseLocation']) && is_string($failure['clauseLocation'])) {
+                $lines[] = 'Failed condition location: ' . $failure['clauseLocation'];
+            }
+
+            if (isset($failure['calls']) && is_array($failure['calls']) && $failure['calls'] !== []) {
+                $lines[] = 'Calls: ' . \Pest\Formal\Contract\ContractFailureDescription::calls($failure['calls']);
+            }
+        }
+
+        if (isset($this->details['minimization']) && is_array($this->details['minimization'])
+            && isset($this->details['minimization']['description'])
+            && is_string($this->details['minimization']['description'])) {
+            $lines[] = 'Minimization: ' . $this->details['minimization']['description'];
         }
 
         if (isset($this->details['sourceChange']) && is_string($this->details['sourceChange'])) {

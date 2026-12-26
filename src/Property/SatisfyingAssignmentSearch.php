@@ -48,6 +48,57 @@ final readonly class SatisfyingAssignmentSearch
      * assignment is returned as null; an invalid or non-satisfying one returns
      * a fail-closed diagnostic naming the assignment and the reason.
      */
+    /**
+     * Propagates sound finite integer bounds described by linear constraints
+     * in the property assumption. Returns null when any integer binding is
+     * unbounded or outside PHP int range. @internal
+     *
+     * @return array<string, array{lower: int, upper: int}>|null
+     */
+    public function finiteIntegerBounds(PropertySpecification $property): ?array
+    {
+        if ($property->bindings === []) {
+            return [];
+        }
+
+        $constraints = $this->linearConstraints($property->assumption, $property->bindings);
+        $bounds = $this->propagateBounds($property->bindings, $constraints);
+
+        if ($bounds['inconsistent']) {
+            return null;
+        }
+
+        $result = [];
+
+        foreach ($property->bindings as $binding) {
+            if ($binding->type !== ExpressionType::Integer) {
+                continue;
+            }
+
+            $lower = $bounds['lower'][$binding->name] ?? null;
+            $upper = $bounds['upper'][$binding->name] ?? null;
+
+            if ($lower === null || $upper === null) {
+                return null;
+            }
+
+            try {
+                $low = $lower->toInt();
+                $high = $upper->toInt();
+            } catch (\InvalidArgumentException) {
+                return null;
+            }
+
+            if ($low > $high) {
+                return null;
+            }
+
+            $result[$binding->name] = ['lower' => $low, 'upper' => $high];
+        }
+
+        return $result;
+    }
+
     public function validateSuppliedAssignment(PropertySpecification $property): ?string
     {
         $supplied = $property->satisfyingAssignment;
@@ -94,18 +145,48 @@ final readonly class SatisfyingAssignmentSearch
      */
     public function find(PropertySpecification $property, int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS): ?array
     {
+        $results = $this->search($property, $maxAssignments, 1);
+
+        return $results[0] ?? null;
+    }
+
+    /**
+     * Deterministically finds up to `$limit` distinct assignments satisfying
+     * the property assumptions, using the same bounded search order as find().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findAll(
+        PropertySpecification $property,
+        int $limit = 32,
+        int $maxAssignments = self::DEFAULT_MAX_ASSIGNMENTS,
+    ): array {
+        if ($limit < 1) {
+            return [];
+        }
+
+        return $this->search($property, $maxAssignments, $limit);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function search(PropertySpecification $property, int $maxAssignments, int $limit): array
+    {
         $supplied = $property->satisfyingAssignment;
 
         if ($supplied !== null) {
-            return $this->validateSuppliedAssignment($property) === null ? $supplied : null;
+            return $this->validateSuppliedAssignment($property) === null ? [$supplied] : [];
         }
 
         if ($maxAssignments <= 0) {
-            return null;
+            return [];
         }
 
         if ($property->bindings === []) {
-            return $this->checkEmptyBindings($property);
+            $empty = $this->checkEmptyBindings($property);
+
+            return $empty === null ? [] : [$empty];
         }
 
         $literals = [];
@@ -114,7 +195,7 @@ final readonly class SatisfyingAssignmentSearch
         $bounds = $this->propagateBounds($property->bindings, $constraints);
 
         if ($bounds['inconsistent']) {
-            return null;
+            return [];
         }
 
         $definitions = $this->deriveDefinitions($property->assumption, $property->bindings);
@@ -141,7 +222,7 @@ final readonly class SatisfyingAssignmentSearch
             );
 
             if ($values === []) {
-                return null;
+                return [];
             }
 
             $candidates[$binding->name] = $values;
@@ -156,9 +237,12 @@ final readonly class SatisfyingAssignmentSearch
         });
 
         $examined = 0;
+        $results = [];
 
         if ($order === []) {
-            return $this->evaluateTuple($property, [], [], [], $definitions, $constraints, $examined);
+            $found = $this->evaluateTuple($property, [], [], [], $definitions, $constraints, $examined);
+
+            return $found === null ? [] : [$found];
         }
 
         $counts = [];
@@ -174,7 +258,7 @@ final readonly class SatisfyingAssignmentSearch
 
         for ($level = 0; $level < $maxLevel; $level++) {
             if ($examined >= $maxAssignments) {
-                return null;
+                return $results;
             }
 
             $indices = [];
@@ -193,7 +277,11 @@ final readonly class SatisfyingAssignmentSearch
             $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
             if ($found !== null) {
-                return $found;
+                $results[] = $found;
+
+                if (count($results) >= $limit) {
+                    return $results;
+                }
             }
         }
 
@@ -202,7 +290,7 @@ final readonly class SatisfyingAssignmentSearch
         foreach ($order as $name) {
             for ($index = 1, $count = count($candidates[$name]); $index < $count; $index++) {
                 if ($examined >= $maxAssignments) {
-                    return null;
+                    return $results;
                 }
 
                 $indices = $baseline;
@@ -217,7 +305,11 @@ final readonly class SatisfyingAssignmentSearch
                 $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
-                    return $found;
+                    $results[] = $found;
+
+                    if (count($results) >= $limit) {
+                        return $results;
+                    }
                 }
             }
         }
@@ -234,12 +326,12 @@ final readonly class SatisfyingAssignmentSearch
 
         for ($sum = 0; $sum <= $suffixMax[0]; $sum++) {
             if ($examined >= $maxAssignments) {
-                return null;
+                return $results;
             }
 
             foreach ($this->diagonalTuples($order, $counts, $suffixMax, 0, $sum, []) as $indices) {
                 if ($examined >= $maxAssignments) {
-                    return null;
+                    return $results;
                 }
 
                 $key = $this->tupleKey($order, $indices);
@@ -252,12 +344,16 @@ final readonly class SatisfyingAssignmentSearch
                 $found = $this->evaluateTuple($property, $order, $indices, $candidates, $definitions, $constraints, $examined);
 
                 if ($found !== null) {
-                    return $found;
+                    $results[] = $found;
+
+                    if (count($results) >= $limit) {
+                        return $results;
+                    }
                 }
             }
         }
 
-        return null;
+        return $results;
     }
 
     /**
@@ -785,6 +881,32 @@ final readonly class SatisfyingAssignmentSearch
             ];
         }
 
+        if ($expression instanceof BinaryExpression && $expression->operator === BinaryOperator::Multiply) {
+            $leftLiteral = $expression->left instanceof IntegerLiteral ? BigInteger::fromInt($expression->left->value) : null;
+            $rightLiteral = $expression->right instanceof IntegerLiteral ? BigInteger::fromInt($expression->right->value) : null;
+
+            if ($leftLiteral !== null && $rightLiteral !== null) {
+                return [
+                    'constant' => $leftLiteral->multiply($rightLiteral),
+                    'coefficients' => [],
+                ];
+            }
+
+            if ($leftLiteral !== null) {
+                $form = $this->linearForm($expression->right, $bindings);
+
+                return $form === null ? null : $this->scaleLinear($form, $leftLiteral);
+            }
+
+            if ($rightLiteral !== null) {
+                $form = $this->linearForm($expression->left, $bindings);
+
+                return $form === null ? null : $this->scaleLinear($form, $rightLiteral);
+            }
+
+            return null;
+        }
+
         if (! $expression instanceof BinaryExpression
             || ($expression->operator !== BinaryOperator::Add && $expression->operator !== BinaryOperator::Subtract)) {
             return null;
@@ -800,6 +922,24 @@ final readonly class SatisfyingAssignmentSearch
         return $expression->operator === BinaryOperator::Add
             ? $this->addLinear($left, $right)
             : $this->subtractLinear($left, $right);
+    }
+
+    /**
+     * @param  array{constant: BigInteger, coefficients: array<string, BigInteger>}  $form
+     * @return array{constant: BigInteger, coefficients: array<string, BigInteger>}
+     */
+    private function scaleLinear(array $form, BigInteger $factor): array
+    {
+        $coefficients = [];
+
+        foreach ($form['coefficients'] as $name => $coefficient) {
+            $coefficients[$name] = $coefficient->multiply($factor);
+        }
+
+        return [
+            'constant' => $form['constant']->multiply($factor),
+            'coefficients' => $coefficients,
+        ];
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Pest\Formal\Source;
 
 use Pest\Formal\Contract\ContractClause;
 use Pest\Formal\Contract\ContractClauseKind;
+use Pest\Formal\Contract\ContractExpressionContext;
 use Pest\Formal\Contract\ContractParameter;
 use Pest\Formal\Contract\ContractResult;
 use Pest\Formal\Contract\ContractSource;
@@ -19,8 +20,8 @@ use PhpParser\Node\Identifier;
 
 /**
  * Explicit adapter for the reviewed typed subtraction model:
- * requires `0 <= b`, ensures `result === a - b`. It deliberately reads the
- * method signature and recorded source identity, never the method body.
+ * requires `0 <= b`, ensures `$this->sub($a, $b) === $a - $b`. It deliberately reads
+ * the method signature and recorded source identity, never the method body.
  */
 final class SubtractionModelAdapter implements MethodModelAdapter
 {
@@ -93,15 +94,26 @@ final class SubtractionModelAdapter implements MethodModelAdapter
         );
         $result = new ContractResult(ExpressionType::Integer, $resultSpan);
         $requiresEnvironment = new VariableEnvironment($parameterBindings);
-        $ensuresEnvironment = new VariableEnvironment([
-            ...$parameterBindings,
-            new VariableBinding(ContractResult::NAME, ExpressionType::Integer, $resultSpan),
-        ]);
+        $ensuresEnvironment = new VariableEnvironment($parameterBindings);
+        $requiresContext = new ContractExpressionContext(
+            ContractClauseKind::Requires,
+            'sub',
+            $parameterBindings,
+            ExpressionType::Integer,
+            isStatic: $located->methodNode->isStatic(),
+        );
+        $ensuresContext = new ContractExpressionContext(
+            ContractClauseKind::Ensures,
+            'sub',
+            $parameterBindings,
+            ExpressionType::Integer,
+            isStatic: $located->methodNode->isStatic(),
+        );
 
         $requiresClosure = fn($a, $b) => 0 <= $b;
-        $ensuresClosure = fn($result, $a, $b) => $result === $a - $b;
-        $requires = $this->clause($requiresClosure, $requiresEnvironment, ContractClauseKind::Requires);
-        $ensures = $this->clause($ensuresClosure, $ensuresEnvironment, ContractClauseKind::Ensures);
+        $ensuresClosure = fn($r, $a, $b) => $r === $a - $b;
+        $requires = $this->clause($requiresClosure, $requiresEnvironment, $requiresContext);
+        $ensures = $this->clause($ensuresClosure, $ensuresEnvironment, $ensuresContext);
 
         return new MethodContract(
             source: $source,
@@ -110,18 +122,19 @@ final class SubtractionModelAdapter implements MethodModelAdapter
             requires: [$requires],
             ensures: [$ensures],
             sources: [ContractSource::ModelAdapter],
+            methodIsStatic: $located->methodNode->isStatic(),
         );
     }
 
     private function clause(
         \Closure $closure,
         VariableEnvironment $environment,
-        ContractClauseKind $kind,
+        ContractExpressionContext $context,
     ): ContractClause {
-        $parsed = $this->expressions->parseClosure($closure, $environment, 'the subtraction model adapter');
+        $parsed = $this->expressions->parseContractClosure($closure, $environment, $context, 'the subtraction model adapter');
         $span = $parsed->expression->span()
             ?? throw new ModelAdapterException('Model adapter clause did not resolve to a source span.');
 
-        return new ContractClause($kind, $parsed->expression, $span, ContractSource::ModelAdapter);
+        return new ContractClause($context->kind, $parsed->expression, $span, ContractSource::ModelAdapter);
     }
 }

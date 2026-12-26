@@ -16,5 +16,6 @@ final readonly class FieldMapping
         public string $property,
         public MappedType $type,
         public SourceSpan $span,
+        public ?string $accessor = null,
     ) {}
 }

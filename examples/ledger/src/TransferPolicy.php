@@ -19,9 +19,9 @@ final class TransferPolicy
     #[Requires('$debit->amount->currency === $credit->amount->currency')]
     #[Requires('$debit->amount->minorUnits > 0')]
     #[Requires('$debit->amount->minorUnits === $credit->amount->minorUnits')]
-    #[Ensures('$result->id === $id')]
-    #[Ensures('$result->debit->amount->minorUnits === $debit->amount->minorUnits')]
-    #[Ensures('$result->credit->account === $credit->account')]
+    #[Ensures('$this->buildTransaction($id, $debit, $credit)->id === $id')]
+    #[Ensures('$this->buildTransaction($id, $debit, $credit)->debit->amount->minorUnits === $debit->amount->minorUnits')]
+    #[Ensures('$this->buildTransaction($id, $debit, $credit)->credit->account === $credit->account')]
     public function buildTransaction(int $id, Entry $debit, Entry $credit): Transaction
     {
         return new Transaction($id, $debit, $credit);

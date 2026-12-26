@@ -166,8 +166,29 @@ Verification outcomes and the portable versioned witness format are documented
 in [docs/witnesses.md](docs/witnesses.md).
 
 Method contracts can be declared with Pest closures or optional PHP
-`Requires`/`Ensures` attributes and share one source-spanned representation; see
-[docs/contracts.md](docs/contracts.md). The fail-closed straight-line source
+`Requires`/`Ensures` attributes and share one source-spanned representation:
+conditions are ordinary PHP expressions and postconditions name the returned
+value by calling the method itself with its own parameters in order
+(`$this->sub($a, $b)`, or `self::sub($a, $b)` for a static method), Pest
+`Ensures` closures take the result as their first parameter under any unused
+name, and `$result` is not reserved. Conditions also read the receiver
+(`$this->field`, mapped or reflected including private fields; `$this` is the
+enum case in an enum method), class constants and enum cases
+(`self::Case`, `self::CONSTANT`, and `static::CONSTANT` where final/enum),
+and use `self`/`static` as types. `$this` in a static method is refused;
+`$this->field` in `Ensures` requires a `readonly` field until `Remember`
+(Later) names the prior value; trait contracts resolve `$this`/`self`/`static`
+as the class using the trait. `checkContract()` generates inputs and the
+receiver object (enum cases or mapped value objects), calls the real method,
+checks `Ensures` on its result, discards/counts receiver or parameter
+construction refusals and shrinks receiver fields with the input. In
+`contract()` closures the receiver is passed with `->receiver('subject')` and
+used as `$subject` (never `$this`, which is the test object) with the same
+fingerprint as attributes. See
+[Contracts in attributes](#contracts-in-attributes),
+[docs/contracts.md](docs/contracts.md),
+[docs/domain-contracts.md](docs/domain-contracts.md) and
+[docs/evidence.md](docs/evidence.md). The fail-closed straight-line source
 extraction boundary, method source fingerprints and explicit model adapter are
 documented in [docs/source-extraction.md](docs/source-extraction.md). Contract
 evidence reporting (model proofs, experimental translated obligations and
@@ -224,7 +245,7 @@ use Pest\Formal\Contract\Requires;
 final class Subtraction
 {
     #[Requires('0 <= $b')]
-    #[Ensures('$result === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -253,31 +274,111 @@ it('subtracts as its contract says', function () {
 });
 ```
 
-What can be done with the attributes depends on the types of the method:
+For automatic input generation, register a Pest test with `checkContract()`:
 
-| | `int` and `bool` only | Also enums and mapped value objects |
+```php
+use function Pest\Formal\checkContract;
+
+checkContract(Subtraction::class, 'sub')->seed(1234);
+```
+
+`checkContract()` generates deterministic inputs that satisfy `Requires`
+(including boundaries such as `0`, `1`, `-1`, `PHP_INT_MIN`, `PHP_INT_MAX` and
+bounds/literals named in `Requires` or `Ensures`, for scalar parameters and for
+value-object receiver/parameter/nested fields), calls the real method and
+evaluates `Ensures` on its actual result. Failures show the seed, the smallest
+failing input found, the method result, the failed condition and its source
+location. Exceptions, PHP `Error`s during construction or a result of the
+wrong type (for example a `float` after integer overflow) fail the test; only
+deliberate `Exception` constructor/factory refusals are discarded and counted.
+Fewer than eight checked inputs fail as "Too few inputs" unless the finite
+input domain was exhausted; add inputs with
+`->withInputs([...])`/`->addInput([...])`. A contract without `Ensures` is
+refused. The output reports the number of checked inputs and labels the run as
+sampled test evidence, not a proof, and counts as `sampled_php_check` evidence
+in `ContractReport`.
+
+What can be done with the attributes depends on the method's types:
+
+| | `int`, `bool`, enums | Also mapped value objects |
 | --- | --- | --- |
-| Check that names, fields, enum cases and types in the conditions exist: `domainContract()` or the PHPStan rule | yes | yes |
-| Run the method on samples and check the conditions: `sampledPhpCheck()` | yes | no |
-| Check with Lean that `Requires` implies `Ensures`: `modelProof()` | only where `Ensures` does not name `$result` | no |
+| Write conditions as PHP expressions (`$this->m(...)` / `self::m(...)`, no bare calls) | yes | yes |
+| Read the receiver `$this->field` (mapped or reflected, including private fields), enum `$this`/`match ($this)`, `self::Case`/`self::CONSTANT`, final/enum `static::CONSTANT`, and `self`/`static` parameter and return types | yes | yes (explicit mapping where registered, reflection for receiver properties) |
+| Read `$this->field` in `Ensures` | only `readonly` fields; non-readonly is refused until Remember (Later) names the value before the call (`Requires` may read it) | same rule |
+| Contracts on enum and trait methods | yes; trait `$this`/`self`/`static` resolve as the class using the trait | yes |
+| Check names, fields, enum cases, constants and types in conditions: `domainContract()` or the PHPStan rule | yes | yes |
+| Run the method on samples, generating the receiver object/case and shrinking receiver fields: `sampledPhpCheck()` / `checkContract()` | yes | yes, with an explicit `ValueObjectMapping` for mapped value objects (reflection fields for the receiver) |
+| Check `Requires` implies `Ensures` with Lean: `modelProof()` | yes where `Ensures` is result-independent and has no extra calls and conditions do not use `$this`; reports `specification_consistent`, never a method proof | no |
 | Prove that the method body keeps the contract | no | no |
 
-- **Conditions** are single-quoted strings with `===`, `!==`, `<`, `<=`, `>`,
-  `>=`, `+`, `-`, `&&` and `match` over an enum. `||`, `!`, `*`, `/`, calls and
-  strings are rejected. `$result` is available in `Ensures` only.
-- **Value objects** have to be mapped field by field. A third-party class that
-  hides its fields, such as `Money\Money`, does not fit; wrap it in one of your
-  own.
+- **Conditions are ordinary PHP expressions** written as single-quoted strings
+  with `===`, `!==`, `<`, `<=`, `>`, `>=`, `+`, `-`, `&&`, `match` over an enum,
+  and `*` by an integer literal. `||`, `!`, `/`, variable-times-variable `*`
+  and strings are rejected. **Bare calls `word(...)` are always refused**
+  (including `count(...)` and `sub(...)`); a bare call of the contract method
+  suggests `$this->sub(...)` (or `self::sub(...)` for a static method). Only
+  the contract method itself may be called, and only on `$this` for an instance
+  method or `self` for a static method; another name or receiver is refused,
+  and a renamed method diagnostic gives both names (`the contract calls sub,
+  the method is subtract`). The method called with its own parameters in
+  declared order names the returned value (`$this->sub($a, $b)` or
+  `self::sub($a, $b)`) and is not called again; calls in `Requires` are
+  refused because there is no result yet. In `Ensures`, additional calls with
+  other arguments (for example `$this->add($a, $b) === $this->add($b, $a)` or
+  `$this->fee($a) <= $this->fee($a + 1)`) run the method again and show every
+  call on failure; inputs whose call arguments violate `Requires` are
+  discarded and counted. `modelProof()` refuses such calls.
+- **`$result` is not reserved**: contracts add no names of their own, because
+  any word may be a PHP function, a framework or project name, and `$result`
+  may itself be a method parameter. `$result` in a condition means only that
+  parameter. Pest `Ensures` closures take the result as their first parameter
+  under any name the method does not use: `fn ($out, $a, $b) => $out === $a - $b`.
+  Unknown names are still rejected.
+- **Receiver, `self` and `static`**: in attributes `$this` is the method
+  receiver; in an enum method it is the enum case (`$this === self::Draft`,
+  exhaustive `match ($this)`), and `$this` in a static method is refused.
+  `$this->field` reads mapped fields (explicit `ValueObjectMapping`) or
+  reflected class properties including private ones; in `Ensures` the field
+  must be `readonly` or it is refused because the value before and after the
+  call is ambiguous until Remember (Later). `self::Case` and `self::CONSTANT`
+  read enum cases and `int`/`bool`/enum constants (other constant types are
+  refused by name); `static::CONSTANT` is accepted only when the class or
+  constant is final or the class is an enum, otherwise it is refused because a
+  subclass may change it. `self` works as a parameter and return type and
+  `static` as a return type. In `contract()` closures pass the receiver
+  explicitly with `->receiver('subject')` (or `->withReceiver(...)`) and use
+  `$subject` in the closure; `$this` in a closure is refused because PHP would
+  bind it to the test object. The closure and attribute forms canonicalize to
+  the same expression and fingerprint.
+- **Value objects** are mapped field by field. A mapping can construct objects
+  through the constructor or a named/closure factory, support nested value
+  objects and enum fields, and name an accessor method per field so classes
+  with hidden fields (including the real `Money\Money` class from
+  `moneyphp/money`) can be used without a wrapper. Traits with no state are
+  allowed; traits contributing properties are rejected. Integer fields can use
+  a canonical decimal-string accessor (lossless, non-canonical strings
+  rejected), unmapped optional constructor parameters use their defaults, and
+  classes without constructors are built from private/default properties
+  through reflection. Deliberate `Exception` constructor/factory refusals
+  discard the input (counted/shown); PHP `Error`s such as `TypeError` or an
+  undefined function fail the check as `php_error`. A failing input is shrunk
+  field by field and shown readably. Object and nested fields also receive the
+  integer boundary values, and checks with fewer than eight non-exhaustive
+  checked inputs fail as "Too few inputs" (exhaustive finite domains pass).
 - **Other types**, such as `string`, `float`, arrays, nullable and union types,
   are rejected. Samples and proofs also reject parameters with a default value.
 - Production code may carry the attributes while the package stays in
   `require-dev`: PHP loads an attribute's class only when something reads it.
 
-Attributes suit small pure methods over integers and flags. For rules about
-several calls, their order or an outside system, write a model instead: see
-[docs/stateful.md](docs/stateful.md). Details are in
-[docs/contracts.md](docs/contracts.md) and
-[docs/domain-contracts.md](docs/domain-contracts.md).
+`checkContract()` calls the method many times, so it must be side-effect free.
+A contract that repeats the method's body repeats its mistakes; conditions
+simpler than the code find more. Proving the method body stays out of scope
+(ADR 0001). Attributes suit small pure methods over integers, flags, enums and
+mapped value objects. For rules about several calls, their order or an outside
+system, write a model instead: see [docs/stateful.md](docs/stateful.md).
+Details are in [docs/contracts.md](docs/contracts.md),
+[docs/domain-contracts.md](docs/domain-contracts.md) and
+[docs/evidence.md](docs/evidence.md).
 
 ## Development checks
 
@@ -358,6 +459,7 @@ shipped manual is validated separately from path and dist installs by
 | --- | --- | --- |
 | Lean proof | A named theorem checks under the declared assumptions and axiom policy. | The specification may omit a business rule. |
 | PHP conformance | PHP agrees with the executable model on the reported scenarios. | Untested inputs can still differ. |
+| `checkContract()` | The real PHP method passed every checked generated/seeded/user input satisfying `Requires`, with the receiver object/enum case generated and shown in failures (receiver fields shrunk as part of the input), mapped value-object fields of parameters/results checked, deliberate `Exception` constructor/factory refusals (including receiver construction) discarded and counted while PHP construction `Error`s fail, at least eight checked inputs or an exhaustive finite domain required, and failures minimized field by field (recursively for nested objects). | Finite sampled test evidence, not a proof; inputs not generated can still fail. Value-object and `$this` receiver conditions have no Lean model proof; the method must be side-effect free because it is called many times. |
 | Self-verification | Lean proves translation-preservation and reporting-policy properties for the modeled fragment; sampled PHP conformance compares the actual translator/reporter with exported samples. | PHP implementation and model gaps remain, listed in [docs/self-verification.md](docs/self-verification.md). |
 | Source verification (research) | A theorem about a translated PHP method. | Depends on faithful translation, including overflow and exceptions. |
 

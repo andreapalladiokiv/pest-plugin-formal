@@ -9,6 +9,7 @@ use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
@@ -74,7 +75,11 @@ final class ClassSourceLocator
         $statements = $traverser->traverse($statements);
         $classNode = null;
 
-        foreach ((new NodeFinder())->findInstanceOf($statements, Class_::class) as $candidate) {
+        foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $candidate) {
+            if (! $candidate instanceof Class_ && ! $candidate instanceof Enum_) {
+                continue;
+            }
+
             if ($candidate->namespacedName !== null
                 && strcasecmp($candidate->namespacedName->toString(), $normalized) === 0) {
                 $classNode = $candidate;
@@ -83,7 +88,7 @@ final class ClassSourceLocator
             }
         }
 
-        if (! $classNode instanceof Class_) {
+        if (! $classNode instanceof Class_ && ! $classNode instanceof Enum_) {
             throw new InvalidArgumentException("Unable to locate class declaration {$normalized} in {$file}.");
         }
 
@@ -117,6 +122,7 @@ final class ClassSourceLocator
         }
 
         $reflectionMethod = $reflection->getMethod($method);
+        $declaringClass = $reflectionMethod->getDeclaringClass()->getName();
         $file = $reflectionMethod->getFileName();
 
         if ($file === false || ! is_file($file)) {
@@ -169,7 +175,7 @@ final class ClassSourceLocator
         }
 
         return new LocatedClass(
-            class: $normalized,
+            class: $declaringClass,
             file: $file,
             source: $source,
             classNode: $classNode,
@@ -181,6 +187,15 @@ final class ClassSourceLocator
             ),
             imports: $this->collectImports($statements, $classNode),
         );
+    }
+
+    /**
+     * @param  array<\PhpParser\Node>  $statements  Name-resolved statements from the declaration file.
+     * @return array<string, string>
+     */
+    public function importsFromStatements(array $statements, ClassLike $classNode): array
+    {
+        return $this->collectImports($statements, $classNode);
     }
 
     /**

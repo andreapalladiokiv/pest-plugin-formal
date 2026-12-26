@@ -46,8 +46,41 @@ $mapping = ValueObjectMapping::define(Money::class)
 ```
 
 Equivalent sugar is `->integer('minorUnits')->enum('currency', Currency::class)`.
-Field names default to the PHP property name; a third `property` argument maps
-an explicit domain field name to a differently named PHP property.
+Field names default to the PHP property name; a `property` argument maps an
+explicit domain field name to a differently named PHP property. A field can
+also name a public zero-argument accessor method (`accessor:`) to read a hidden
+or private field without a wrapper, and the mapping can name a construction
+factory instead of the public constructor:
+
+```php
+// HiddenMoney has private readonly $amount/$currency, a private constructor,
+// a public static of() and public amount()/currency() accessors.
+$mapping = ValueObjectMapping::define(HiddenMoney::class)
+    ->field('minorUnits', MappedType::integer(), property: 'amount', accessor: 'amount')
+    ->field('currency', MappedType::enum(Currency::class), accessor: 'currency')
+    ->factory('of') // or ->factory(fn (int $amount, Currency $currency) => ...)
+    ->build($registry);
+```
+
+A named factory method must be public and static, and its parameters must match
+the mapped fields in mapping order and type; a closure factory is called with
+the field values in mapping order. When a factory is declared it constructs the
+whole object, so properties not named by the mapping (for example a currency
+chosen by the factory) may be supplied by the factory and are not modeled.
+Unmapped constructor parameters are allowed when they declare defaults (the
+default is used); required unmapped parameters are rejected. `ValueObjectValue::toObject()`
+and `ValueObjectSemantics::toObject()`/`object()` build runtime objects through
+the mapping's factory or constructor (or reflection for a no-constructor class
+with mapped private/default properties); `fromObject()` reads fields through
+the named accessor when present (falling back to the mapped property). An
+integer field may map a canonical decimal string property/accessor/parameter
+when an accessor is named (lossless conversion at the mapping boundary,
+non-canonical strings rejected); otherwise implicit conversions are rejected.
+The real `Money\Money` class is supported through a `getAmount()` accessor and
+a factory; traits are allowed when they contribute no properties/state.
+Mapping validation rejects unknown/wrong-type accessors, missing or non-public
+factories, factory arity/type/order mismatches, and non-public constructors
+without a factory.
 
 ## Structural equality and strict field values
 
@@ -73,13 +106,23 @@ $semantics->equals(new Money(1000, Currency::USD), new Money(1000, Currency::EUR
 Validation fails closed with a `DomainDefinitionException` carrying a
 `file:line:column` span and reason:
 
-- non-final classes and any mutable/non-readonly, untyped, static, unmapped or
-  multiply mapped property; classes using traits are rejected fail-closed
-  because trait state or methods are not covered by the explicit field mapping;
-- constructor parameters not covered by the mapping, or properties/constructor
-  types that differ from the mapped type (for example a `string $minorUnits`
-  property mapped as `int`; implicit conversions outside the mapping are
-  rejected);
+- non-final classes and any mutable public/protected, untyped, unmapped or
+  multiply mapped property; private non-readonly properties are accepted only
+  when no non-constructor method assigns to them; static properties are not
+  mapped; traits contributing properties/state are rejected fail-closed, while
+  traits with no state are allowed;
+- required constructor parameters not covered by the mapping (defaulted
+  optional parameters are allowed), or properties/constructor types that differ
+  from the mapped type (for example a `string $minorUnits` property mapped as
+  `int` without a canonical-string accessor; implicit conversions outside the
+  mapping are rejected);
+- accessor methods that are unknown, non-public/static, take required
+  parameters or declare a return type incompatible with the mapped field;
+- factory methods/closures that are missing, non-public/non-static, variadic,
+  by-reference or have wrong parameter count/order/types, and non-public
+  constructors without a factory;
+- non-canonical integer strings returned by a canonical-string accessor, or
+  integer strings outside PHP int range;
 - nested `MappedType::valueObject(...)` references that have no registered
   explicit mapping when `ValueObjectMappingRegistry::validate()` runs;
 - cyclic value-object field mappings, reported with the closing field span and

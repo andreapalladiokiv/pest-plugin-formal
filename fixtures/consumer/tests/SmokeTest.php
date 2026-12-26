@@ -21,4 +21,5 @@ it('exposes the documented Pest Formal functions without Lean', function (): voi
     expect(function_exists('Pest\\Formal\\finiteEnum'))->toBeTrue();
     expect(function_exists('Pest\\Formal\\conform'))->toBeTrue();
     expect(function_exists('Pest\\Formal\\counterexample'))->toBeTrue();
+    expect(function_exists('Pest\\Formal\\checkContract'))->toBeTrue();
 });
