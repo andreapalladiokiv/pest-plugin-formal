@@ -44,6 +44,16 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- The Lean driver no longer opens `Lean`, `Elab`, `Command` or `Meta` when
+  elaborating the expected proposition from `expect()`/`expectedProposition`:
+  it qualifies its own names and elaborates the proposition as a closed `Prop` in
+  the root namespace, so user types sharing a name with a Lean internal (for
+  example `structure Expr where n : Nat` and `∀ e : Expr, e.n = e.n`) verify
+  instead of failing as ambiguous with `Lean.Expr`. Expected-proposition
+  elaboration errors are isolated and returned in the structured payload, so an
+  unelaboratable proposition is `invalid_statement`, not `process_failure`;
+  placeholder/metavariable/sorry rejection and definitional mismatch checks are
+  unchanged. Docs now state which names are in scope in `expect()` (#52).
 - `ContractReport::assertPassed()` no longer reports a successful property or
   model-only evidence item as the failure when a report has no method-contract
   evidence: an incomplete report now throws `ContractCheckFailed` with

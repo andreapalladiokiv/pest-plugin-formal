@@ -49,6 +49,25 @@ it('builds a declaration in a project path containing spaces', function (): void
     expect($result->diagnostics)->toBe([]);
 });
 
+
+it('elaborates expected propositions without the driver open namespaces for name-colliding types (#52)', function (): void {
+    $base = Tools::buildDirectory('runner-collision');
+    $projectDirectory = copyRunnerFixture('collision', $base.'/collision');
+    $project = new LeanProject($projectDirectory, 'Collision', timeoutSeconds: 120);
+    $runner = new LeanRunner;
+
+    $verified = $runner->run($project, 'expr_refl', '∀ e : Expr, e.n = e.n');
+    expect($verified->status)->toBe(LeanRunStatus::Success, $verified->message ?? $verified->output());
+    expect($verified->inspection?->statementMatches)->toBeTrue();
+    expect($verified->inspection?->expectedError)->toBeNull();
+
+    $invalid = $runner->run($project, 'expr_refl', '∀ e : Expr, e.missing = e.missing');
+    expect($invalid->status)->toBe(LeanRunStatus::Success, $invalid->message ?? $invalid->output());
+    expect($invalid->inspection?->statementMatches)->toBeNull();
+    expect($invalid->inspection?->expectedError)->not->toBeNull();
+    expect($invalid->inspection?->expectedError)->not->toContain('Ambiguous term');
+});
+
 it('captures source locations from elaboration failures', function (): void {
     $base = Tools::buildDirectory('runner-broken');
     $projectDirectory = copyRunnerFixture('broken', $base.'/broken');
