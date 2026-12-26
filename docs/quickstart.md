@@ -171,8 +171,18 @@ tar -xzf build/actionlint/actionlint.tar.gz -C build/actionlint actionlint
 build/actionlint/actionlint .github/workflows/ci.yml
 ```
 
+The workflow sets top-level `permissions: contents: read`, gives every job an
+explicit `timeout-minutes`, and pins third-party actions to full commit SHAs
+with version comments (`actions/checkout` v4.4.0 and
+`shivammathur/setup-php` v2). Lean jobs use the shared
+`.github/actions/setup-elan` composite action, which downloads pinned elan
+4.5.0 from its GitHub release, verifies its SHA-256 checksum, adds
+`$HOME/.elan/bin` to `PATH`, and installs the toolchain pinned by
+`lean-toolchain` (`leanprover/lean4:v4.37.1`).
+
 Both `push` and `pull_request` run all CI jobs. Repository `main` should be
 protected to require the CI check names. Only a repository administrator can
 configure branch protection; run
 `scripts/configure-main-branch-protection.sh` with an admin `gh` token (it
-refuses to apply anything when the token lacks `admin` permission).
+refuses to apply anything when the token lacks `admin` permission). The
+required-check list must stay in sync with the workflow job names.

@@ -44,6 +44,14 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Fixed
 
+- CI workflow hardened: top-level `permissions: contents: read`, explicit
+  `timeout-minutes` on every job, `actions/checkout` (v4.4.0) and
+  `shivammathur/setup-php` (v2) pinned to full commit SHAs with version
+  comments, and pinned elan 4.5.0 installed from its release asset with
+  SHA-256 verification plus the `lean-toolchain` toolchain through one shared
+  `.github/actions/setup-elan` composite action instead of eight unverified
+  `curl ... | sh` steps; workflow hardening and branch-protection check-name
+  sync are covered by regression tests (#54).
 - Property satisfiability search now finds simple satisfying assignments instead
   of returning `satisfiability_unknown`: integer variables defined by linear
   equalities are derived from the remaining variables (for example
