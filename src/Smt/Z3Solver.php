@@ -19,12 +19,14 @@ use Symfony\Component\Process\ExecutableFinder;
  * remains completely usable. Solver UNSAT is reported as search evidence only
  * and never as a proof; SAT models are replayed independently against the
  * declared semantics before they are accepted as counterexamples.
+ *
+ * The solver binary is resolved only from the constructor `$binary` argument,
+ * the `FORMAL_Z3_BINARY` environment variable, or `z3` on `PATH`, in that
+ * order. There is no built-in machine-specific fallback path.
  */
 final class Z3Solver
 {
     public const string PINNED_VERSION = '4.13.4';
-
-    public const string DEFAULT_BINARY = '/home/dev/tools/z3-4.13.4/bin/z3';
 
     /** @var array<string, string|null> */
     private array $versionCache = [];
@@ -59,12 +61,6 @@ final class Z3Solver
             }
 
             return $this->canonicalExecutable((new ExecutableFinder)->find($configured));
-        }
-
-        $default = $this->canonicalExecutable(self::DEFAULT_BINARY);
-
-        if ($default !== null) {
-            return $default;
         }
 
         return $this->canonicalExecutable((new ExecutableFinder)->find('z3'));

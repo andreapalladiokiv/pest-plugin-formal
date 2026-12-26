@@ -156,7 +156,7 @@ it('maps optional Z3 search to outcomes and witnesses without treating unsat as 
     $solver = new Z3Solver;
 
     if ($solver->resolveBinary() === null || $solver->version() !== Z3Solver::PINNED_VERSION) {
-        $this->markTestSkipped('Pinned Z3 '.Z3Solver::PINNED_VERSION.' is not installed or not on the pinned path; set FORMAL_Z3_BINARY or install it.');
+        $this->markTestSkipped('Pinned Z3 '.Z3Solver::PINNED_VERSION.' is not installed; set FORMAL_Z3_BINARY or add pinned z3 to PATH.');
     }
 
     $search = new Z3CounterexampleSearch($solver);

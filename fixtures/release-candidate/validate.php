@@ -86,25 +86,37 @@ function copyFixture(string $source, string $destination): void
 /**
  * @return list<string>
  */
+function composerExecutable(string $path): array
+{
+    return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
+}
+
+/**
+ * @return list<string>
+ */
 function composerCommand(): array
 {
     $configured = getenv('FORMAL_COMPOSER');
 
-    if (is_string($configured) && $configured !== '') {
-        return str_ends_with($configured, '.phar') ? [PHP_BINARY, $configured] : [$configured];
+    if (is_string($configured) && trim($configured) !== '') {
+        return composerExecutable($configured);
     }
 
-    if (is_file('/home/dev/composer.phar')) {
-        return [PHP_BINARY, '/home/dev/composer.phar'];
+    $composerBinary = getenv('COMPOSER_BINARY');
+
+    if (is_string($composerBinary) && trim($composerBinary) !== '') {
+        return composerExecutable($composerBinary);
     }
 
-    $composer = new ExecutableFinder()->find('composer');
+    foreach (['composer', 'composer.phar'] as $candidate) {
+        $found = new ExecutableFinder()->find($candidate);
 
-    if ($composer === null) {
-        fail('Composer executable was not found.');
+        if ($found !== null) {
+            return composerExecutable($found);
+        }
     }
 
-    return [$composer];
+    fail('Composer executable was not found. Set FORMAL_COMPOSER=/path/to/composer (or composer.phar), run via a Composer script so COMPOSER_BINARY is available, or add composer/composer.phar to PATH.');
 }
 
 /**

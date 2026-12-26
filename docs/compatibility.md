@@ -52,8 +52,7 @@ All fixtures install with real Composer commands; generated `vendor/`,
 The supported-version matrix, deprecation and compatibility commitments are in
 [support-policy.md](support-policy.md).
 
-Local commands (replace `composer` with `/home/dev/bin/composer84` and `php` with
-`/home/dev/bin/php84` when using the development wrapper):
+Local commands (requires `php` and `composer` on `PATH`):
 
 ```bash
 cd fixtures/consumer

@@ -47,9 +47,59 @@ function pinnedZ3Binary(): ?string
     return $binary;
 }
 
+it('resolves Z3 only from constructor, FORMAL_Z3_BINARY or PATH and has no default binary constant', function (): void {
+    expect((new ReflectionClass(Z3Solver::class))->hasConstant('DEFAULT_BINARY'))->toBeFalse();
+
+    $directory = Tools::buildDirectory('smt-resolution');
+    $emptyBin = $directory.'/empty-bin';
+    $pathBin = $directory.'/bin';
+    Tools::ensureDirectory($emptyBin);
+    Tools::ensureDirectory($pathBin);
+    $envSolver = $directory.'/env-z3';
+    $constructorSolver = $directory.'/constructor-z3';
+    $pathSolver = $pathBin.'/z3';
+
+    foreach ([$envSolver, $constructorSolver, $pathSolver] as $script) {
+        file_put_contents($script, "#!/bin/sh\nexit 0\n");
+        chmod($script, 0o755);
+    }
+
+    $originalEnv = getenv('FORMAL_Z3_BINARY');
+    $originalPath = getenv('PATH');
+
+    try {
+        putenv('FORMAL_Z3_BINARY');
+        putenv('PATH='.$emptyBin);
+        expect((new Z3Solver)->resolveBinary())->toBeNull();
+
+        putenv('FORMAL_Z3_BINARY='.$envSolver);
+        expect((new Z3Solver)->resolveBinary())->toBe(realpath($envSolver));
+        expect((new Z3Solver(binary: $constructorSolver))->resolveBinary())->toBe(realpath($constructorSolver));
+
+        putenv('FORMAL_Z3_BINARY');
+        putenv('PATH='.$pathBin.PATH_SEPARATOR.(is_string($originalPath) && $originalPath !== '' ? $originalPath : '/usr/bin:/bin'));
+        expect((new Z3Solver)->resolveBinary())->toBe(realpath($pathSolver));
+
+        putenv('FORMAL_Z3_BINARY=/nonexistent/pest-formal/z3');
+        expect((new Z3Solver)->resolveBinary())->toBeNull();
+    } finally {
+        if (is_string($originalEnv) && $originalEnv !== '') {
+            putenv('FORMAL_Z3_BINARY='.$originalEnv);
+        } else {
+            putenv('FORMAL_Z3_BINARY');
+        }
+
+        if (is_string($originalPath) && $originalPath !== '') {
+            putenv('PATH='.$originalPath);
+        } else {
+            putenv('PATH');
+        }
+    }
+});
+
 it('benchmarks true, false, contradictory and timed-out properties with pinned Z3', function (): void {
     if (pinnedZ3Binary() === null) {
-        $this->markTestSkipped('Pinned Z3 '.Z3Solver::PINNED_VERSION.' is not installed or not on the pinned path; set FORMAL_Z3_BINARY or install it.');
+        $this->markTestSkipped('Pinned Z3 '.Z3Solver::PINNED_VERSION.' is not installed; set FORMAL_Z3_BINARY or add pinned z3 to PATH.');
     }
 
     $process = Tools::run([PHP_BINARY, Tools::root().'/fixtures/smt/benchmark.php'], Tools::root(), 60);

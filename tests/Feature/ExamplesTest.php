@@ -232,7 +232,7 @@ it('validates example metadata, locks, documentation index and CI wiring', funct
 
     $script = (string) file_get_contents($root.'/scripts/verify-examples.php');
     expect($script)
-        ->not->toContain('/home/dev/composer.phar')
+        ->toContain("getenv('FORMAL_COMPOSER')")
         ->toContain("getenv('COMPOSER_BINARY')")
         ->toContain('function sanitizedEnvironment')
         ->toContain("case 'orders':")

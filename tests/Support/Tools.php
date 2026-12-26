@@ -90,23 +90,33 @@ final class Tools
     {
         $configured = getenv('FORMAL_COMPOSER');
 
-        if (is_string($configured) && $configured !== '') {
-            return [$configured];
+        if (is_string($configured) && trim($configured) !== '') {
+            return self::composerExecutable($configured);
         }
 
-        $localPhar = '/home/dev/composer.phar';
+        $composerBinary = getenv('COMPOSER_BINARY');
 
-        if (is_file($localPhar)) {
-            return [PHP_BINARY, $localPhar];
+        if (is_string($composerBinary) && trim($composerBinary) !== '') {
+            return self::composerExecutable($composerBinary);
         }
 
-        $composer = new ExecutableFinder()->find('composer');
+        foreach (['composer', 'composer.phar'] as $candidate) {
+            $found = new ExecutableFinder()->find($candidate);
 
-        if ($composer !== null) {
-            return [$composer];
+            if ($found !== null) {
+                return self::composerExecutable($found);
+            }
         }
 
         return ['composer'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function composerExecutable(string $path): array
+    {
+        return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
     }
 
     /**

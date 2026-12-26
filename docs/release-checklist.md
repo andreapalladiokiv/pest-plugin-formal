@@ -118,8 +118,9 @@ reviewed/tagged commit before any tag or publication.
   strict-rules 2.1.3, level 8 over `src`, `bin/pest-formal` and `scripts`):
   `[OK] No errors` (exit `0`).
 - `composer validate:examples` and standalone
-  `FORMAL_COMPOSER=/home/dev/composer.phar php scripts/verify-examples.php
-  --run --clean`: metadata OK for `manual`, `refund`, `ledger`, `checkout` and
+  `php scripts/verify-examples.php --run --clean` (Composer resolved from
+  `FORMAL_COMPOSER`, `COMPOSER_BINARY` or `PATH`): metadata OK for `manual`,
+  `refund`, `ledger`, `checkout` and
   `orders`; manual skipped as covered by `validate:manual`; all PASS lines for
   refund (pest + replay variants), ledger (pest, filtered/parallel, PHPStan
   pass/fail fixture, CLI report, replay/mutation), checkout (pest,

@@ -18,19 +18,25 @@ integer semantics and real PHP code.
 
 Benchmarks and tests use **Z3 4.13.4 (64-bit, Linux x86-64 glibc 2.35)** from
 `https://github.com/Z3Prover/z3/releases/download/z3-4.13.4/z3-4.13.4-x64-glibc-2.35.zip`.
-Z3 is installed outside the repository at `/home/dev/tools/z3-4.13.4/`:
+Install Z3 outside the repository, for example under `$HOME/.local`:
 
 ```bash
-mkdir -p /home/dev/tools/z3-4.13.4 && cd /home/dev/tools/z3-4.13.4
+Z3_DIR="$HOME/.local/z3-4.13.4"
+mkdir -p "$Z3_DIR" && cd "$Z3_DIR"
 curl -sSfLO https://github.com/Z3Prover/z3/releases/download/z3-4.13.4/z3-4.13.4-x64-glibc-2.35.zip
 unzip z3-4.13.4-x64-glibc-2.35.zip
 mkdir -p bin && ln -s ../z3-4.13.4-x64-glibc-2.35/bin/z3 bin/z3
 bin/z3 --version   # Z3 version 4.13.4 - 64 bit
 ```
 
-Set `FORMAL_Z3_BINARY` to use another install location. `Z3Solver` rejects a
-different version as `unavailable`; absence of Z3 leaves every Lean proof and
-test usable. No CI job requires Z3 to run the Lean suite.
+`Z3Solver` resolves the binary only from the constructor `binary:` argument,
+the `FORMAL_Z3_BINARY` environment variable, or `z3` on `PATH`, in that order
+(for example, `export FORMAL_Z3_BINARY="$Z3_DIR/bin/z3"` or add
+`"$Z3_DIR/bin/z3"` to `PATH`). There is no built-in development-machine path.
+`Z3Solver` rejects a different version as `unavailable`; absence of Z3 leaves
+every Lean proof and test usable. The main CI job installs pinned Z3 and sets
+`FORMAL_Z3_BINARY` to exercise the optional benchmark/adapter tests; no CI job
+requires Z3 to run the Lean suite.
 
 ## Benchmark harness
 

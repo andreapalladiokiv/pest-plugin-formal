@@ -62,6 +62,11 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
 
 ## Changes since 1.0.0-RC.1
 
+- Removed development-machine paths from the package, tests, fixtures and
+  documentation: the pre-freeze `Z3Solver::DEFAULT_BINARY` constant was
+  removed, Z3 is resolved only via the constructor argument,
+  `FORMAL_Z3_BINARY` or `PATH`, and tests/fixtures resolve Composer via
+  `FORMAL_COMPOSER`, `COMPOSER_BINARY` or `PATH` (#53).
 - Completed the proof-claims/TCB audit and fixed false-positive findings:
   malformed/mismatched verification results can no longer become `proven`
   contract evidence; `VerificationResult::isVerified()` enforces matching

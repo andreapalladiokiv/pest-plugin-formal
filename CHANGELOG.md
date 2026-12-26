@@ -42,6 +42,17 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   example runs, an `examples` CI job, archive exclusions for repository-only
   examples, and a README examples index.
 
+### Changed
+
+- Removed development-machine paths from the package, tests, fixtures and
+  documentation (#53). The pre-freeze `Z3Solver::DEFAULT_BINARY` constant and
+  its implicit fallback path were removed; Z3 is resolved only from the
+  `Z3Solver` constructor argument, `FORMAL_Z3_BINARY` or `z3` on `PATH`.
+  Tests and fixture validators resolve Composer through `FORMAL_COMPOSER`,
+  `COMPOSER_BINARY` or `PATH`, documentation uses portable commands, and a
+  regression test scans tracked files (while dist archive validation scans its
+  entries) so a development machine path fails with the offending path.
+
 ### Fixed
 
 - Property satisfiability search now finds simple satisfying assignments instead

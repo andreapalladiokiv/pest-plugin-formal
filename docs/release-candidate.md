@@ -34,11 +34,10 @@ and validates the package through real Composer path-repository installs.
 
 ## Validate this candidate
 
-From the package checkout:
+From the package checkout (with PHP 8.4 and Composer available on `PATH`, or
+Composer configured through `FORMAL_COMPOSER`/`COMPOSER_BINARY`):
 
 ```bash
-/home/dev/bin/php84 fixtures/release-candidate/validate.php
-# or with the available PHP + composer on PATH:
 php fixtures/release-candidate/validate.php
 ```
 
