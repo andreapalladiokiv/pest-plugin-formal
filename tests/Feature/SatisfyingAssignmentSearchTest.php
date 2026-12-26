@@ -260,6 +260,17 @@ it('reports missing, unknown and mistyped supplied assignment reasons (#50)', fu
     expect($wrongBoolean)->toBeString()
         ->toContain("['flag' => 'yes']")
         ->toContain('Assignment for Boolean variable flag must be a bool.');
+
+    $unnamed = $search->validateSuppliedAssignment($property->satisfiedBy([5]));
+    expect($unnamed)->toBeString()
+        ->toContain('[5]')
+        ->toContain('must be keyed by variable name');
+    expect($search->find($property->satisfiedBy([5]), maxAssignments: 20))->toBeNull();
+
+    $mixed = $search->validateSuppliedAssignment($property->satisfiedBy(['x' => 1, 5]));
+    expect($mixed)->toBeString()
+        ->toContain("['x' => 1, 5]")
+        ->toContain('must be keyed by variable name');
 });
 
 it('keeps supplied assignments out of the property fingerprint (#50)', function (): void {
