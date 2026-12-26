@@ -75,7 +75,7 @@ real call, and read back through mapped properties/accessor methods for the
 result; constructor/factory refusals discard that input as a counted `Discarded
 input: ... constructor/factory for ... refused: ...` entry rather than a
 failure. Conditions read mapped fields of parameters and results (including
-nested fields and `result(...)->field` call notation), and literal constant
+nested fields and `$this->method(...)->field` call notation), and literal constant
 multiplication is evaluated with the same restriction as parser/domain
 contracts; non-literal products are rejected fail-closed.
 
@@ -91,8 +91,8 @@ failing input, actual result, failed condition and its condition/attribute
 source location (the method declaration remains the evidence failure location).
 
 Conditions in `Ensures` may call the contract method again with other arguments
-(`add($a, $b) === add($b, $a)`, `fee($a) <= fee($a + 1)`, nested
-`normalize(normalize($x)) === normalize($x)`). The canonical self-call still
+(`$this->add($a, $b) === $this->add($b, $a)`, `$this->fee($a) <= $this->fee($a + 1)`,
+nested `$this->normalize($this->normalize($x)) === $this->normalize($x)`). The canonical self-call still
 denotes the returned value without reinvoking the method; other-argument calls
 run the real PHP callable again. Sampled evidence records every call's
 arguments and result (or error) in `details.failure.calls` / `details.discarded`

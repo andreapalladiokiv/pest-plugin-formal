@@ -24,5 +24,6 @@ final readonly class DomainContractCallContext
         public array $parameterNames,
         public ?ResolvedType $resultType,
         public array $parameterTypes = [],
+        public bool $isStatic = false,
     ) {}
 }

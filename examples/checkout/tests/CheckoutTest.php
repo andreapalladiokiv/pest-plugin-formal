@@ -170,7 +170,7 @@ it('discovers attributes and pest-declared checkout contracts', function (): voi
 
     expect($pestContract->sources)->toBe([Pest\Formal\Contract\ContractSource::Pest]);
     expect($pestContract->requires[0]->format())->toBe('((0 <= $discountMinor) && ($discountMinor <= $subtotalMinor))');
-    expect($pestContract->ensures[0]->format())->toBe('(payableAfterDiscount($subtotalMinor, $discountMinor) === ($subtotalMinor - $discountMinor))');
+    expect($pestContract->ensures[0]->format())->toBe('($this->payableAfterDiscount($subtotalMinor, $discountMinor) === ($subtotalMinor - $discountMinor))');
 });
 
 it('verifies range and divisor safety obligations and exhibits real PHP multiplication overflow', function (): void {

@@ -164,7 +164,7 @@ it('discovers Pest-declared and attribute contracts with equivalent source-spann
     expect($pestContract->requires)->toHaveCount(1);
     expect($pestContract->ensures)->toHaveCount(1);
     expect($pestContract->requires[0]->format())->toBe('(((0 <= $available) && (0 < $amount)) && ($amount <= $available))');
-    expect($pestContract->ensures[0]->format())->toBe('(remainingAfter($available, $amount) === ($available - $amount))');
+    expect($pestContract->ensures[0]->format())->toBe('($this->remainingAfter($available, $amount) === ($available - $amount))');
 
     $registry = ledgerMappingRegistry();
     $validator = new DomainContractValidator($registry);

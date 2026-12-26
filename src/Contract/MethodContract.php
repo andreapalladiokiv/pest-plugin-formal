@@ -28,6 +28,7 @@ final readonly class MethodContract
         public array $requires,
         public array $ensures,
         public array $sources = [],
+        public bool $methodIsStatic = false,
     ) {
         $seen = [];
 

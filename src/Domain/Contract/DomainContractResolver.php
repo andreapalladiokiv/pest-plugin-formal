@@ -207,6 +207,7 @@ final class DomainContractResolver
                     parameterNames: $parameterNames,
                     resultType: $resultType,
                     parameterTypes: $orderedParameterTypes,
+                    isStatic: $methodNode->isStatic(),
                 );
                 $before = count($diagnostics);
                 $type = $this->resolveExpression(
@@ -951,6 +952,7 @@ final class DomainContractResolver
             $callContext->kind,
             $callContext->methodName,
             $callContext->parameterNames,
+            $callContext->isStatic,
         );
 
         if ($problem !== null) {
@@ -959,7 +961,7 @@ final class DomainContractResolver
             return null;
         }
 
-        if (ContractCallNotation::isCanonicalResultCall($expression, $callContext->methodName, $callContext->parameterNames)) {
+        if (ContractCallNotation::isCanonicalResultCall($expression, $callContext->methodName, $callContext->parameterNames, $callContext->isStatic)) {
             return $callContext->resultType;
         }
 

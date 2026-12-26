@@ -37,6 +37,7 @@ use PestFormalFixture\Contracts\NoParameterMethod;
 use PestFormalFixture\Contracts\NonCommutativeSubtraction;
 use PestFormalFixture\Contracts\ReservedCheckResult;
 use PestFormalFixture\Contracts\ShrinkableWrong;
+use PestFormalFixture\Contracts\StaticFeeMonotonic;
 use PestFormalFixture\Contracts\SafeIdentity;
 use PestFormalFixture\Contracts\ThrowingMethod;
 use PestFormalFixture\Contracts\WrongAddition;
@@ -104,7 +105,7 @@ it('reports a wrong method with minimized input, result, failed condition and so
     expect($result->evidence->details['failure']['kind'])->toBe('postcondition');
     expect($result->evidence->details['failure']['assignments'])->toBe(['a' => 0, 'b' => 0]);
     expect($result->evidence->details['failure']['result'])->toBe('1');
-    expect($result->evidence->details['failure']['clause'])->toBe('(add($a, $b) === ($a + $b))');
+    expect($result->evidence->details['failure']['clause'])->toBe('($this->add($a, $b) === ($a + $b))');
     expect($result->evidence->details['failure']['clauseLocation'])
         ->toContain(checkContractFixtureFile() . ':');
     expect($result->evidence->details['seed'])->toBe(11);
@@ -113,7 +114,7 @@ it('reports a wrong method with minimized input, result, failed condition and so
     expect($result->describe())
         ->toContain('after shrinking the smallest failing input found')
         ->toContain('postcondition')
-        ->toContain('add($a, $b)')
+        ->toContain('$this->add($a, $b)')
         ->toContain('"a":0')
         ->toContain('"b":0')
         ->toContain('result 1')
@@ -124,7 +125,7 @@ it('reports a wrong method with minimized input, result, failed condition and so
     $report = (new ContractReport($result->contract))->add($result->evidence);
     expect($report->isSuccessful())->toBeFalse();
     expect(fn() => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'postcondition');
-    expect(fn() => $result->assertPassed())->toThrow(ContractCheckFailed::class, 'add($a, $b)');
+    expect(fn() => $result->assertPassed())->toThrow(ContractCheckFailed::class, '$this->add($a, $b)');
 });
 
 it('finds and preserves a failure that only occurs at a boundary', function (): void {
@@ -137,7 +138,7 @@ it('finds and preserves a failure that only occurs at a boundary', function (): 
     expect($result->isSuccessful())->toBeFalse();
     expect($result->evidence->details['failure']['assignments'])->toBe(['x' => 10]);
     expect($result->evidence->details['failure']['result'])->toBe('10');
-    expect($result->evidence->details['failure']['clause'])->toBe('(bump($x) === ($x + 1))');
+    expect($result->evidence->details['failure']['clause'])->toBe('($this->bump($x) === ($x + 1))');
     expect($result->minimization?->improved)->toBeFalse();
     expect($result->describe())->toContain('"x":10')
         ->toContain('result 10')
@@ -196,11 +197,11 @@ it('reports an exception as a failure and minimizes while preserving the excepti
     expect($result->evidence->details['failure']['kind'])->toBe('php_error');
     expect($result->evidence->details['failure']['assignments'])->toBe(['x' => 3]);
     expect($result->evidence->details['failure']['error'])->toContain('LogicException: boom at 3');
-    expect($result->evidence->details['failure']['calls'][0]['call'])->toBe('boom($x)');
+    expect($result->evidence->details['failure']['calls'][0]['call'])->toBe('$this->boom($x)');
     expect($result->evidence->details['failure']['calls'][0]['arguments'])->toBe(['3']);
     expect($result->evidence->details['failure']['calls'][0]['error'])->toContain('LogicException');
     expect($result->describe())->toContain('php_error')
-        ->toContain('boom($x)(3)')
+        ->toContain('$this->boom($x)(3)')
         ->toContain('LogicException: boom at 3');
 });
 
@@ -265,14 +266,14 @@ it('invokes other-argument calls again, shows every call on failure and discards
     expect($passing->isSuccessful())->toBeTrue($passing->describe());
     expect($passing->evidence->details['discardedSamples'])->toBe(1);
     expect($passing->evidence->details['discarded'][0]['assignments'])->toBe(['a' => 5]);
-    expect($passing->evidence->details['discarded'][0]['call'])->toBe('fee($a + 1)');
+    expect($passing->evidence->details['discarded'][0]['call'])->toBe('$this->fee($a + 1)');
     expect($passing->evidence->details['discarded'][0]['arguments'])->toBe(['6']);
     expect($passing->evidence->details['discarded'][0]['violatedRequire'])->toBe('((0 <= $a) && ($a <= 5))');
     expect($passing->evidence->details['discarded'][0]['requireLocation'])
         ->toContain(checkContractFixtureFile() . ':');
     expect($passing->describe())->toContain('Discarded: 1')
         ->toContain('Discarded input:')
-        ->toContain('fee($a + 1)(6)')
+        ->toContain('$this->fee($a + 1)(6)')
         ->toContain('violated Requires')
         ->toContain('discarded=1');
 
@@ -281,17 +282,23 @@ it('invokes other-argument calls again, shows every call on failure and discards
     $calls = $failing->evidence->details['failure']['calls'];
     expect($calls)->toHaveCount(2);
     expect($calls[0]['kind'])->toBe('result');
-    expect($calls[0]['call'])->toBe('commute($a, $b)');
+    expect($calls[0]['call'])->toBe('$this->commute($a, $b)');
     expect($calls[1]['kind'])->toBe('extra');
-    expect($calls[1]['call'])->toBe('commute($b, $a)');
+    expect($calls[1]['call'])->toBe('$this->commute($b, $a)');
     expect($calls[0]['arguments'])->toHaveCount(2);
     expect($calls[0])->toHaveKey('result');
     expect($calls[1])->toHaveKey('arguments');
     expect($calls[1])->toHaveKey('result');
     expect($failing->describe())
-        ->toContain('result commute($a, $b)')
-        ->toContain('extra commute($b, $a)')
+        ->toContain('result $this->commute($a, $b)')
+        ->toContain('extra $this->commute($b, $a)')
         ->toContain('calls:');
+
+    $static = $checker->check(StaticFeeMonotonic::class, 'fee', seed: 7);
+    expect($static->isSuccessful())->toBeTrue($static->describe());
+    expect($static->evidence->details['discardedSamples'])->toBe(1);
+    expect($static->evidence->details['discarded'][0]['call'])->toBe('self::fee($a + 1)');
+    expect($static->evidence->details['discarded'][0]['assignments'])->toBe(['a' => 5]);
 });
 
 it('evaluates nested extra calls at runtime without reinvoking the canonical result call', function (): void {
@@ -326,10 +333,10 @@ it('evaluates nested extra calls at runtime without reinvoking the canonical res
     expect($calls)->toBe(2);
     expect($failing->details['failure']['calls'])->toHaveCount(2);
     expect($failing->details['failure']['calls'][0]['kind'])->toBe('result');
-    expect($failing->details['failure']['calls'][0]['call'])->toBe('normalize($x)');
+    expect($failing->details['failure']['calls'][0]['call'])->toBe('$this->normalize($x)');
     expect($failing->details['failure']['calls'][0]['result'])->toBe('2');
     expect($failing->details['failure']['calls'][1]['kind'])->toBe('extra');
-    expect($failing->details['failure']['calls'][1]['call'])->toBe('normalize(normalize($x))');
+    expect($failing->details['failure']['calls'][1]['call'])->toBe('$this->normalize($this->normalize($x))');
     expect($failing->details['failure']['calls'][1]['arguments'])->toBe(['2']);
     expect($failing->details['failure']['calls'][1]['result'])->toBe('3');
 });
@@ -358,11 +365,11 @@ it('refuses extra-call conditions in modelProof with a clear fail-closed diagnos
     expect($evidence->isSuccessful())->toBeFalse();
     expect($evidence->summary)->toContain('Model proof refused')
         ->toContain('no translation to Lean')
-        ->toContain('fee($a + 1)')
+        ->toContain('$this->fee($a + 1)')
         ->toContain('sampled PHP evidence');
     expect($evidence->details['reason'])->toBe('unsupported_method_call_in_condition');
     expect($evidence->details['translatable'])->toBeFalse();
-    expect($evidence->details['extraMethodCalls'])->toContain('fee($a + 1)');
+    expect($evidence->details['extraMethodCalls'])->toContain('$this->fee($a + 1)');
     expect($evidence->failureLocation?->file)->toBe(checkContractFixtureFile());
 });
 
@@ -378,7 +385,7 @@ it('evaluates extra-call expressions in DeclaredSemantics only with a method eva
         $expression,
         ['a' => 1, ResultExpression::ASSIGNMENT_KEY => 2],
         static function (MethodCallExpression $call, array $arguments): BigInteger {
-            expect($call->formatDeclaration())->toBe('fee($a + 1)');
+            expect($call->formatDeclaration())->toBe('$this->fee($a + 1)');
             expect($arguments)->toHaveCount(1);
 
             return BigInteger::fromInt(4);
@@ -522,7 +529,7 @@ PHP);
         ->toContain('this is a test, not a proof')
         ->toContain('Inputs: ' . $expectedSafeInputs)
         ->toContain('postcondition')
-        ->toContain('bump($x)')
+        ->toContain('$this->bump($x)')
         ->toContain('"x":10')
         ->toContain('result 10')
         ->toContain('CheckContractMethods.php:')

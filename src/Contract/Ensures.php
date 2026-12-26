@@ -9,7 +9,8 @@ use Attribute;
 /**
  * Declares a postcondition for a method contract from PHP source. Calling the
  * contract method itself with its own parameters in order denotes the method
- * return value, for example `sub($a, $b) === $a - $b`.
+ * return value, for example `$this->sub($a, $b) === $a - $b` (or
+ * `self::sub($a, $b)` for a static method).
  *
  * @api
  */

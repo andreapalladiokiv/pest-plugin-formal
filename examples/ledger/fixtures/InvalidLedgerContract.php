@@ -19,13 +19,13 @@ final class InvalidLedgerContract
         return new Transaction(1, $debit, $credit);
     }
 
-    #[Ensures('misspelledField($debit, $credit)->debit->amount->minorUnit === $debit->amount->minorUnits')]
+    #[Ensures('$this->misspelledField($debit, $credit)->debit->amount->minorUnit === $debit->amount->minorUnits')]
     public function misspelledField(Entry $debit, Entry $credit): Transaction
     {
         return new Transaction(1, $debit, $credit);
     }
 
-    #[Ensures('incompatibleOperands($debit, $credit)->debit->amount->minorUnits === $debit->amount->currency')]
+    #[Ensures('$this->incompatibleOperands($debit, $credit)->debit->amount->minorUnits === $debit->amount->currency')]
     public function incompatibleOperands(Entry $debit, Entry $credit): Transaction
     {
         return new Transaction(1, $debit, $credit);

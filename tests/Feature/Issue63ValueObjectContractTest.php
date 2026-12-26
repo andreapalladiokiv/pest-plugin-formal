@@ -102,9 +102,9 @@ it('discovers and checks a correct Money method with a currency enum over genera
     expect($contract->result->valueObjectClass)->toBe(Money::class);
     expect($contract->requires[0]->format())->toBe('($left->currency === $right->currency)');
     expect($contract->ensures[0]->format())
-        ->toBe('(subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
+        ->toBe('($this->subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
     expect($contract->ensures[1]->format())
-        ->toBe('(subtract($left, $right)->currency === $left->currency)');
+        ->toBe('($this->subtract($left, $right)->currency === $left->currency)');
 
     $generated = (new ContractInputGenerator(mappings: $mappings))->generate($contract, seed: 7);
     expect($generated)->not->toBe([]);
@@ -146,7 +146,7 @@ it('reports a wrong Money method with minimized readable field input and result'
         'right' => ['minorUnits' => 0, 'currency' => Currency::class . '::USD'],
     ]);
     expect($result->evidence->details['failure']['clause'])
-        ->toBe('(subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
+        ->toBe('($this->subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
     expect($result->evidence->details['failure']['clauseLocation'])
         ->toContain(issue63FixtureFile() . ':');
     expect($result->evidence->details['failure']['result'])
@@ -383,7 +383,7 @@ it('discovers equivalent Pest closure contracts over value-object fields with ma
     expect($pest->equalsSemantically($attribute))->toBeTrue();
     expect($pest->fingerprint())->toBe($attribute->fingerprint());
     expect($pest->ensures[0]->format())
-        ->toBe('(subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
+        ->toBe('($this->subtract($left, $right)->minorUnits === ($left->minorUnits - $right->minorUnits))');
 
     ContractRegistry::resetDefault();
     $chained = contract(MoneyCalculator::class, 'subtract')
@@ -401,20 +401,20 @@ it('keeps extra-call and result field notation working with value objects and sh
 
     expect($result->isSuccessful())->toBeFalse();
     expect($result->evidence->details['failure']['clause'])
-        ->toBe('(subtract($left, $right)->minorUnits === subtract($right, $left)->minorUnits)');
+        ->toBe('($this->subtract($left, $right)->minorUnits === $this->subtract($right, $left)->minorUnits)');
     $calls = $result->evidence->details['failure']['calls'];
     expect($calls)->toHaveCount(2);
     expect($calls[0]['kind'])->toBe('result');
-    expect($calls[0]['call'])->toBe('subtract($left, $right)');
+    expect($calls[0]['call'])->toBe('$this->subtract($left, $right)');
     expect($calls[1]['kind'])->toBe('extra');
-    expect($calls[1]['call'])->toBe('subtract($right, $left)');
+    expect($calls[1]['call'])->toBe('$this->subtract($right, $left)');
     expect($calls[0]['result'])->toContain(Money::class . '{minorUnits: -1')
         ->toContain(Currency::class . '::USD');
     expect($calls[1]['result'])->toContain(Money::class . '{minorUnits: 1')
         ->toContain(Currency::class . '::USD');
     expect($result->describe())
-        ->toContain('result subtract($left, $right)')
-        ->toContain('extra subtract($right, $left)');
+        ->toContain('result $this->subtract($left, $right)')
+        ->toContain('extra $this->subtract($right, $left)');
 });
 
 it('generates repeatable seeded value-object inputs, varies them across seeds and repeats failures', function (): void {
@@ -441,7 +441,7 @@ it('generates repeatable seeded value-object inputs, varies them across seeds an
 
 it('supports constant multiplication in parser, semantics, domain resolver, Lean generation and checkContract', function (): void {
     $contract = (new MethodContractDiscovery())->discover(PercentageFee::class, 'fee');
-    expect($contract->ensures[0]->format())->toBe('((fee($x) * 100) <= ($x * 5))');
+    expect($contract->ensures[0]->format())->toBe('(($this->fee($x) * 100) <= ($x * 5))');
 
     $semantics = new DeclaredSemantics();
     $expression = $contract->ensures[0]->expression;
@@ -494,7 +494,7 @@ it('supports constant multiplication in parser, semantics, domain resolver, Lean
 
     $failing = $checker->check(WrongPercentageFee::class, 'fee', seed: 1);
     expect($failing->isSuccessful())->toBeFalse();
-    expect($failing->evidence->details['failure']['clause'])->toBe('((fee($x) * 100) <= ($x * 5))');
+    expect($failing->evidence->details['failure']['clause'])->toBe('(($this->fee($x) * 100) <= ($x * 5))');
     expect($failing->evidence->details['failure']['assignments'])->toBe(['x' => 1]);
 });
 

@@ -499,6 +499,7 @@ final class ContractEvidenceReporter
                 $contract->result->enumClass,
                 null,
                 $contract->result->valueObjectClass,
+                $contract->methodIsStatic,
             ))->formatDeclaration();
             $calls = [[
                 'kind' => 'result',

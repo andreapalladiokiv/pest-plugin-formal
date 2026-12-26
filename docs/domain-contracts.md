@@ -20,8 +20,8 @@ The passing Money example is in `fixtures/domain/DomainContracts.php`:
 final class MoneyLedger
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('subtractSameCurrency($left, $right)->currency === $left->currency')]
+    #[Ensures('$this->subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtractSameCurrency($left, $right)->currency === $left->currency')]
     public function subtractSameCurrency(Money $left, Money $right): Money
     {
         // ...
@@ -29,18 +29,22 @@ final class MoneyLedger
 }
 ```
 
-`Ensures` names the returned value by calling the contract method with its own
-parameters in order; `Requires` cannot call it because there is no result yet.
-Only the contract method itself may be called (other names, including PHP
-functions such as `count`, are refused with a diagnostic naming both the called
-name and the method). `Ensures` may also call the method with other arguments
-(for example `sum($a, $b) === sum($b, $a)` or `fee($a) <= fee($a + 1)`); the
-resolver validates the call's argument count and each argument's type against
-the method signature and reports missing/extra arguments or mismatched types
-with source locations. These other-argument calls have no Lean translation, so
+`Ensures` names the returned value by calling the contract method itself with
+its own parameters in order, as in PHP: `$this->subtractSameCurrency($left,
+$right)` for an instance method or `self::method(...)` for a static method;
+`Requires` cannot call it because there is no result yet. Every bare call
+(`word(...)`, including `count(...)`) is refused, and only the contract method
+itself may be called on `$this` (instance) or `self` (static). Other names or
+receivers are refused with a diagnostic naming both the called name and the
+method (for example the contract calls `sub`, the method is `subtract`).
+`Ensures` may also call the method with other arguments (for example
+`$this->sum($a, $b) === $this->sum($b, $a)` or `$this->fee($a) <=
+$this->fee($a + 1)`); the resolver validates the call's argument count and each
+argument's type against the method signature and reports missing/extra
+arguments or mismatched types with source locations. These other-argument calls have no Lean translation, so
 `modelProof()` refuses them; use `checkContract()`/sampled PHP checks.
 `$result` is not reserved: a parameter named `$result` is an ordinary method
-parameter, so `subtractSameCurrency($left, $right)->minorUnits` is the field of
+parameter, so `$this->subtractSameCurrency($left, $right)->minorUnits` is the field of
 the returned value and `$result->minorUnits` is the field of a parameter named
 `$result`.
 
@@ -48,7 +52,7 @@ Validation resolves:
 
 - parameter and result names against the exact method signature, including
   field access on a self-call result as in
-  `subtractSameCurrency($left, $right)->minorUnits`;
+  `$this->subtractSameCurrency($left, $right)->minorUnits`;
 - field access `$money->minorUnits` against the explicit `Money` mapping;
   a misspelled field reports `Unknown field minorUnit on value object ...;
   mapped fields: minorUnits, currency` at the field token inside the attribute

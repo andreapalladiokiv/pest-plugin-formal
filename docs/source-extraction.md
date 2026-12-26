@@ -42,7 +42,7 @@ $contract = (new Pest\Formal\Source\SubtractionModelAdapter)->adapt($source);
 The adapter reads the recorded source identity and signature, never the method
 body, and returns the shared `MethodContract` representation with
 `ContractSource::ModelAdapter`: requires `0 <= b`, ensures
-`sub($a, $b) === $a - b`. It rejects a different method name, incompatible signature
+`$this->sub($a, $b) === $a - $b`. It rejects a different method name, incompatible signature
 or a changed signature; a body-only change leaves the model contract intact
 while the source fingerprint changes.
 

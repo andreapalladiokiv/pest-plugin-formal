@@ -35,6 +35,7 @@ final readonly class ResultExpression implements Expression
         ?string $enumClass = null,
         public ?SourceSpan $span = null,
         ?string $valueObjectClass = null,
+        public bool $static = false,
     ) {
         if (trim($methodName) === '') {
             throw new InvalidArgumentException('Result method name must not be empty.');
@@ -91,7 +92,9 @@ final readonly class ResultExpression implements Expression
 
     public function formatDeclaration(): string
     {
-        return $this->methodName . '(' . implode(', ', array_map(
+        $receiver = $this->static ? 'self::' : '$this->';
+
+        return $receiver . $this->methodName . '(' . implode(', ', array_map(
             static fn(string $name): string => '$' . $name,
             $this->arguments,
         )) . ')';

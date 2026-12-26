@@ -9,7 +9,7 @@ use Pest\Formal\Contract\Requires;
 
 final class InvalidDomainCallContracts
 {
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function subtract(int $a, int $b): int
     {
         return $a - $b;
@@ -21,19 +21,19 @@ final class InvalidDomainCallContracts
         return $a - $b;
     }
 
-    #[Requires('countCall($a, $b) === $a - $b')]
+    #[Requires('$this->countCall($a, $b) === $a - $b')]
     public function requiresCall(int $a, int $b): int
     {
         return $a - $b;
     }
 
-    #[Ensures('otherArguments($b, $a) === $b')]
+    #[Ensures('$this->otherArguments($b, $a) === $b')]
     public function otherArguments(bool $a, int $b): int
     {
         return $b;
     }
 
-    #[Ensures('wrongArity($a) === $a')]
+    #[Ensures('$this->wrongArity($a) === $a')]
     public function wrongArity(int $a, int $b): int
     {
         return $a + $b;

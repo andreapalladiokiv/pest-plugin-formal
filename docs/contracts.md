@@ -5,6 +5,44 @@ Pest Formal can describe preconditions (`Requires`) and postconditions
 discovered into the same `Pest\Formal\Contract\MethodContract` representation,
 so equivalent declarations produce the same semantic fingerprint.
 
+## Notation
+
+Contract conditions are ordinary PHP expressions. The contract language adds no
+names of its own: a word like `count` or `sub` may be a PHP function, a
+framework helper or a project function, and a reserved name such as `$result`
+can be a method parameter. So the notation follows PHP and refuses anything
+outside it:
+
+1. **What PHP can say is written as PHP and means the same.** A parameter is
+   `$a`, an instance method call is `$this->sub(...)`, a static method call is
+   `self::sub(...)`, and an enum constant is written with its finite enum class
+   (`Currency::USD`).
+2. **A bare call, `word(...)`, is always refused**, whatever the word. There
+   are no contract functions: `count(...)` and `sub(...)` are both refused. If
+   the bare name is the contract method's own name, the diagnostic suggests
+   `$this->sub(...)` (or `self::sub(...)` for a static method).
+3. **Only the contract method itself may be called**, on `$this` for an
+   instance method or `self` for a static method. Another method name,
+   receiver or class is refused. When the condition calls another name, the
+   diagnostic gives both names (the contract calls `sub`, the method is
+   `subtract`), so a renamed method is easy to recognize.
+4. **The canonical self-call is the returned value.** In `Ensures`, calling
+   the method with its own parameters in declared order denotes what it
+   returned and does not invoke it again. `$this->sub($a, $b)` is for an
+   instance method; `self::sub($a, $b)` is for a static method. Renaming the
+   method breaks its contract, which is intended.
+5. **Calls in `Requires` are refused** because there is no result yet.
+6. **`$result` is not reserved and was removed.** Reserving it makes a method
+   with a parameter named `$result` impossible to describe, reads like a local
+   variable, and adds a name that the author cannot choose. A call cannot be
+   mistaken for a variable and can relate several calls, as Dafny writes
+   contracts of functions.
+7. **The closure result rule remains.** In `contract()->ensures(...)` the
+   result is the first parameter of the closure under any name the method does
+   not use (`fn ($r, $a, $b) => $r === $a - $b`); any other unknown name is
+   still refused. Attributes and closures state the same expression model and
+   have the same fingerprint.
+
 ## Pest declarations
 
 ```php
@@ -21,9 +59,10 @@ The parameter names must match the exact method signature. In an `Ensures`
 closure the first parameter is the result, under any name the method does not
 use (`$r` above); an unknown name after it is still rejected instead of being
 taken for the result. `Requires` closures only take method parameters and keep
-the existing syntax. Other-argument method calls are accepted in `Ensures`
-closures too (for example `fn ($r, $a, $b) => $r === sub($b, $a)`), and
-canonicalize to the same expression/fingerprint as the attribute notation.
+the existing syntax. Method calls in `Ensures` closures use the same PHP
+notation as attributes (for example
+`fn ($r, $a, $b) => $r === $this->sub($b, $a)`), and canonicalize to the same
+expression/fingerprint as the attribute notation.
 
 ## PHP attributes (optional)
 
@@ -34,7 +73,7 @@ use Pest\Formal\Contract\Requires;
 final class Subtraction
 {
     #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -43,44 +82,48 @@ final class Subtraction
 ```
 
 A postcondition names the return value by calling the contract method itself
-with its own parameters in their declared order. The call denotes the returned
-value symbolically; the method is not called again for that result. Only the
-contract method itself may be called: a PHP function such as `count` or another
-method is refused, and the diagnostic names both the called name and the
-method (so a renamed method is easy to spot: the contract calls `sub`, the
-method is `subtract`). A call in `Requires` is refused because there is no
-result yet.
+with its own parameters in their declared order on the matching receiver:
+`$this->sub($a, $b)` for an instance method or `self::sub($a, $b)` for a static
+method. The call denotes the returned value symbolically; the method is not
+called again for that result. A bare call such as `sub(...)` or `count(...)`,
+a call with another method name or receiver, `$this->sub(...)` for a static
+method and `self::sub(...)` for an instance method are all refused with a
+suggestion for the right notation. When another method name is called, the
+diagnostic names both the called name and the method (so a renamed method is
+easy to spot: the contract calls `sub`, the method is `subtract`). A call in
+`Requires` is refused because there is no result yet.
 
 Conditions may also call the method with other arguments, which states rules
 that do not repeat the body:
 
 ```php
-#[Ensures('add($a, $b) === add($b, $a)')]
-#[Ensures('normalize(normalize($x)) === normalize($x)')]
-#[Ensures('fee($a) <= fee($a + 1)')]
+#[Ensures('$this->add($a, $b) === $this->add($b, $a)')]
+#[Ensures('$this->normalize($this->normalize($x)) === $this->normalize($x)')]
+#[Ensures('$this->fee($a) <= $this->fee($a + 1)')]
 ```
 
-Such a call is parsed in `Ensures`, resolves in domain contracts with
-argument arity/type validation, and invokes the real PHP method again when a
-sampled check runs. The canonical self-call (`normalize($x)` inside the nested
-example, or `fee($a)` on the left) still denotes the returned value and is not
-invoked again; the outer `normalize(result)` and `fee($a + 1)` are extra calls.
-A failure reports the arguments and result (or error) of every call, canonical
+Static methods use `self::add(...)` and the same rules. Such a call is parsed
+in `Ensures`, resolves in domain contracts with argument arity/type validation,
+and invokes the real PHP method again when a sampled check runs. The canonical
+self-call (`$this->normalize($x)` inside the nested example, or `$this->fee($a)`
+on the left) still denotes the returned value and is not invoked again; the
+outer `$this->normalize(...)` and `$this->fee($a + 1)` are extra calls. A
+failure reports the arguments and result (or error) of every call, canonical
 and extra. If arguments of an extra call do not satisfy `Requires` (for example
-`fee($a + 1)` when `Requires` bounds `$a <= 5`), that input is discarded rather
-than failing; discarded inputs are counted and shown. `modelProof()` refuses
-contracts with extra-call conditions because they have no translation to Lean;
-use `checkContract()` / `sampledPhpCheck()` sampled evidence instead.
+`$this->fee($a + 1)` when `Requires` bounds `$a <= 5`), that input is discarded
+rather than failing; discarded inputs are counted and shown. `modelProof()`
+refuses contracts with extra-call conditions because they have no translation
+to Lean; use `checkContract()` / `sampledPhpCheck()` sampled evidence instead.
 
-`$result` is no longer reserved. A method may have a parameter named `$result`,
-and `$result` in a condition means only that parameter; the returned value is
+`$result` is not reserved. A method may have a parameter named `$result`, and
+`$result` in a condition means only that parameter; the returned value is
 always written with the method call notation. For example:
 
 ```php
 final class Copy
 {
     #[Requires('0 <= $result')]
-    #[Ensures('copy($result) === $result')]
+    #[Ensures('$this->copy($result) === $result')]
     public function copy(int $result): int
     {
         return $result;
@@ -150,7 +193,7 @@ checked by running the real method, just like scalar/enum contracts:
 final class MoneyCalculator
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
     public function subtract(Money $left, Money $right): Money
     {
         return new Money($left->minorUnits - $right->minorUnits, $left->currency);
@@ -164,7 +207,7 @@ Register the mapping with the checker (`new ContractChecker(mappings: $registry)
 Pest closure declarations pass mappings via `contract(..., mappings: $registry)`
 or `->mappings($registry)` / `->mapping($mapping)` on `PendingContract`.
 Conditions read mapped fields of parameters and of the method result
-(`subtract($left, $right)->minorUnits`, nested `$outer->inner->value`, enum
+(`$this->subtract($left, $right)->minorUnits`, nested `$outer->inner->value`, enum
 fields and enum-case constants). Generated inputs recursively generate field
 values, satisfy `Requires`, and construct objects through the mapped
 constructor by default. A mapping can instead name a public static factory
@@ -203,7 +246,7 @@ because it is called many times (including extra calls).
 ### Multiplication by a constant (decision)
 
 Conditions sometimes need a percentage or tolerance rule such as
-`fee($x) * 100 <= $x * 5`. Pest Formal **supports multiplication only when at
+`$this->fee($x) * 100 <= $x * 5`. Pest Formal **supports multiplication only when at
 least one operand is an integer literal constant** (`$x * 100`, `100 * $x`,
 `-2 * $x`). This rule is shared by the symbolic parser (properties, Pest
 closures and attributes, including value-object fields), `DeclaredSemantics`,

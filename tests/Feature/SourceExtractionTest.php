@@ -237,7 +237,7 @@ it('provides an explicit typed subtraction model adapter instead of an approved 
     expect($contract->fingerprint())->toMatch('/^[0-9a-f]{64}$/');
     expect(array_map(static fn($parameter): string => $parameter->name, $contract->parameters))->toBe(['a', 'b']);
     expect($contract->requires[0]->format())->toBe('(0 <= $b)');
-    expect($contract->ensures[0]->format())->toBe('(sub($a, $b) === ($a - $b))');
+    expect($contract->ensures[0]->format())->toBe('($this->sub($a, $b) === ($a - $b))');
     expect($contract->requires[0]->source)->toBe(ContractSource::ModelAdapter);
     expect($contract->requires[0]->span->file)->toBe(realpath(__DIR__ . '/../../src/Source/SubtractionModelAdapter.php'));
     expect($contract->describe())->toContain('model_adapter');

@@ -20,8 +20,8 @@ final class CheckoutCalculator
     #[Requires('0 <= $subtotalMinor')]
     #[Requires('0 <= $percentBasisPoints')]
     #[Requires('$percentBasisPoints <= 10000')]
-    #[Ensures('0 <= discountMinor($subtotalMinor, $percentBasisPoints)')]
-    #[Ensures('discountMinor($subtotalMinor, $percentBasisPoints) <= $subtotalMinor')]
+    #[Ensures('0 <= $this->discountMinor($subtotalMinor, $percentBasisPoints)')]
+    #[Ensures('$this->discountMinor($subtotalMinor, $percentBasisPoints) <= $subtotalMinor')]
     public function discountMinor(int $subtotalMinor, int $percentBasisPoints): int
     {
         if ($subtotalMinor < 0) {

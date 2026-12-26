@@ -11,7 +11,7 @@ use PestFormalFixture\Domain\Money;
 final class PercentageMoneyContract
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits * 100 <= $left->minorUnits * 5')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits * 100 <= $left->minorUnits * 5')]
     public function subtract(Money $left, Money $right): Money
     {
         return new Money($left->minorUnits - $right->minorUnits, $left->currency);
@@ -21,7 +21,7 @@ final class PercentageMoneyContract
 final class NonConstantMultiplicationContract
 {
     #[Requires('0 <= $a')]
-    #[Ensures('product($a, $a) === $a * $a')]
+    #[Ensures('$this->product($a, $a) === $a * $a')]
     public function product(int $a, int $b): int
     {
         return $a * $b;

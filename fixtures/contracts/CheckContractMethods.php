@@ -21,7 +21,7 @@ enum Mode: string
 
 final class SafeIdentity
 {
-    #[Ensures('identity($x) === $x')]
+    #[Ensures('$this->identity($x) === $x')]
     public function identity(int $x): int
     {
         return $x;
@@ -31,7 +31,7 @@ final class SafeIdentity
 final class BoundedAddition
 {
     #[Requires('0 <= $a && $a <= 10 && 0 <= $b && $b <= 10')]
-    #[Ensures('add($a, $b) === $a + $b')]
+    #[Ensures('$this->add($a, $b) === $a + $b')]
     public function add(int $a, int $b): int
     {
         return $a + $b;
@@ -41,7 +41,7 @@ final class BoundedAddition
 final class WrongAddition
 {
     #[Requires('0 <= $a && $a <= 10 && 0 <= $b && $b <= 10')]
-    #[Ensures('add($a, $b) === $a + $b')]
+    #[Ensures('$this->add($a, $b) === $a + $b')]
     public function add(int $a, int $b): int
     {
         return $a + $b + 1;
@@ -51,7 +51,7 @@ final class WrongAddition
 final class BoundaryWrong
 {
     #[Requires('0 <= $x && $x <= 10')]
-    #[Ensures('bump($x) === $x + 1')]
+    #[Ensures('$this->bump($x) === $x + 1')]
     public function bump(int $x): int
     {
         return $x === 10 ? $x : $x + 1;
@@ -70,7 +70,7 @@ final class MissingEnsures
 final class ImpossibleRequires
 {
     #[Requires('$x > 10 && $x < 10')]
-    #[Ensures('impossible($x) === $x')]
+    #[Ensures('$this->impossible($x) === $x')]
     public function impossible(int $x): int
     {
         return $x;
@@ -80,7 +80,7 @@ final class ImpossibleRequires
 final class ThrowingMethod
 {
     #[Requires('0 <= $x && $x <= 5')]
-    #[Ensures('boom($x) === $x')]
+    #[Ensures('$this->boom($x) === $x')]
     public function boom(int $x): int
     {
         if ($x === 3) {
@@ -94,7 +94,7 @@ final class ThrowingMethod
 final class FeeMonotonic
 {
     #[Requires('0 <= $a && $a <= 5')]
-    #[Ensures('fee($a) <= fee($a + 1)')]
+    #[Ensures('$this->fee($a) <= $this->fee($a + 1)')]
     public function fee(int $a): int
     {
         return $a * 2;
@@ -104,7 +104,7 @@ final class FeeMonotonic
 final class NonCommutativeSubtraction
 {
     #[Requires('0 <= $a && $a <= 5 && 0 <= $b && $b <= 5')]
-    #[Ensures('commute($a, $b) === commute($b, $a)')]
+    #[Ensures('$this->commute($a, $b) === $this->commute($b, $a)')]
     public function commute(int $a, int $b): int
     {
         return $a - $b;
@@ -114,7 +114,7 @@ final class NonCommutativeSubtraction
 final class NestedNormalize
 {
     #[Requires('-10 <= $x && $x <= 10')]
-    #[Ensures('normalize(normalize($x)) === normalize($x)')]
+    #[Ensures('$this->normalize($this->normalize($x)) === $this->normalize($x)')]
     public function normalize(int $x): int
     {
         return $x < 0 ? -$x : $x;
@@ -123,7 +123,7 @@ final class NestedNormalize
 
 final class EnumToggle
 {
-    #[Ensures('toggle($mode) !== $mode')]
+    #[Ensures('$this->toggle($mode) !== $mode')]
     public function toggle(Mode $mode): Mode
     {
         return $mode === Mode::Fast ? Mode::Slow : Mode::Fast;
@@ -133,7 +133,7 @@ final class EnumToggle
 final class WrongEnumPick
 {
     #[Requires('true')]
-    #[Ensures('pick($mode) === $mode')]
+    #[Ensures('$this->pick($mode) === $mode')]
     public function pick(Mode $mode): Mode
     {
         return Mode::Fast;
@@ -143,7 +143,7 @@ final class WrongEnumPick
 final class EnumDirectionFlip
 {
     #[Requires('true')]
-    #[Ensures('flip(flip($direction)) === $direction')]
+    #[Ensures('$this->flip($this->flip($direction)) === $direction')]
     public function flip(Direction $direction): Direction
     {
         return $direction === Direction::North ? Direction::South : Direction::North;
@@ -154,7 +154,7 @@ final class EnumDirectionFlip
 final class ShrinkableWrong
 {
     #[Requires('0 <= $x && $x <= 100')]
-    #[Ensures('shrink($x) === $x')]
+    #[Ensures('$this->shrink($x) === $x')]
     public function shrink(int $x): int
     {
         return $x <= 50 ? $x : 0;
@@ -164,7 +164,7 @@ final class ShrinkableWrong
 final class ReservedCheckResult
 {
     #[Requires('0 <= $result')]
-    #[Ensures('copy($result) === $result')]
+    #[Ensures('$this->copy($result) === $result')]
     public function copy(int $result): int
     {
         return $result;
@@ -173,9 +173,19 @@ final class ReservedCheckResult
 
 final class NoParameterMethod
 {
-    #[Ensures('constant() === 1')]
+    #[Ensures('$this->constant() === 1')]
     public function constant(): int
     {
         return 1;
+    }
+}
+
+final class StaticFeeMonotonic
+{
+    #[Requires('0 <= $a && $a <= 5')]
+    #[Ensures('self::fee($a) <= self::fee($a + 1)')]
+    public static function fee(int $a): int
+    {
+        return $a * 2;
     }
 }

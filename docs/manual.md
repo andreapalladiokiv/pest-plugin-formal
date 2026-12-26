@@ -415,7 +415,7 @@ proofs. Contract model evidence is reported only as `specification_consistent`
 when a result-independent `Requires -> Ensures` property verifies; that status
 is not a method proof, is not successful and serializes with `passed = false`.
 Postconditions that name the returned value by calling the contract method
-(`sub($a, $b) === $a - $b`) require an explicit result model in the model
+(`$this->sub($a, $b) === $a - $b`) require an explicit result model in the model
 property, which is unsupported in 1.0 and fails closed; result-independent
 postconditions are reported only as `specification_consistent`.
 `propertyProof()` is `@internal` for self-verification reporting-policy samples
@@ -452,8 +452,9 @@ failed condition with its attribute source location, and every canonical/extra
 method call's arguments and result. Passing output shows the number of inputs
 and explicitly states that this is a test with sampled test evidence, not a
 proof; it counts as `sampled_php_check` in `ContractReport`. Conditions may
-call the method with other arguments (`add($a, $b) === add($b, $a)`,
-`normalize(normalize($x)) === normalize($x)`, `fee($a) <= fee($a + 1)`); those
+call the method with other arguments (`$this->add($a, $b) === $this->add($b, $a)`,
+`$this->normalize($this->normalize($x)) === $this->normalize($x)`,
+`$this->fee($a) <= $this->fee($a + 1)`); those
 calls run again and inputs whose call arguments violate `Requires` are
 discarded/counted. `modelProof()` refuses extra-call conditions.
 
@@ -462,7 +463,7 @@ in [domain-types.md](domain-types.md)), pass a `ValueObjectMappingRegistry`
 (`checkContract(MoneyCalculator::class, 'subtract', mappings: $registry)` or
 `new ContractChecker(mappings: $registry)`). Conditions read mapped fields of
 parameters and results (`$left->minorUnits`,
-`subtract($left, $right)->minorUnits`), including nested value objects and enum
+`$this->subtract($left, $right)->minorUnits`), including nested value objects and enum
 fields. Objects are built from generated field values through the mapped
 constructor, a named static factory (`->factory('of')`) or a closure factory;
 a field may name an accessor method (`accessor: 'amount'`) to read private
@@ -473,7 +474,7 @@ readably. User inputs may be mapped objects or associative arrays of field
 values. `checkContract()` runs only the checked concrete calls: it does not
 prove the body, does not cover ungenerated inputs, and value-object conditions
 fail closed in `modelProof()` (no Lean translation). Conditions may multiply by
-an integer literal constant (`fee($x) * 100 <= $x * 5`); variable-times-variable
+an integer literal constant (`$this->fee($x) * 100 <= $x * 5`); variable-times-variable
 multiplication is rejected everywhere. See
 [contracts.md](contracts.md#value-object-contracts) and
 [domain-contracts.md](domain-contracts.md#what-running-the-method-checks-and-what-it-does-not).

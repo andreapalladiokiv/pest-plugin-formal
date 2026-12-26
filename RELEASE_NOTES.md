@@ -81,7 +81,7 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   because explicit result models are unsupported in 1.0, and typed property
   proof evidence uses internal `propertyProof()` (#41, #47). Contract
   postconditions now name the returned value by calling the contract method
-  with its own parameters in order (for example `sub($a, $b) === $a - $b`);
+  with its own parameters in order using PHP notation (for example `$this->sub($a, $b) === $a - $b`, or `self::sub($a, $b)` for a static method);
   `$result` is no longer reserved and Pest closures take the result as their
   first parameter under any unused name. `Ensures` may also call the method
   with other arguments, which run again as sampled PHP calls, report every
@@ -101,7 +101,7 @@ mismatched, stale, timed-out or disallowed-axiom evidence.
   methods must be side-effect free because they are called many times; a contract
   repeating the body repeats its mistakes; conditions simpler than the code find
   more; proving the body remains out of scope (ADR 0001) (#62, #63).
-  Constant literal multiplication (`fee($x) * 100 <= $x * 5`) is supported
+  Constant literal multiplication (`$this->fee($x) * 100 <= $x * 5`) is supported
   consistently across parser, semantics, domain contracts, sampled checks and
   Lean `omega`, while variable-times-variable products are rejected
   fail-closed.

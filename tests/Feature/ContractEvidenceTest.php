@@ -914,7 +914,7 @@ it('evaluates result-call postconditions without invoking the method again for t
     expect($wrong->status)->toBe(VerificationOutcomeStatus::Refuted);
     expect($wrong->details['failure']['kind'])->toBe('postcondition');
     expect($wrong->details['failure']['result'])->toBe('8');
-    expect($wrong->details['failure']['clause'])->toBe('(sub($a, $b) === ($a - $b))');
+    expect($wrong->details['failure']['clause'])->toBe('($this->sub($a, $b) === ($a - $b))');
     expect($calls)->toBe(1);
 });
 

@@ -6,12 +6,18 @@ namespace Pest\Formal\Contract;
 
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 
 /**
  * Shared validation of contract call notation. Attributes are parsed by the
  * symbolic parser, while domain contracts are resolved from PHP attribute AST
  * nodes; both use this helper so diagnostics and accepted syntax agree.
+ *
+ * Conditions use ordinary PHP expressions. A contract method is called as
+ * `$this->method(...)` for an instance method or `self::method(...)` for a
+ * static method. Bare function calls and calls on other receivers or names are
+ * refused.
  *
  * @internal
  */
@@ -25,69 +31,168 @@ final class ContractCallNotation
         ContractClauseKind $kind,
         string $methodName,
         array $parameterNames,
+        bool $methodIsStatic = false,
     ): ?string {
-        $calledName = self::calledName($call);
-
         if ($kind === ContractClauseKind::Requires) {
-            if ($calledName !== null) {
+            $description = self::callDescription($call);
+
+            return sprintf(
+                'Contract Requires for %s cannot call %s: there is no result yet. Calls are not allowed in Requires; only Ensures may call %s to denote the returned value.',
+                $methodName,
+                $description,
+                self::notation($methodName, $methodIsStatic),
+            );
+        }
+
+        if ($call instanceof Expr\FuncCall) {
+            if (! $call->name instanceof Name) {
+                return self::dynamicCallProblem($methodName, $methodIsStatic);
+            }
+
+            $calledName = $call->name->toString();
+            $suggestion = self::notation($methodName, $methodIsStatic);
+
+            if (strcasecmp($calledName, $methodName) === 0) {
                 return sprintf(
-                    'Contract Requires for %s cannot call %s(): there is no result yet. Only Ensures may call %s() to denote the returned value.',
+                    'Contract Ensures for %s cannot use bare call %s(): bare calls are always refused because the contract language has no functions of its own. Write %s instead; %s with its own parameters in order denotes the returned value without calling the method again.',
                     $methodName,
                     $calledName,
-                    $methodName,
+                    $suggestion,
+                    $suggestion,
                 );
             }
 
             return sprintf(
-                'Contract Requires for %s cannot call a dynamic callable: there is no result yet. Only Ensures may call %s() to denote the returned value.',
-                $methodName,
-                $methodName,
-            );
-        }
-
-        if ($calledName === null) {
-            return sprintf(
-                'Contract Ensures for %s cannot call a dynamic callable; only %s() with its own parameters in order denotes the returned value.',
-                $methodName,
-                $methodName,
-            );
-        }
-
-        if (! self::isOwnBareCall($call, $methodName)) {
-            return sprintf(
-                'Contract Ensures for %s cannot call %s(): the contract calls %s, the method is %s. Only %s() may be called; %s() with its own parameters in order denotes the returned value, and %s() with other arguments invokes the method again for sampled checks.',
+                'Contract Ensures for %s cannot call %s(): bare calls are always refused, and the contract calls %s, the method is %s. Only %s may be called; %s with its own parameters in order denotes the returned value, and %s with other arguments invokes the method again for sampled checks.',
                 $methodName,
                 $calledName,
                 $calledName,
                 $methodName,
-                $methodName,
-                $methodName,
-                $methodName,
+                $suggestion,
+                $suggestion,
+                $suggestion,
             );
         }
 
-        return null;
+        if ($call instanceof Expr\MethodCall) {
+            if (! $call->name instanceof Identifier) {
+                return self::dynamicCallProblem($methodName, $methodIsStatic);
+            }
+
+            $calledName = $call->name->toString();
+
+            if (! $call->var instanceof Expr\Variable || $call->var->name !== 'this') {
+                $receiver = $call->var instanceof Expr\Variable && is_string($call->var->name)
+                    ? '$' . $call->var->name
+                    : 'that expression';
+
+                return sprintf(
+                    'Contract Ensures for %s cannot call %s->%s(): %sOnly %s may be called; calls are allowed only on $this for an instance method or self for a static method.',
+                    $methodName,
+                    $receiver,
+                    $calledName,
+                    self::renamedPrefix($calledName, $methodName),
+                    self::notation($methodName, $methodIsStatic),
+                );
+            }
+
+            if ($methodIsStatic) {
+                return sprintf(
+                    'Contract Ensures for %s cannot call $this->%s(): %s%s is a static method, so it must be called as %s, not on $this.',
+                    $methodName,
+                    $calledName,
+                    self::renamedPrefix($calledName, $methodName),
+                    $methodName,
+                    self::notation($methodName, true),
+                );
+            }
+
+            if (strcasecmp($calledName, $methodName) !== 0) {
+                return self::wrongNameProblem($calledName, $methodName, false);
+            }
+
+            return null;
+        }
+
+        if ($call instanceof Expr\StaticCall) {
+            if (! $call->class instanceof Name || ! $call->name instanceof Identifier) {
+                return self::dynamicCallProblem($methodName, $methodIsStatic);
+            }
+
+            $calledName = $call->name->toString();
+            $receiver = $call->class->toString();
+            $suggestion = self::notation($methodName, $methodIsStatic);
+
+            if (strcasecmp($receiver, 'self') !== 0) {
+                return sprintf(
+                    'Contract Ensures for %s cannot call %s::%s(): %sOnly %s may be called; calls are allowed only on $this for an instance method or self for a static method.',
+                    $methodName,
+                    $receiver,
+                    $calledName,
+                    self::renamedPrefix($calledName, $methodName),
+                    $suggestion,
+                );
+            }
+
+            if (! $methodIsStatic) {
+                return sprintf(
+                    'Contract Ensures for %s cannot call self::%s(): %s%s is an instance method, so it must be called as %s, not with self::.',
+                    $methodName,
+                    $calledName,
+                    self::renamedPrefix($calledName, $methodName),
+                    $methodName,
+                    $suggestion,
+                );
+            }
+
+            if (strcasecmp($calledName, $methodName) !== 0) {
+                return self::wrongNameProblem($calledName, $methodName, true);
+            }
+
+            return null;
+        }
+
+        return sprintf(
+            'Contract Ensures for %s cannot call %s; only %s may be called, as %s. Constructors, nullsafe calls, dynamic callables and other calls are not supported.',
+            $methodName,
+            self::callDescription($call),
+            $methodName,
+            self::notation($methodName, $methodIsStatic),
+        );
     }
 
     /**
      * Whether the call is the canonical result notation: the contract method
-     * itself called with its own parameters in their declared order.
+     * itself called on the matching receiver with its own parameters in their
+     * declared order.
      *
      * @param  list<string>  $parameterNames
      */
-    public static function isCanonicalResultCall(Expr\CallLike $call, string $methodName, array $parameterNames): bool
-    {
-        return self::isOwnBareCall($call, $methodName)
+    public static function isCanonicalResultCall(
+        Expr\CallLike $call,
+        string $methodName,
+        array $parameterNames,
+        bool $methodIsStatic = false,
+    ): bool {
+        return self::isOwnMethodCall($call, $methodName, $methodIsStatic)
             && self::hasOwnParametersInOrder($call, $parameterNames);
     }
 
-    private static function isOwnBareCall(Expr\CallLike $call, string $methodName): bool
+    private static function isOwnMethodCall(Expr\CallLike $call, string $methodName, bool $methodIsStatic): bool
     {
-        if (! $call instanceof Expr\FuncCall || ! $call->name instanceof Name) {
-            return false;
+        if ($methodIsStatic) {
+            return $call instanceof Expr\StaticCall
+                && $call->class instanceof Name
+                && strcasecmp($call->class->toString(), 'self') === 0
+                && $call->name instanceof Identifier
+                && strcasecmp($call->name->toString(), $methodName) === 0;
         }
 
-        return strcasecmp($call->name->toString(), $methodName) === 0;
+        return $call instanceof Expr\MethodCall
+            && $call->var instanceof Expr\Variable
+            && $call->var->name === 'this'
+            && $call->name instanceof Identifier
+            && strcasecmp($call->name->toString(), $methodName) === 0;
     }
 
     /**
@@ -116,32 +221,82 @@ final class ContractCallNotation
         return true;
     }
 
-    private static function calledName(Expr\CallLike $call): ?string
+    private static function wrongNameProblem(string $calledName, string $methodName, bool $methodIsStatic): string
+    {
+        $suggestion = self::notation($methodName, $methodIsStatic);
+
+        return sprintf(
+            'Contract Ensures for %s cannot call %s: the contract calls %s, the method is %s. Only %s may be called; %s with its own parameters in order denotes the returned value, and %s with other arguments invokes the method again for sampled checks.',
+            $methodName,
+            $calledName,
+            $calledName,
+            $methodName,
+            $suggestion,
+            $suggestion,
+            $suggestion,
+        );
+    }
+
+    private static function renamedPrefix(string $calledName, string $methodName): string
+    {
+        if (strcasecmp($calledName, $methodName) === 0) {
+            return '';
+        }
+
+        return sprintf('the contract calls %s, the method is %s. ', $calledName, $methodName);
+    }
+
+    private static function dynamicCallProblem(string $methodName, bool $methodIsStatic): string
+    {
+        $suggestion = self::notation($methodName, $methodIsStatic);
+
+        return sprintf(
+            'Contract Ensures for %s cannot make a dynamic call; only %s may be called, as %s.',
+            $methodName,
+            $methodName,
+            $suggestion,
+        );
+    }
+
+    private static function notation(string $methodName, bool $methodIsStatic): string
+    {
+        return $methodIsStatic
+            ? "self::{$methodName}(...)"
+            : "\$this->{$methodName}(...)";
+    }
+
+    private static function callDescription(Expr\CallLike $call): string
     {
         if ($call instanceof Expr\FuncCall) {
-            return $call->name instanceof Name ? $call->name->toString() : null;
+            return $call->name instanceof Name ? $call->name->toString() . '()' : 'a dynamic callable';
         }
 
         if ($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall) {
-            return $call->name instanceof \PhpParser\Node\Identifier
-                ? $call->name->toString()
-                : null;
+            if (! $call->name instanceof Identifier) {
+                return 'a dynamic method call';
+            }
+
+            $receiver = $call->var instanceof Expr\Variable && is_string($call->var->name)
+                ? '$' . $call->var->name
+                : 'this expression';
+
+            return $receiver . '->' . $call->name->toString() . '()';
         }
 
         if ($call instanceof Expr\StaticCall) {
-            if (! $call->name instanceof \PhpParser\Node\Identifier) {
-                return null;
+            if (! $call->name instanceof Identifier) {
+                return 'a dynamic static call';
             }
 
-            return $call->class instanceof Name
-                ? $call->class->toString() . '::' . $call->name->toString()
-                : $call->name->toString();
+            $class = $call->class instanceof Name ? $call->class->toString() : 'dynamic class';
+
+            return $class . '::' . $call->name->toString() . '()';
         }
 
         if ($call instanceof Expr\New_ && $call->class instanceof Name) {
-            return 'new ' . $call->class->toString();
+            return 'new ' . $call->class->toString() . '()';
         }
 
-        return null;
+        return 'this call';
     }
 }

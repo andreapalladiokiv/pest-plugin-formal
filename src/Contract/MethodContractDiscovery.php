@@ -65,6 +65,7 @@ final class MethodContractDiscovery
             methodName: $source->methodName,
             parameters: $parameterBindings,
             resultType: $result->type,
+            isStatic: $located->methodNode->isStatic(),
             resultEnumClass: $result->enumClass,
             resultValueObjectClass: $result->valueObjectClass,
             mappings: $mappings,
@@ -75,6 +76,7 @@ final class MethodContractDiscovery
             methodName: $source->methodName,
             parameters: $parameterBindings,
             resultType: $result->type,
+            isStatic: $located->methodNode->isStatic(),
             resultEnumClass: $result->enumClass,
             resultValueObjectClass: $result->valueObjectClass,
             mappings: $mappings,
@@ -134,6 +136,7 @@ final class MethodContractDiscovery
             requires: $requires,
             ensures: $ensures,
             sources: $sources,
+            methodIsStatic: $located->methodNode->isStatic(),
         );
     }
 

@@ -12,8 +12,8 @@ require_once __DIR__ . '/PositiveTraitContract.php';
 final class MoneyLedger
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('subtractSameCurrency($left, $right)->currency === $left->currency')]
+    #[Ensures('$this->subtractSameCurrency($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtractSameCurrency($left, $right)->currency === $left->currency')]
     public function subtractSameCurrency(Money $left, Money $right): Money
     {
         if ($left->currency !== $right->currency) {
@@ -24,6 +24,17 @@ final class MoneyLedger
     }
 }
 
+
+final class StaticMoneyLedger
+{
+    #[Requires('$left->currency === $right->currency')]
+    #[Ensures('self::subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('self::subtract($left, $right)->currency === $left->currency')]
+    public static function subtract(Money $left, Money $right): Money
+    {
+        return new Money($left->minorUnits - $right->minorUnits, $left->currency);
+    }
+}
 
 final class LowercaseAttributeMoneyContract
 {
@@ -42,8 +53,8 @@ final class TraitContractConsumer
 final class ResultParameterMoneyLedger
 {
     #[Requires('$result->currency === $right->currency')]
-    #[Ensures('sub($result, $right)->minorUnits === $result->minorUnits - $right->minorUnits')]
-    #[Ensures('sub($result, $right)->currency === $result->currency')]
+    #[Ensures('$this->sub($result, $right)->minorUnits === $result->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->sub($result, $right)->currency === $result->currency')]
     public function sub(Money $result, Money $right): Money
     {
         if ($result->currency !== $right->currency) {
@@ -58,7 +69,7 @@ final class ResultParameterMoneyLedger
 final class ExtraArgumentDomainContract
 {
     #[Requires('0 <= $a')]
-    #[Ensures('sum($a, $b) === sum($b, $a)')]
+    #[Ensures('$this->sum($a, $b) === $this->sum($b, $a)')]
     public function sum(int $a, int $b): int
     {
         return $a + $b;

@@ -167,9 +167,11 @@ in [docs/witnesses.md](docs/witnesses.md).
 
 Method contracts can be declared with Pest closures or optional PHP
 `Requires`/`Ensures` attributes and share one source-spanned representation:
-postconditions name the returned value by calling the method itself with its
-own parameters in order (`sub($a, $b)`), Pest `Ensures` closures take the result
-as their first parameter under any unused name, and `$result` is not reserved.
+conditions are ordinary PHP expressions and postconditions name the returned
+value by calling the method itself with its own parameters in order
+(`$this->sub($a, $b)`, or `self::sub($a, $b)` for a static method), Pest
+`Ensures` closures take the result as their first parameter under any unused
+name, and `$result` is not reserved.
 `checkContract()` generates inputs satisfying `Requires`, calls the real
 method, checks `Ensures` on its result and shrinks failures. See
 [Contracts in attributes](#contracts-in-attributes),
@@ -232,7 +234,7 @@ use Pest\Formal\Contract\Requires;
 final class Subtraction
 {
     #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -285,25 +287,35 @@ What can be done with the attributes depends on the method's types:
 
 | | `int`, `bool`, enums | Also mapped value objects |
 | --- | --- | --- |
+| Write conditions as PHP expressions (`$this->m(...)` / `self::m(...)`, no bare calls) | yes | yes |
 | Check names, fields, enum cases and types in conditions: `domainContract()` or the PHPStan rule | yes | yes |
 | Run the method on samples: `sampledPhpCheck()` / `checkContract()` | yes | yes, with an explicit `ValueObjectMapping` |
 | Check `Requires` implies `Ensures` with Lean: `modelProof()` | yes where `Ensures` is result-independent and has no extra calls; reports `specification_consistent`, never a method proof | no |
 | Prove that the method body keeps the contract | no | no |
 
-- **Conditions** are single-quoted strings with `===`, `!==`, `<`, `<=`, `>`,
-  `>=`, `+`, `-`, `&&`, `match` over an enum, and `*` by an integer literal.
-  `||`, `!`, `/`, variable-times-variable `*` and strings are rejected. The
-  method itself may be called with its own parameters in order to name the
-  returned value (`sub($a, $b)`); calls in `Requires` are refused. In
-  `Ensures`, additional calls with other arguments (for example
-  `add($a, $b) === add($b, $a)` or `fee($a) <= fee($a + 1)`) run the method
-  again and show every call on failure; inputs whose call arguments violate
-  `Requires` are discarded and counted. `modelProof()` refuses such calls.
-- **`$result` is not reserved**: a method may have a parameter named `$result`,
-  and `$result` in a condition means only that parameter. Pest `Ensures`
-  closures take the result as their first parameter under any name the method
-  does not use: `fn ($out, $a, $b) => $out === $a - $b`. Unknown names are still
-  rejected.
+- **Conditions are ordinary PHP expressions** written as single-quoted strings
+  with `===`, `!==`, `<`, `<=`, `>`, `>=`, `+`, `-`, `&&`, `match` over an enum,
+  and `*` by an integer literal. `||`, `!`, `/`, variable-times-variable `*`
+  and strings are rejected. **Bare calls `word(...)` are always refused**
+  (including `count(...)` and `sub(...)`); a bare call of the contract method
+  suggests `$this->sub(...)` (or `self::sub(...)` for a static method). Only
+  the contract method itself may be called, and only on `$this` for an instance
+  method or `self` for a static method; another name or receiver is refused,
+  and a renamed method diagnostic gives both names (`the contract calls sub,
+  the method is subtract`). The method called with its own parameters in
+  declared order names the returned value (`$this->sub($a, $b)` or
+  `self::sub($a, $b)`) and is not called again; calls in `Requires` are
+  refused because there is no result yet. In `Ensures`, additional calls with
+  other arguments (for example `$this->add($a, $b) === $this->add($b, $a)` or
+  `$this->fee($a) <= $this->fee($a + 1)`) run the method again and show every
+  call on failure; inputs whose call arguments violate `Requires` are
+  discarded and counted. `modelProof()` refuses such calls.
+- **`$result` is not reserved**: contracts add no names of their own, because
+  any word may be a PHP function, a framework or project name, and `$result`
+  may itself be a method parameter. `$result` in a condition means only that
+  parameter. Pest `Ensures` closures take the result as their first parameter
+  under any name the method does not use: `fn ($out, $a, $b) => $out === $a - $b`.
+  Unknown names are still rejected.
 - **Value objects** are mapped field by field. A mapping can construct objects
   through the constructor or a named/closure factory, support nested value
   objects and enum fields, and name an accessor method per field so classes

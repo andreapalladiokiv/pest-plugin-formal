@@ -51,6 +51,10 @@ it('validates the passing Money domain contract through the shared Pest adapter'
 
     $asserted = $validator->assertValid(MoneyLedger::class, 'subtractSameCurrency');
     expect($asserted->isValid())->toBeTrue();
+
+    $static = $validator->validate(\PestFormalFixture\Domain\StaticMoneyLedger::class, 'subtract');
+    expect($static->isValid())->toBeTrue($static->describe());
+    expect($static->clauseCount)->toBe(3);
 });
 
 it('validates contract attributes whose namespace or member names use different case', function (): void {

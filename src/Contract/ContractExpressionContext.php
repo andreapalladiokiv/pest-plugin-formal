@@ -27,6 +27,7 @@ final readonly class ContractExpressionContext
         public string $methodName,
         public array $parameters,
         public ExpressionType $resultType,
+        public bool $isStatic = false,
         public ?string $resultEnumClass = null,
         public ?string $resultValueObjectClass = null,
         public ?ValueObjectMappingRegistry $mappings = null,
@@ -50,6 +51,7 @@ final readonly class ContractExpressionContext
         return new ResultExpression(
             methodName: $this->methodName,
             arguments: $this->parameterNames(),
+            static: $this->isStatic,
             type: $this->resultType,
             enumClass: $this->resultEnumClass,
             span: $span,

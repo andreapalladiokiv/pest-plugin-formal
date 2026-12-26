@@ -134,7 +134,7 @@ findings were found and fixed in code:
    `proven` method evidence; a postcondition that did not constrain the method
    result (for example `0 <= $b` already assumed by `Requires`) was reported
    as successful even for a method that always throws, while a real
-   postcondition such as `sub($a, $b) === $a - $b` could not be proved with a
+   postcondition such as `$this->sub($a, $b) === $a - $b` could not be proved with a
    free result binding.
    `modelProof()` now reports at most `specification_consistent`
    (`details.claim = specification_consistency`, `details.methodVerified =

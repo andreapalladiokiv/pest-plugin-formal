@@ -10,7 +10,7 @@ use Pest\Formal\Contract\Requires;
 final class SubtractionAttributes
 {
     #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -20,7 +20,7 @@ final class SubtractionAttributes
 final class ConflictingSubtraction
 {
     #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -38,7 +38,7 @@ final class NoAttributes
 final class BooleanContract
 {
     #[Requires('$flag')]
-    #[Ensures('copyFlag($flag) && $flag')]
+    #[Ensures('$this->copyFlag($flag) && $flag')]
     public function copyFlag(bool $flag): bool
     {
         return $flag;
@@ -56,7 +56,7 @@ final class UnsupportedType
 final class ReservedResult
 {
     #[Requires('0 <= $result')]
-    #[Ensures('sub($result) === $result')]
+    #[Ensures('$this->sub($result) === $result')]
     public function sub(int $result): int
     {
         return $result;
@@ -65,7 +65,7 @@ final class ReservedResult
 
 final class UnknownAttributeReference
 {
-    #[Ensures('sub($a, $b) === $missing')]
+    #[Ensures('$this->sub($a, $b) === $missing')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -85,7 +85,7 @@ final class ResultParameterIndependentContract
 
 final class ForeignCallContract
 {
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function subtract(int $a, int $b): int
     {
         return $a - $b;
@@ -103,7 +103,7 @@ final class CountCallContract
 
 final class RequiresCallContract
 {
-    #[Requires('sub($a, $b) === $a - $b')]
+    #[Requires('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -112,7 +112,7 @@ final class RequiresCallContract
 
 final class OtherArgumentsContract
 {
-    #[Ensures('sub($b, $a) === $a - $b')]
+    #[Ensures('$this->sub($b, $a) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -121,7 +121,7 @@ final class OtherArgumentsContract
 
 final class MissingArgumentCallContract
 {
-    #[Ensures('sub($a) === $a')]
+    #[Ensures('$this->sub($a) === $a')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -141,7 +141,7 @@ final class DuplicateSubtractionAttributes
 {
     #[Requires('0 <= $b')]
     #[Requires('0 <= $b')]
-    #[Ensures('sub($a, $b) === $a - $b')]
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
     public function sub(int $a, int $b): int
     {
         return $a - $b;
@@ -180,7 +180,7 @@ final class Broken
 
 final class NestedCallContract
 {
-    #[Ensures('normalize(normalize($x)) === normalize($x)')]
+    #[Ensures('$this->normalize($this->normalize($x)) === $this->normalize($x)')]
     public function normalize(int $x): int
     {
         return $x < 0 ? -$x : $x;
@@ -189,9 +189,73 @@ final class NestedCallContract
 
 final class WrongArgumentTypeContract
 {
-    #[Ensures('sub($a, $a) === $a')]
+    #[Ensures('$this->sub($a, $a) === $a')]
     public function sub(int $a, bool $b): int
     {
         return $a;
+    }
+}
+
+final class BareCallContract
+{
+    #[Ensures('sub($a, $b) === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class WrongReceiverContract
+{
+    #[Ensures('$other->sub($a, $b) === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class StaticSubtractionContract
+{
+    #[Requires('0 <= $b')]
+    #[Ensures('self::sub($a, $b) === $a - $b')]
+    public static function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class StaticInstanceReceiverContract
+{
+    #[Ensures('$this->sub($a, $b) === $a - $b')]
+    public static function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class InstanceSelfReceiverContract
+{
+    #[Ensures('self::sub($a, $b) === $a - $b')]
+    public function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class StaticBareCallContract
+{
+    #[Ensures('sub($a, $b) === $a - $b')]
+    public static function sub(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+
+final class WrongReceiverForeignCallContract
+{
+    #[Ensures('$other->sub($a, $b) === $a - $b')]
+    public function subtract(int $a, int $b): int
+    {
+        return $a - $b;
     }
 }

@@ -33,6 +33,7 @@ final readonly class MethodCallExpression implements Expression
         ?string $enumClass = null,
         public ?SourceSpan $span = null,
         ?string $valueObjectClass = null,
+        public bool $static = false,
     ) {
         if (trim($methodName) === '') {
             throw new InvalidArgumentException('Method call name must not be empty.');
@@ -89,7 +90,9 @@ final readonly class MethodCallExpression implements Expression
 
     public function formatDeclaration(): string
     {
-        return $this->methodName . '(' . implode(', ', array_map(
+        $receiver = $this->static ? 'self::' : '$this->';
+
+        return $receiver . $this->methodName . '(' . implode(', ', array_map(
             static fn(Expression $argument): string => self::formatArgument($argument),
             $this->arguments,
         )) . ')';

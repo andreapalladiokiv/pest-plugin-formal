@@ -14,10 +14,12 @@ use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\ResultExpression;
 use Pest\Formal\Expression\VariableReference;
 use Pest\Formal\Tests\Support\Tools;
+use PestFormalFixture\Contracts\BareCallContract;
 use PestFormalFixture\Contracts\BooleanContract;
 use PestFormalFixture\Contracts\ConflictingSubtraction;
 use PestFormalFixture\Contracts\CountCallContract;
 use PestFormalFixture\Contracts\ForeignCallContract;
+use PestFormalFixture\Contracts\InstanceSelfReceiverContract;
 use PestFormalFixture\Contracts\MissingArgumentCallContract;
 use PestFormalFixture\Contracts\OtherArgumentsContract;
 use PestFormalFixture\Contracts\RequiresCallContract;
@@ -30,7 +32,12 @@ use PestFormalFixture\Contracts\SubtractionAttributes;
 use PestFormalFixture\Contracts\UnknownAttributeReference;
 use PestFormalFixture\Contracts\UnsupportedType;
 use PestFormalFixture\Contracts\NestedCallContract;
+use PestFormalFixture\Contracts\StaticBareCallContract;
+use PestFormalFixture\Contracts\StaticInstanceReceiverContract;
+use PestFormalFixture\Contracts\StaticSubtractionContract;
 use PestFormalFixture\Contracts\WrongArgumentTypeContract;
+use PestFormalFixture\Contracts\WrongReceiverContract;
+use PestFormalFixture\Contracts\WrongReceiverForeignCallContract;
 use PestFormalFixture\Contracts\EnumToggle;
 use PestFormalFixture\Contracts\Mode;
 
@@ -97,11 +104,11 @@ it('discovers attributes and resolves parameters and result calls with source sp
     expect($contract->requires[0]->format())->toBe('(0 <= $b)');
     expect($contract->requires[0]->span->file)->toBe(contractFixtureFile());
     expect($contract->requires[0]->span->startLine)->toBe($contract->source->span->startLine);
-    expect($contract->ensures[0]->format())->toBe('(sub($a, $b) === ($a - $b))');
+    expect($contract->ensures[0]->format())->toBe('($this->sub($a, $b) === ($a - $b))');
     expect($contract->ensures[0]->expression)->toBeInstanceOf(BinaryExpression::class);
     $resultExpression = $contract->ensures[0]->expression instanceof BinaryExpression ? $contract->ensures[0]->expression->left : null;
     expect($resultExpression)->toBeInstanceOf(ResultExpression::class);
-    expect($resultExpression instanceof ResultExpression ? $resultExpression->formatDeclaration() : null)->toBe('sub($a, $b)');
+    expect($resultExpression instanceof ResultExpression ? $resultExpression->formatDeclaration() : null)->toBe('$this->sub($a, $b)');
     expect($contract->ensures[0]->span->startLine)->toBe($contract->source->span->startLine + 1);
 
     $references = contractVariableReferences($contract->ensures[0]->expression);
@@ -206,7 +213,7 @@ it('keeps attributes optional and supports the model-only contract path', functi
     expect($boolContract->parameters[0]->type)->toBe(ExpressionType::Boolean);
     expect($boolContract->result->type)->toBe(ExpressionType::Boolean);
     expect($boolContract->requires[0]->format())->toBe('$flag');
-    expect($boolContract->ensures[0]->format())->toBe('(copyFlag($flag) && $flag)');
+    expect($boolContract->ensures[0]->format())->toBe('($this->copyFlag($flag) && $flag)');
 
     $documentation = (string) file_get_contents(Tools::root() . '/docs/contracts.md');
     expect($documentation)->toContain('Requires');
@@ -240,7 +247,7 @@ it('allows a parameter named result and treats $result in conditions as that par
 
     expect($attribute->parameters[0]->name)->toBe('result');
     expect($attribute->requires[0]->format())->toBe('(0 <= $result)');
-    expect($attribute->ensures[0]->format())->toBe('(sub($result) === $result)');
+    expect($attribute->ensures[0]->format())->toBe('($this->sub($result) === $result)');
     expect($attribute->ensures[0]->canonical())->toBe('(=== result:integer var:result:integer)');
 
     ContractRegistry::resetDefault();
@@ -269,7 +276,7 @@ it('uses the Ensures closure first parameter as the result under any unused name
         $discovered = $closure->discover();
 
         expect($discovered->fingerprint())->toBe($attribute->fingerprint(), $name);
-        expect($discovered->ensures[0]->format())->toBe('(sub($a, $b) === ($a - $b))');
+        expect($discovered->ensures[0]->format())->toBe('($this->sub($a, $b) === ($a - $b))');
     }
 });
 
@@ -312,24 +319,67 @@ it('refuses calls in Requires and Ensures with foreign names or malformed argume
     }
 })->with([
     'rename diagnostic gives both names' => [ForeignCallContract::class, 'subtract', 'the contract calls sub, the method is subtract'],
-    'PHP function call refused' => [CountCallContract::class, 'sub', 'cannot call count()'],
+    'PHP function call refused' => [CountCallContract::class, 'sub', 'cannot call count(): bare calls are always refused'],
+    'bare call refused with suggestion' => [BareCallContract::class, 'sub', 'Write $this->sub(...) instead'],
+    'static bare call suggests self notation' => [StaticBareCallContract::class, 'sub', 'Write self::sub(...) instead'],
+    'wrong receiver refused' => [WrongReceiverContract::class, 'sub', 'calls are allowed only on $this'],
+    'wrong receiver foreign method gives both names' => [WrongReceiverForeignCallContract::class, 'subtract', 'the contract calls sub, the method is subtract'],
+    'static method on this receiver refused' => [StaticInstanceReceiverContract::class, 'sub', 'must be called as self::sub(...)'],
+    'instance method on self receiver refused' => [InstanceSelfReceiverContract::class, 'sub', 'must be called as $this->sub(...)'],
     'requires call refused' => [RequiresCallContract::class, 'sub', 'there is no result yet'],
     'missing argument refused' => [MissingArgumentCallContract::class, 'sub', 'with 1 argument(s), but sub() expects 2'],
     'wrong argument type refused' => [WrongArgumentTypeContract::class, 'sub', 'Argument 2 of sub() call must have type boolean; got integer'],
 ]);
 
+it('accepts static self-call result notation and refuses the instance receiver', function (): void {
+    $contract = (new MethodContractDiscovery())->discover(StaticSubtractionContract::class, 'sub');
+
+    expect($contract->ensures[0]->format())->toBe('(self::sub($a, $b) === ($a - $b))');
+    $left = $contract->ensures[0]->expression instanceof BinaryExpression ? $contract->ensures[0]->expression->left : null;
+    expect($left)->toBeInstanceOf(ResultExpression::class);
+    expect($left instanceof ResultExpression ? $left->formatDeclaration() : null)->toBe('self::sub($a, $b)');
+
+    ContractRegistry::resetDefault();
+    $closure = contract(StaticSubtractionContract::class, 'sub')
+        ->requires(fn($a, $b) => 0 <= $b)
+        ->ensures(fn($r, $a, $b) => $r === $a - $b)
+        ->discover();
+    expect($closure->fingerprint())->toBe($contract->fingerprint());
+});
+
+it('refuses bare calls to the contract method and foreign bare calls in closures and attributes', function (): void {
+    ContractRegistry::resetDefault();
+
+    try {
+        contract(SubtractionAttributes::class, 'sub')
+            ->ensures(fn($r, $a, $b) => $r === sub($a, $b))
+            ->discover();
+        $this->fail('Expected a parse exception.');
+    } catch (ParseException $exception) {
+        expect($exception->getMessage())->toContain('bare calls are always refused')
+            ->toContain('Write $this->sub(...) instead');
+    }
+
+    ContractRegistry::resetDefault();
+    $closure = contract(SubtractionAttributes::class, 'sub')
+        ->requires(fn($a, $b) => 0 <= $b)
+        ->ensures(fn($r, $a, $b) => $this->sub($a, $b) === $a - $b)
+        ->discover();
+    expect($closure->ensures[0]->format())->toBe('($this->sub($a, $b) === ($a - $b))');
+});
+
 it('accepts other-argument Ensures calls, nested calls and closure equivalence', function (): void {
     $reordered = (new MethodContractDiscovery())->discover(OtherArgumentsContract::class, 'sub');
     $expression = $reordered->ensures[0]->expression;
 
-    expect($reordered->ensures[0]->format())->toBe('(sub($b, $a) === ($a - $b))');
+    expect($reordered->ensures[0]->format())->toBe('($this->sub($b, $a) === ($a - $b))');
     expect($expression)->toBeInstanceOf(BinaryExpression::class);
     expect($expression instanceof BinaryExpression ? $expression->left : null)
         ->toBeInstanceOf(\Pest\Formal\Expression\MethodCallExpression::class);
 
     $nested = (new MethodContractDiscovery())->discover(NestedCallContract::class, 'normalize');
     $nestedExpression = $nested->ensures[0]->expression;
-    expect($nested->ensures[0]->format())->toBe('(normalize(normalize($x)) === normalize($x))');
+    expect($nested->ensures[0]->format())->toBe('($this->normalize($this->normalize($x)) === $this->normalize($x))');
     expect($nestedExpression)->toBeInstanceOf(BinaryExpression::class);
     $outer = $nestedExpression instanceof BinaryExpression ? $nestedExpression->left : null;
     $right = $nestedExpression instanceof BinaryExpression ? $nestedExpression->right : null;
@@ -340,7 +390,7 @@ it('accepts other-argument Ensures calls, nested calls and closure equivalence',
 
     ContractRegistry::resetDefault();
     $closure = contract(NestedCallContract::class, 'normalize')
-        ->ensures(fn($r, $x) => normalize(normalize($x)) === $r)
+        ->ensures(fn($r, $x) => $this->normalize($this->normalize($x)) === $r)
         ->discover();
     expect($closure->fingerprint())->toBe($nested->fingerprint());
     expect($closure->ensures[0]->canonical())->toBe($nested->ensures[0]->canonical());
@@ -353,7 +403,7 @@ it('discovers enum parameter and result types with strict case identity', functi
     expect($contract->parameters[0]->enumClass)->toBe(Mode::class);
     expect($contract->result->type)->toBe(ExpressionType::Enum);
     expect($contract->result->enumClass)->toBe(Mode::class);
-    expect($contract->ensures[0]->format())->toBe('(toggle($mode) !== $mode)');
+    expect($contract->ensures[0]->format())->toBe('($this->toggle($mode) !== $mode)');
     expect($contract->fingerprint())->toMatch('/^[0-9a-f]{64}$/');
 
     ContractRegistry::resetDefault();
@@ -361,7 +411,7 @@ it('discovers enum parameter and result types with strict case identity', functi
         ->ensures(fn($r, $mode) => $r !== $mode)
         ->discover();
     expect($closure->fingerprint())->toBe($contract->fingerprint());
-    expect($closure->ensures[0]->format())->toBe('(toggle($mode) !== $mode)');
+    expect($closure->ensures[0]->format())->toBe('($this->toggle($mode) !== $mode)');
 });
 
 it('refuses a method call inside a Requires closure with the same clear diagnostic', function (): void {
@@ -369,11 +419,11 @@ it('refuses a method call inside a Requires closure with the same clear diagnost
 
     try {
         contract(SubtractionAttributes::class, 'sub')
-            ->requires(fn($a, $b) => sub($a, $b) >= 0)
+            ->requires(fn($a, $b) => $this->sub($a, $b) >= 0)
             ->discover();
         $this->fail('Expected a parse exception.');
     } catch (ParseException $exception) {
-        expect($exception->getMessage())->toContain('Contract Requires for sub cannot call sub()')
+        expect($exception->getMessage())->toContain('Contract Requires for sub cannot call $this->sub()')
             ->toContain('there is no result yet');
     }
 });

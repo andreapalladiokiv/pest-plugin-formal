@@ -15,7 +15,7 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   returning explicitly mapped immutable value objects can now be checked by
   running the real PHP method, with conditions reading mapped fields of
   parameters and results (including nested value objects, enum fields and
-  `subtract($left, $right)->minorUnits` result-call field notation). Objects
+  `$this->subtract($left, $right)->minorUnits` result-call field notation). Objects
   are built from generated field values through the constructor or a mapping
   factory (`ValueObjectMappingBuilder::factory(string|Closure)`); mappings can
   name accessor methods per field (`field(..., accessor: 'getter')`,
@@ -29,7 +29,7 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   `ContractEvidenceReporter` accept an optional `ValueObjectMappingRegistry`;
   `checkContract()`/`ContractCheckDefinition`/`PendingContractCheck` expose
   `mapping()`/`mappings()` and named `mappings:`. `modelProof()` fails closed
-  for value-object conditions. Constant literal multiplication (`fee($x) * 100
+  for value-object conditions. Constant literal multiplication (`$this->fee($x) * 100
   <= $x * 5`) is supported consistently by the parser, `DeclaredSemantics`,
   domain contract resolver, bounded search, `checkContract()` and Lean
   obligations (`omega` linear arithmetic), while variable-times-variable
@@ -39,21 +39,25 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   not.
 - Method contract postconditions now name the returned value by calling the
   contract method itself with its own parameters in order
-  (`#[Ensures('sub($a, $b) === $a - $b')]`); the call denotes the result
-  symbolically and does not invoke the method again. Only the contract method
-  may be called (other names such as `count` are refused with a diagnostic
-  naming both the called name and the method), calls in `Requires` are refused,
+  (`#[Ensures('$this->sub($a, $b) === $a - $b')]`, or `self::sub($a, $b)` for a
+  static method); the call denotes the result symbolically and does not invoke
+  the method again. Conditions are ordinary PHP expressions: every bare call
+  (including `sub(...)` and `count(...)`) is refused, only the contract method
+  may be called on `$this` (instance) or `self` (static), other names or
+  receivers are refused with a diagnostic naming both the called name and the
+  method, and a bare call of the method suggests `$this->sub(...)`/`self::sub(...)`;
+  calls in `Requires` are refused,
   and `$result` is no longer reserved: a method may have a parameter `$result`,
   which `$result` in conditions refers to. Pest `Ensures` closures take the
   result as their first parameter under any name the method does not use
   (`fn ($r, $a, $b) => $r === $a - $b`) and reject unknown names; attribute and
   closure contracts canonicalize to the same fingerprint. Domain contracts use
   the same notation including field access on call results
-  (`subtractSameCurrency($left, $right)->minorUnits`), and model-proof
+  (`$this->subtractSameCurrency($left, $right)->minorUnits`), and model-proof
   result-dependent postconditions continue to fail closed as `unsupported`.
-  `Ensures` may call the method with other arguments (`add($a, $b) ===
-  add($b, $a)`, nested `normalize(normalize($x)) === normalize($x)`,
-  `fee($a) <= fee($a + 1)`); those calls run the method again in sampled PHP
+  `Ensures` may call the method with other arguments (`$this->add($a, $b) ===
+  $this->add($b, $a)`, nested `$this->normalize($this->normalize($x)) === $this->normalize($x)`,
+  `$this->fee($a) <= $this->fee($a + 1)`); those calls run the method again in sampled PHP
   checks, show arguments/result of every canonical and extra call on failure,
   discard inputs whose call arguments violate `Requires` (counted and shown),
   are validated with arity/type checks by domain contracts, and are refused by

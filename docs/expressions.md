@@ -8,7 +8,7 @@ supports:
 - integer literals and Boolean literals,
 - integer addition (`+`), subtraction (`-`) and multiplication by an integer
   literal constant (`*`; at least one operand must be an integer literal, e.g.
-  `fee($x) * 100 <= $x * 5`),
+  `$this->fee($x) * 100 <= $x * 5`),
 - integer comparisons (`<`, `<=`, `>`, `>=`, `===`, `!==`),
 - conjunction (`&&`).
 

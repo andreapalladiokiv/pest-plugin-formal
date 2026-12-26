@@ -24,8 +24,8 @@ final readonly class Money
 final class MoneyCalculator
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('subtract($left, $right)->currency === $left->currency')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->currency === $left->currency')]
     public function subtract(Money $left, Money $right): Money
     {
         return new Money($left->minorUnits - $right->minorUnits, $left->currency);
@@ -35,7 +35,7 @@ final class MoneyCalculator
 final class WrongMoneyCalculator
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
     public function subtract(Money $left, Money $right): Money
     {
         return new Money($left->minorUnits - $right->minorUnits + 1, $left->currency);
@@ -45,7 +45,7 @@ final class WrongMoneyCalculator
 final class ShrinkableMoneyCalculator
 {
     #[Requires('0 <= $left->minorUnits && $left->minorUnits <= 100 && 0 <= $right->minorUnits && $right->minorUnits <= 100 && $left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
     public function subtract(Money $left, Money $right): Money
     {
         $difference = $left->minorUnits - $right->minorUnits;
@@ -57,8 +57,8 @@ final class ShrinkableMoneyCalculator
 final class CurrencyRequiredMoneyCalculator
 {
     #[Requires('$left->currency === Currency::EUR')]
-    #[Ensures('swap($left)->currency === Currency::USD')]
-    #[Ensures('swap($left)->minorUnits === $left->minorUnits')]
+    #[Ensures('$this->swap($left)->currency === Currency::USD')]
+    #[Ensures('$this->swap($left)->minorUnits === $left->minorUnits')]
     public function swap(Money $left): Money
     {
         return new Money($left->minorUnits, Currency::USD);
@@ -80,7 +80,7 @@ final readonly class PositiveMoney
 final class PositiveMoneyAdder
 {
     #[Requires('$left->currency === $right->currency && -5 <= $left->minorUnits && $left->minorUnits <= 5 && -5 <= $right->minorUnits && $right->minorUnits <= 5')]
-    #[Ensures('add($left, $right)->minorUnits === $left->minorUnits + $right->minorUnits')]
+    #[Ensures('$this->add($left, $right)->minorUnits === $left->minorUnits + $right->minorUnits')]
     public function add(PositiveMoney $left, PositiveMoney $right): PositiveMoney
     {
         return new PositiveMoney($left->minorUnits + $right->minorUnits, $left->currency);
@@ -100,7 +100,7 @@ final readonly class OuterAmount
 final class NestedAmountCalculator
 {
     #[Requires('0 <= $outer->inner->value && $outer->inner->value <= 100')]
-    #[Ensures('bump($outer)->inner->value === $outer->inner->value')]
+    #[Ensures('$this->bump($outer)->inner->value === $outer->inner->value')]
     public function bump(OuterAmount $outer): OuterAmount
     {
         $value = $outer->inner->value;
@@ -135,8 +135,8 @@ final class HiddenMoney
 final class HiddenMoneyLedger
 {
     #[Requires('0 <= $left->minorUnits && $left->minorUnits <= 20 && 0 <= $right->minorUnits && $right->minorUnits <= 20 && $left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
-    #[Ensures('subtract($left, $right)->currency === $left->currency')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $left->minorUnits - $right->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->currency === $left->currency')]
     public function subtract(HiddenMoney $left, HiddenMoney $right): HiddenMoney
     {
         return HiddenMoney::of($left->amount() - $right->amount(), $left->currency());
@@ -146,7 +146,7 @@ final class HiddenMoneyLedger
 final class PercentageFee
 {
     #[Requires('0 <= $x && $x <= 1000')]
-    #[Ensures('fee($x) * 100 <= $x * 5')]
+    #[Ensures('$this->fee($x) * 100 <= $x * 5')]
     public function fee(int $x): int
     {
         return intdiv($x * 5, 100);
@@ -156,7 +156,7 @@ final class PercentageFee
 final class WrongPercentageFee
 {
     #[Requires('0 <= $x && $x <= 1000')]
-    #[Ensures('fee($x) * 100 <= $x * 5')]
+    #[Ensures('$this->fee($x) * 100 <= $x * 5')]
     public function fee(int $x): int
     {
         return $x * 10;
@@ -166,7 +166,7 @@ final class WrongPercentageFee
 final class NonLiteralMultiplicationContract
 {
     #[Requires('0 <= $a && $a <= 10')]
-    #[Ensures('product($a, $b) === $a * $b')]
+    #[Ensures('$this->product($a, $b) === $a * $b')]
     public function product(int $a, int $b): int
     {
         return $a * $b;
@@ -176,7 +176,7 @@ final class NonLiteralMultiplicationContract
 final class OtherCallMoneyCalculator
 {
     #[Requires('$left->currency === $right->currency')]
-    #[Ensures('subtract($left, $right)->minorUnits === subtract($right, $left)->minorUnits')]
+    #[Ensures('$this->subtract($left, $right)->minorUnits === $this->subtract($right, $left)->minorUnits')]
     public function subtract(Money $left, Money $right): Money
     {
         return new Money($left->minorUnits - $right->minorUnits, $left->currency);
@@ -186,8 +186,8 @@ final class OtherCallMoneyCalculator
 final class MoneyFactory
 {
     #[Requires('0 <= $minorUnits && $minorUnits <= 100')]
-    #[Ensures('mint($minorUnits)->currency === Currency::USD')]
-    #[Ensures('mint($minorUnits)->minorUnits === $minorUnits')]
+    #[Ensures('$this->mint($minorUnits)->currency === Currency::USD')]
+    #[Ensures('$this->mint($minorUnits)->minorUnits === $minorUnits')]
     public function mint(int $minorUnits): Money
     {
         return new Money($minorUnits, Currency::USD);
@@ -196,7 +196,7 @@ final class MoneyFactory
 
 final class MoneyInspection
 {
-    #[Ensures('minorUnits($money) === $money->minorUnits')]
+    #[Ensures('$this->minorUnits($money) === $money->minorUnits')]
     public function minorUnits(Money $money): int
     {
         return $money->minorUnits;
@@ -205,7 +205,7 @@ final class MoneyInspection
 
 final class CurrencyInspection
 {
-    #[Ensures('currency($money) === $money->currency')]
+    #[Ensures('$this->currency($money) === $money->currency')]
     public function currency(Money $money): Currency
     {
         return $money->currency;

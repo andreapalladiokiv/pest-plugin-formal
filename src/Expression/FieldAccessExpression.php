@@ -9,7 +9,7 @@ use Pest\Formal\Domain\FiniteEnum;
 
 /**
  * Reads one explicitly mapped field of a value-object expression, such as
- * `$left->currency` or `subtract($left, $right)->minorUnits`. Field access is
+ * `$left->currency` or `$this->subtract($left, $right)->minorUnits`. Field access is
  * structural over the mapping, never PHP object identity.
  *
  * @api

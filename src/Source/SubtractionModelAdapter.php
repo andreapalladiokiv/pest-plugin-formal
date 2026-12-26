@@ -20,7 +20,7 @@ use PhpParser\Node\Identifier;
 
 /**
  * Explicit adapter for the reviewed typed subtraction model:
- * requires `0 <= b`, ensures `sub($a, $b) === $a - $b`. It deliberately reads
+ * requires `0 <= b`, ensures `$this->sub($a, $b) === $a - $b`. It deliberately reads
  * the method signature and recorded source identity, never the method body.
  */
 final class SubtractionModelAdapter implements MethodModelAdapter
@@ -100,12 +100,14 @@ final class SubtractionModelAdapter implements MethodModelAdapter
             'sub',
             $parameterBindings,
             ExpressionType::Integer,
+            isStatic: $located->methodNode->isStatic(),
         );
         $ensuresContext = new ContractExpressionContext(
             ContractClauseKind::Ensures,
             'sub',
             $parameterBindings,
             ExpressionType::Integer,
+            isStatic: $located->methodNode->isStatic(),
         );
 
         $requiresClosure = fn($a, $b) => 0 <= $b;
@@ -120,6 +122,7 @@ final class SubtractionModelAdapter implements MethodModelAdapter
             requires: [$requires],
             ensures: [$ensures],
             sources: [ContractSource::ModelAdapter],
+            methodIsStatic: $located->methodNode->isStatic(),
         );
     }
 

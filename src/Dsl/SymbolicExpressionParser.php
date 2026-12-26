@@ -479,13 +479,13 @@ final class SymbolicExpressionParser
                 throw new ParseException($span, 'Function, method and constructor calls are not supported in symbolic properties.');
             }
 
-            $problem = ContractCallNotation::diagnose($node, $context->kind, $context->methodName, $context->parameterNames());
+            $problem = ContractCallNotation::diagnose($node, $context->kind, $context->methodName, $context->parameterNames(), $context->isStatic);
 
             if ($problem !== null) {
                 throw new ParseException($span, $problem);
             }
 
-            if (ContractCallNotation::isCanonicalResultCall($node, $context->methodName, $context->parameterNames())) {
+            if (ContractCallNotation::isCanonicalResultCall($node, $context->methodName, $context->parameterNames(), $context->isStatic)) {
                 return $context->resultExpression($span);
             }
 
@@ -605,8 +605,8 @@ final class SymbolicExpressionParser
         ContractExpressionContext $context,
         ?string $resultVariableName,
     ): MethodCallExpression {
-        if (! $node instanceof Expr\FuncCall) {
-            throw new ParseException($span, ContractCallNotation::diagnose($node, $context->kind, $context->methodName, $context->parameterNames()) ?? 'Unsupported contract method call.');
+        if (! $node instanceof Expr\MethodCall && ! $node instanceof Expr\StaticCall) {
+            throw new ParseException($span, 'Unsupported contract method call.');
         }
 
         $rawArgs = $node->getRawArgs();
@@ -681,6 +681,7 @@ final class SymbolicExpressionParser
             enumClass: $context->resultEnumClass,
             span: $span,
             valueObjectClass: $context->resultValueObjectClass,
+            static: $context->isStatic,
         );
     }
 
