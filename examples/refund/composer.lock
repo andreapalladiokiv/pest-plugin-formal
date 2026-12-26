@@ -2049,7 +2049,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "d519c4f94990a71185a552fe825ed5f36ab1ab03"
+                "reference": "467534ccc78a9f1c046279377f6793d8aae8b648"
             },
             "require": {
                 "nikic/php-parser": "^5.6",
@@ -2059,6 +2059,7 @@
                 "symfony/process": "^8.2"
             },
             "require-dev": {
+                "laravel/pint": "^1.33",
                 "phpstan/phpstan": "^2.4",
                 "phpstan/phpstan-strict-rules": "^2.1"
             },
@@ -2112,6 +2113,14 @@
                 ]
             },
             "scripts": {
+                "format": [
+                    "pint",
+                    "pint bin/pest-formal"
+                ],
+                "lint": [
+                    "pint --test",
+                    "pint --test bin/pest-formal"
+                ],
                 "test": [
                     "pest --colors=always"
                 ],
