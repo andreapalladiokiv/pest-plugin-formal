@@ -21,8 +21,8 @@ use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
 
 $root = dirname(__DIR__, 2);
-require_once $root.'/vendor/autoload.php';
-require_once __DIR__.'/Properties.php';
+require_once $root . '/vendor/autoload.php';
+require_once __DIR__ . '/Properties.php';
 
 use function PestFormalFixture\ProofAudit\unsupportedBooleanNegation;
 use function PestFormalFixture\ProofAudit\unsupportedFunctionCall;
@@ -76,7 +76,7 @@ function auditCopy(string $source, string $destination): void
 
     foreach ($items as $item) {
         $relative = substr($item->getPathname(), strlen($source) + 1);
-        $target = $destination.'/'.$relative;
+        $target = $destination . '/' . $relative;
 
         if ($item->isDir()) {
             if (! is_dir($target)) {
@@ -84,7 +84,7 @@ function auditCopy(string $source, string $destination): void
             }
         } else {
             if (! is_dir(dirname($target)) && ! mkdir(dirname($target), 0o777, true) && ! is_dir(dirname($target))) {
-                throw new RuntimeException('Unable to create '.dirname($target));
+                throw new RuntimeException('Unable to create ' . dirname($target));
             }
 
             copy($item->getPathname(), $target);
@@ -92,13 +92,13 @@ function auditCopy(string $source, string $destination): void
     }
 }
 
-$work = dirname(__DIR__, 2).'/build/proof-audit';
+$work = dirname(__DIR__, 2) . '/build/proof-audit';
 auditRemove($work);
 mkdir($work, 0o777, true);
-$projectDirectory = $work.'/project';
-auditCopy(__DIR__.'/lean', $projectDirectory);
+$projectDirectory = $work . '/project';
+auditCopy(__DIR__ . '/lean', $projectDirectory);
 $project = new LeanProject($projectDirectory, 'Audit', timeoutSeconds: 120.0);
-$verifier = new TheoremVerifier;
+$verifier = new TheoremVerifier();
 
 $vacuousCases = [
     'integer contradiction' => [vacuousIntegerContradiction(), VerificationStatus::ContradictoryAssumptions],
@@ -109,7 +109,7 @@ $vacuousCases = [
 foreach ($vacuousCases as $name => [$property, $expectedStatus]) {
     $result = (new PropertyVerifier($verifier))->verify(
         $property,
-        temporaryBaseDirectory: $work.'/properties/'.str_replace(' ', '-', $name),
+        temporaryBaseDirectory: $work . '/properties/' . str_replace(' ', '-', $name),
     );
     auditCheck(! $result->isVerified(), "vacuous assumption {$name} was reported verified");
     auditCheck($result->status === $expectedStatus, "vacuous assumption {$name} returned {$result->status->value}");
@@ -149,7 +149,7 @@ $check = new \Pest\Formal\Report\CheckDefinition(
     name: 'unsupported syntax',
     required: true,
     kind: \Pest\Formal\Report\CheckKind::Property,
-    specPath: __DIR__.'/unsupported-property.php',
+    specPath: __DIR__ . '/unsupported-property.php',
 );
 $unsupportedReport = $runner->runCheck($check);
 auditCheck($unsupportedReport->status === 'invalid_specification', "unsupported syntax report status {$unsupportedReport->status}");
@@ -175,7 +175,7 @@ auditCheck(
     'malformed verification result remained proven',
 );
 
-$contractFile = $work.'/Contract.php';
+$contractFile = $work . '/Contract.php';
 file_put_contents($contractFile, <<<'PHP'
 <?php
 declare(strict_types=1);
@@ -189,14 +189,14 @@ final class Contract
 }
 PHP);
 require_once $contractFile;
-$contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\ProofAudit\Contract::class, 'id');
+$contract = (new MethodContractDiscovery())->discover(\PestFormalFixture\ProofAudit\Contract::class, 'id');
 $property = vacuousIntegerContradiction();
-$evidence = (new ContractEvidenceReporter)->modelProof($contract, $property, $malformed);
+$evidence = (new ContractEvidenceReporter())->modelProof($contract, $property, $malformed);
 auditCheck(! $evidence->isSuccessful(), 'malformed verification result produced successful contract evidence');
 auditCheck($evidence->status !== VerificationOutcomeStatus::Proven, 'malformed verification result was reported proven');
 
-$cacheDirectory = $work.'/cache';
-$binaries = (new LeanRunner)->resolveToolchainPaths($project);
+$cacheDirectory = $work . '/cache';
+$binaries = (new LeanRunner())->resolveToolchainPaths($project);
 auditCheck($binaries !== null, 'Lean toolchain binaries were not resolved');
 $policy = AxiomPolicy::standard();
 $capKey = ProofInputFingerprint::compute($project, 'Audit.cap', '2 + 2 = 4', 120.0, $policy, $binaries)->fingerprint;
@@ -216,7 +216,7 @@ auditCheck($other->status === VerificationStatus::Verified, 'copied stale cache 
 auditCheck($other->declaration === 'Audit.other', 'stale cache artifact was served for another declaration');
 auditCheck($other->cacheKey === $otherKey, 'other declaration used the wrong cache key');
 
-$leanFile = $projectDirectory.'/lean/Audit.lean';
+$leanFile = $projectDirectory . '/lean/Audit.lean';
 file_put_contents(
     $leanFile,
     str_replace("theorem other : 1 + 1 = 2 := by\n  omega", "theorem other : 1 + 1 = 2 := by\n  sorry", (string) file_get_contents($leanFile)),

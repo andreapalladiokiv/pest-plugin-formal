@@ -45,7 +45,7 @@ final class RefundHistoryShrinker
         }
 
         $identity = $initialFailure->identity();
-        $matchesOriginalFailure = static fn (HistoryFailure $failure): bool => $failure->signature === $signature
+        $matchesOriginalFailure = static fn(HistoryFailure $failure): bool => $failure->signature === $signature
             && $failure->identity() === $identity;
         $current = $history;
         $attempts = 0;

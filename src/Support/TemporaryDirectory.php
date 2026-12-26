@@ -23,7 +23,7 @@ final class TemporaryDirectory
             throw new RuntimeException("Unable to create temporary base directory: {$base}");
         }
 
-        $path = rtrim($base, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$prefix.bin2hex(random_bytes(8));
+        $path = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $prefix . bin2hex(random_bytes(8));
 
         if (! mkdir($path, 0o700)) {
             throw new RuntimeException("Unable to create temporary directory: {$path}");

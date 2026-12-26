@@ -81,18 +81,18 @@ final readonly class SmtLibEncoder
 
         if ($expression instanceof BinaryExpression) {
             return match ($expression->operator) {
-                BinaryOperator::And => '(and '.$this->encodeBoolean($expression->left, $names).' '.$this->encodeBoolean($expression->right, $names).')',
-                BinaryOperator::LessThan => '(> '.$this->encodeInteger($expression->right, $names).' '.$this->encodeInteger($expression->left, $names).')',
-                BinaryOperator::LessOrEqual => '(<= '.$this->encodeInteger($expression->left, $names).' '.$this->encodeInteger($expression->right, $names).')',
-                BinaryOperator::GreaterThan => '(< '.$this->encodeInteger($expression->right, $names).' '.$this->encodeInteger($expression->left, $names).')',
-                BinaryOperator::GreaterOrEqual => '(>= '.$this->encodeInteger($expression->left, $names).' '.$this->encodeInteger($expression->right, $names).')',
-                BinaryOperator::Equal => '(= '.$this->encodeInteger($expression->left, $names).' '.$this->encodeInteger($expression->right, $names).')',
-                BinaryOperator::NotEqual => '(not (= '.$this->encodeInteger($expression->left, $names).' '.$this->encodeInteger($expression->right, $names).'))',
+                BinaryOperator::And => '(and ' . $this->encodeBoolean($expression->left, $names) . ' ' . $this->encodeBoolean($expression->right, $names) . ')',
+                BinaryOperator::LessThan => '(> ' . $this->encodeInteger($expression->right, $names) . ' ' . $this->encodeInteger($expression->left, $names) . ')',
+                BinaryOperator::LessOrEqual => '(<= ' . $this->encodeInteger($expression->left, $names) . ' ' . $this->encodeInteger($expression->right, $names) . ')',
+                BinaryOperator::GreaterThan => '(< ' . $this->encodeInteger($expression->right, $names) . ' ' . $this->encodeInteger($expression->left, $names) . ')',
+                BinaryOperator::GreaterOrEqual => '(>= ' . $this->encodeInteger($expression->left, $names) . ' ' . $this->encodeInteger($expression->right, $names) . ')',
+                BinaryOperator::Equal => '(= ' . $this->encodeInteger($expression->left, $names) . ' ' . $this->encodeInteger($expression->right, $names) . ')',
+                BinaryOperator::NotEqual => '(not (= ' . $this->encodeInteger($expression->left, $names) . ' ' . $this->encodeInteger($expression->right, $names) . '))',
                 default => throw new InvalidArgumentException("Unsupported Boolean operator: {$expression->operator->value}"),
             };
         }
 
-        throw new InvalidArgumentException('Expected a Boolean expression, got '.$expression::class.'.');
+        throw new InvalidArgumentException('Expected a Boolean expression, got ' . $expression::class . '.');
     }
 
     /**
@@ -105,7 +105,7 @@ final readonly class SmtLibEncoder
                 return (string) $expression->value;
             }
 
-            return '(- '.BigInteger::fromInt($expression->value)->negate()->toDecimal().')';
+            return '(- ' . BigInteger::fromInt($expression->value)->negate()->toDecimal() . ')';
         }
 
         if ($expression instanceof VariableReference) {
@@ -123,6 +123,6 @@ final readonly class SmtLibEncoder
             };
         }
 
-        throw new InvalidArgumentException('Expected an integer expression, got '.$expression::class.'.');
+        throw new InvalidArgumentException('Expected an integer expression, got ' . $expression::class . '.');
     }
 }

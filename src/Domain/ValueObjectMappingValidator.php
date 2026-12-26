@@ -23,7 +23,7 @@ use ReflectionClass;
 final class ValueObjectMappingValidator
 {
     public function __construct(
-        private readonly ClassSourceLocator $locator = new ClassSourceLocator,
+        private readonly ClassSourceLocator $locator = new ClassSourceLocator(),
     ) {}
 
     /**
@@ -72,7 +72,7 @@ final class ValueObjectMappingValidator
         foreach ($classNode->stmts as $statement) {
             if ($statement instanceof TraitUse) {
                 $traitNames = implode(', ', array_map(
-                    static fn (Name $trait): string => $trait->toString(),
+                    static fn(Name $trait): string => $trait->toString(),
                     $statement->traits,
                 ));
 
@@ -219,7 +219,7 @@ final class ValueObjectMappingValidator
                 throw new DomainDefinitionException(
                     $mapping->span,
                     "Mapped field {$mapping->name} refers to unknown property \${$mapping->property} on {$class}; mapped properties: "
-                    .($available === '' ? '(none)' : $available).'.',
+                    . ($available === '' ? '(none)' : $available) . '.',
                 );
             }
 

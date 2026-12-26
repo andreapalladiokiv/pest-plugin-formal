@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/../../vendor/autoload.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
 
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\ExpressionType;
@@ -10,45 +10,45 @@ use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Replay\PhpReplay;
 use Pest\Formal\Smt\Z3Solver;
 
-$integerBindings = static fn (string ...$names): array => array_map(
-    static fn (string $name): VariableBinding => new VariableBinding($name, ExpressionType::Integer),
+$integerBindings = static fn(string ...$names): array => array_map(
+    static fn(string $name): VariableBinding => new VariableBinding($name, ExpressionType::Integer),
     $names,
 );
 
 $threeBindings = $integerBindings('x', 'y', 'z');
 
-$trueProperty = (new PropertyParser)->parse(
+$trueProperty = (new PropertyParser())->parse(
     'true property',
     $integerBindings('x'),
-    fn ($x) => 0 <= $x && $x <= 10,
-    fn ($x) => $x <= 10,
+    fn($x) => 0 <= $x && $x <= 10,
+    fn($x) => $x <= 10,
 );
 
-$falseProperty = (new PropertyParser)->parse(
+$falseProperty = (new PropertyParser())->parse(
     'false property with unique off-by-one witness',
     $integerBindings('x'),
-    fn ($x) => 0 <= $x && $x <= 3,
-    fn ($x) => $x < 3,
+    fn($x) => 0 <= $x && $x <= 3,
+    fn($x) => $x < 3,
 );
 
-$contradictoryProperty = (new PropertyParser)->parse(
+$contradictoryProperty = (new PropertyParser())->parse(
     'contradictory assumptions',
     $integerBindings('x'),
-    fn ($x) => $x < 0 && 0 <= $x,
-    fn ($x) => $x === 0,
+    fn($x) => $x < 0 && 0 <= $x,
+    fn($x) => $x === 0,
 );
 
-$timeoutProperty = (new PropertyParser)->parse(
+$timeoutProperty = (new PropertyParser())->parse(
     'timed-out linear query',
     $threeBindings,
-    fn ($x, $y, $z) => 0 <= $x && $x <= 100 && 0 <= $y && $y <= 100 && 0 <= $z && $z <= 100,
-    fn ($x, $y, $z) => $x + $y + $z < 300,
+    fn($x, $y, $z) => 0 <= $x && $x <= 100 && 0 <= $y && $y <= 100 && 0 <= $z && $z <= 100,
+    fn($x, $y, $z) => $x + $y + $z < 300,
 );
 
-$solver = new Z3Solver;
+$solver = new Z3Solver();
 $version = $solver->version();
 $available = $version === Z3Solver::PINNED_VERSION;
-$phpReplay = new PhpReplay;
+$phpReplay = new PhpReplay();
 
 $cases = [];
 
@@ -83,7 +83,7 @@ if ($available) {
                 $phpOutcome = $phpReplay->replay(
                     $definition['property'],
                     $result->assignments,
-                    fn ($x) => ($x >= 0 && $x <= 3) ? ($x < 3) : true,
+                    fn($x) => ($x >= 0 && $x <= 3) ? ($x < 3) : true,
                 );
 
                 $entry['phpReplay'] = [

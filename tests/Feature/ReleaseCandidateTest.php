@@ -7,17 +7,23 @@ use Pest\Formal\Tests\Support\Tools;
 
 it('freezes candidate metadata, documents stability and outstanding release blockers', function (): void {
     $root = Tools::root();
-    $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+
+    $canonicalRepository = 'https://github.com/andreapalladiokiv/pest-plugin-formal';
 
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
     expect($composer)->not->toHaveKey('version');
     expect($composer['license'])->toBe('MIT');
+    expect($composer['homepage'] ?? '')->toBe($canonicalRepository);
+    expect($composer['support']['source'] ?? '')->toBe($canonicalRepository);
+    expect($composer['support']['issues'] ?? '')->toBe($canonicalRepository . '/issues');
+    expect($composer['support']['docs'] ?? '')->toBe($canonicalRepository . '/tree/main/docs');
     expect($composer['require']['php'])->toBe('^8.4');
     expect($composer['require']['pestphp/pest'])->toBe('~5.4.0');
     expect($composer['extra']['pest']['plugins'])->toContain(\Pest\Formal\Plugin::class);
     expect($composer['bin'])->toContain('bin/pest-formal');
 
-    $stability = (string) file_get_contents($root.'/docs/api-stability.md');
+    $stability = (string) file_get_contents($root . '/docs/api-stability.md');
     expect($stability)->toContain('## Classification');
     expect($stability)->toContain('| Pest DSL | **Stable** |');
     expect($stability)->toContain('| Reports and CLI | **Stable** |');
@@ -29,7 +35,7 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     expect($stability)->toContain('Packagist publication');
     expect($stability)->toContain('ADR 0001');
 
-    $candidate = (string) file_get_contents($root.'/docs/release-candidate.md');
+    $candidate = (string) file_get_contents($root . '/docs/release-candidate.md');
     expect($candidate)->toContain('Candidate version: **1.0.0-RC.1**');
     expect($candidate)->toContain('## Validate this candidate');
     expect($candidate)->toContain('## Upgrade steps from 0.x development snapshots');
@@ -39,8 +45,14 @@ it('freezes candidate metadata, documents stability and outstanding release bloc
     expect($candidate)->toContain('#33');
     expect($candidate)->toContain('Packagist');
     expect($candidate)->toContain('no-go');
+    expect($candidate)->toContain($canonicalRepository)
+        ->toContain('main')
+        ->toContain('closed prematurely')
+        ->toContain('needs reopening')
+        ->not->toContain('agent/pest-formal-1.0')
+        ->not->toContain('Sanchous98/pest-plugin-formal');
 
-    $changelog = (string) file_get_contents($root.'/CHANGELOG.md');
+    $changelog = (string) file_get_contents($root . '/CHANGELOG.md');
     expect($changelog)->toContain('## [1.0.0-RC.1]');
     expect($changelog)->toContain('Deferred / Known limitations');
     expect($changelog)->toContain('Automatic PHP source translation is **no-go**');
@@ -93,7 +105,7 @@ it('marks stable public API entry points with @api and keeps cache internals int
     }
 
     foreach (['prove', 'integer', 'boolean', 'finiteEnum', 'contract', 'domainContract', 'conform', 'counterexample'] as $function) {
-        $reflection = new ReflectionFunction('Pest\\Formal\\'.$function);
+        $reflection = new ReflectionFunction('Pest\\Formal\\' . $function);
         $doc = $reflection->getDocComment();
         expect(is_string($doc) && str_contains($doc, '@api'))->toBeTrue("Missing @api on function {$function}");
     }
@@ -106,18 +118,20 @@ it('marks stable public API entry points with @api and keeps cache internals int
 });
 
 it('installs the current 1.0.0 candidate into fresh Composer projects and runs quickstart plus failing example', function (): void {
-    $workDirectory = Tools::root().'/build/tests/release-candidate';
+    $workDirectory = Tools::root() . '/build/tests/release-candidate';
     $process = Tools::run([
         PHP_BINARY,
-        Tools::root().'/fixtures/release-candidate/validate.php',
-        '--work-dir='.$workDirectory,
+        Tools::root() . '/fixtures/release-candidate/validate.php',
+        '--work-dir=' . $workDirectory,
     ], Tools::root(), 300);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Release candidate 1.0.0 validated in fresh Composer projects.');
     expect($output)->toContain('Quickstart: normal, filtered, parallel and CLI report passed.');
     expect($output)->toContain('Failing example: non-zero exit with expected Lean diagnostics.');
-    expect(is_file($workDirectory.'/quickstart/vendor/bin/pest-formal'))->toBeTrue();
-    expect(is_file($workDirectory.'/failing/vendor/bin/pest'))->toBeTrue();
+    expect($output)->toContain('Package metadata: canonical repository andreapalladiokiv/pest-plugin-formal (main); Composer vendor sanchous98/pest-plugin-formal.');
+    expect($output)->toContain('Tag/publication remain BLOCKED; issue #33 was closed prematurely and needs reopening.');
+    expect(is_file($workDirectory . '/quickstart/vendor/bin/pest-formal'))->toBeTrue();
+    expect(is_file($workDirectory . '/failing/vendor/bin/pest'))->toBeTrue();
 })->group('lean');

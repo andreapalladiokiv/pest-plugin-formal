@@ -6,7 +6,6 @@ namespace Pest\Formal\Source;
 
 use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Dsl\SymbolicExpressionParser;
-use Pest\Formal\Expression\Expression;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\VariableBinding;
@@ -30,8 +29,8 @@ final class StraightLineMethodExtractor
     private readonly SourceTranslationAssessment $assessment;
 
     public function __construct(
-        private readonly SourceMethodLocator $locator = new SourceMethodLocator,
-        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser,
+        private readonly SourceMethodLocator $locator = new SourceMethodLocator(),
+        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser(),
         ?SourceTranslationAssessment $assessment = null,
     ) {
         $this->assessment = $assessment ?? SourceTranslationAssessment::current();
@@ -157,7 +156,7 @@ final class StraightLineMethodExtractor
             $expression = $this->expressions->parseNode(
                 $returnExpression,
                 $environment,
-                fn (Node $node): SourceSpan => $this->nodeSpan($located, $node),
+                fn(Node $node): SourceSpan => $this->nodeSpan($located, $node),
             );
         } catch (ParseException $exception) {
             return $this->reject(
@@ -320,14 +319,14 @@ final class StraightLineMethodExtractor
                 return new SourceRejection(
                     'side_effect',
                     $span,
-                    'Statement '.$statement->getType().' may have side effects and is not supported.',
+                    'Statement ' . $statement->getType() . ' may have side effects and is not supported.',
                 );
             }
 
             return new SourceRejection(
                 'unsupported_syntax',
                 $span,
-                'Unsupported statement '.$statement->getType().' in straight-line method.',
+                'Unsupported statement ' . $statement->getType() . ' in straight-line method.',
             );
         }
 
@@ -360,7 +359,7 @@ final class StraightLineMethodExtractor
                 return new SourceRejection(
                     'unsupported_call',
                     $span,
-                    'Function call '.$node->name->toString().'() may have side effects and is not supported.',
+                    'Function call ' . $node->name->toString() . '() may have side effects and is not supported.',
                 );
             }
 
@@ -372,7 +371,7 @@ final class StraightLineMethodExtractor
                 return new SourceRejection(
                     'unsupported_call',
                     $span,
-                    'Method call ->'.$node->name->toString().'() may have side effects and is not supported.',
+                    'Method call ->' . $node->name->toString() . '() may have side effects and is not supported.',
                 );
             }
 
@@ -384,7 +383,7 @@ final class StraightLineMethodExtractor
                 return new SourceRejection(
                     'unsupported_call',
                     $span,
-                    'Static call '.$node->class->toString().'::'.$node->name->toString().'() is not supported.',
+                    'Static call ' . $node->class->toString() . '::' . $node->name->toString() . '() is not supported.',
                 );
             }
 

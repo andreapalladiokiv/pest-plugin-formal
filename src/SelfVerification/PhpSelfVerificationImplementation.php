@@ -30,9 +30,9 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
     public function __construct(
         private readonly MethodContract $contract,
         private readonly PropertySpecification $property,
-        private readonly LeanObligationGenerator $generator = new LeanObligationGenerator,
-        private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
-        private readonly ContractEvidenceReporter $reporter = new ContractEvidenceReporter,
+        private readonly LeanObligationGenerator $generator = new LeanObligationGenerator(),
+        private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
+        private readonly ContractEvidenceReporter $reporter = new ContractEvidenceReporter(),
     ) {}
 
     public function translate(SelfVerificationTranslationSample $sample): string
@@ -160,8 +160,8 @@ final class PhpSelfVerificationImplementation implements SelfVerificationImpleme
                 fileHash: $source->fileHash,
                 signature: $source->signature,
                 signatureHash: $source->signatureHash,
-                bodyHash: hash('sha256', $source->bodyHash.'|stale'),
-                fingerprint: hash('sha256', $source->fingerprint.'|stale'),
+                bodyHash: hash('sha256', $source->bodyHash . '|stale'),
+                fingerprint: hash('sha256', $source->fingerprint . '|stale'),
                 span: $source->span,
             );
 

@@ -6,6 +6,4 @@ namespace Pest\Formal\Source;
 
 use RuntimeException;
 
-final class ModelAdapterException extends RuntimeException
-{
-}
+final class ModelAdapterException extends RuntimeException {}

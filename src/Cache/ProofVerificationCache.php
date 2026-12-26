@@ -36,7 +36,7 @@ final class ProofVerificationCache
     public function remember(string $key, Closure $compute, ?Closure $accept = null): array
     {
         $computed = null;
-        $accepts = static fn (VerificationResult $result): bool => $accept === null || $accept($result);
+        $accepts = static fn(VerificationResult $result): bool => $accept === null || $accept($result);
 
         $entry = $this->cache->remember(
             self::NAMESPACE,
@@ -144,7 +144,7 @@ final class ProofVerificationCache
                 'statementMatches' => $result->inspection->statementMatches,
                 'expectedError' => $result->inspection->expectedError,
             ],
-            'diagnostics' => array_map(static fn (Diagnostic $diagnostic): array => [
+            'diagnostics' => array_map(static fn(Diagnostic $diagnostic): array => [
                 'severity' => $diagnostic->severity->value,
                 'location' => [
                     'file' => $diagnostic->location->file,

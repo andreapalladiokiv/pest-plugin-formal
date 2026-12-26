@@ -55,7 +55,7 @@ function integerBoundaryCases(): array
 }
 
 it('models explicit overflow and exception outcomes separately from mathematical integers', function (): void {
-    $model = new PhpArithmeticModel;
+    $model = new PhpArithmeticModel();
     $model->assertRuntimeMatchesTarget();
 
     expect($model->platform->describe())->toContain('PHP 8.4')->toContain('64-bit');
@@ -91,16 +91,16 @@ it('models explicit overflow and exception outcomes separately from mathematical
 });
 
 it('rejects mismatched target platforms for the arithmetic model', function (): void {
-    expect(fn () => new PhpTargetPlatform(phpSeries: '8.3'))->toThrow(InvalidArgumentException::class);
-    expect(fn () => new PhpTargetPlatform(intBits: 32))->toThrow(InvalidArgumentException::class);
-    expect(fn () => new PhpTargetPlatform(intMin: PHP_INT_MIN + 1))->toThrow(InvalidArgumentException::class);
-    expect(fn () => new PhpTargetPlatform(intMax: PHP_INT_MAX - 1))->toThrow(InvalidArgumentException::class);
-    expect(fn () => new PhpTargetPlatform(strictTypes: false))->toThrow(InvalidArgumentException::class);
+    expect(fn() => new PhpTargetPlatform(phpSeries: '8.3'))->toThrow(InvalidArgumentException::class);
+    expect(fn() => new PhpTargetPlatform(intBits: 32))->toThrow(InvalidArgumentException::class);
+    expect(fn() => new PhpTargetPlatform(intMin: PHP_INT_MIN + 1))->toThrow(InvalidArgumentException::class);
+    expect(fn() => new PhpTargetPlatform(intMax: PHP_INT_MAX - 1))->toThrow(InvalidArgumentException::class);
+    expect(fn() => new PhpTargetPlatform(strictTypes: false))->toThrow(InvalidArgumentException::class);
     expect(PhpTargetPlatform::declared()->matchesRuntime())->toBeTrue();
 });
 
 it('agrees with a real native PHP process on integer boundary outcomes', function (): void {
-    $model = new PhpArithmeticModel;
+    $model = new PhpArithmeticModel();
     $cases = integerBoundaryCases();
     $observations = ArithmeticProbeClient::run($cases);
     expect($observations)->toHaveCount(count($cases));
@@ -160,11 +160,11 @@ it('proves PHP integer bounds and exceptional outcomes in Lean', function (): vo
         'Formal.PhpInt.add_max_one_separate_from_math',
     ];
 
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     foreach ($theorems as $declaration) {
         $result = $verifier->verify($project, $declaration);
-        expect($result->status)->toBe(VerificationStatus::Verified, $declaration.': '.$result->describe());
+        expect($result->status)->toBe(VerificationStatus::Verified, $declaration . ': ' . $result->describe());
         expect($result->isVerified())->toBeTrue($declaration);
         expect($result->disallowedAxioms)->toBe([], $declaration);
     }

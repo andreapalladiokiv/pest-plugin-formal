@@ -76,7 +76,7 @@ final readonly class ProofInputFingerprint
             ],
         ];
 
-        $driverContents = @file_get_contents(__DIR__.'/../Lean/driver.lean');
+        $driverContents = @file_get_contents(__DIR__ . '/../Lean/driver.lean');
 
         if (! is_string($driverContents) || $driverContents === '') {
             return self::incomplete($baseComponents, 'Lean verifier driver source is missing or unreadable.');
@@ -93,7 +93,7 @@ final readonly class ProofInputFingerprint
             return self::incomplete($baseComponents, 'Lean project directory does not exist.');
         }
 
-        $toolchainPath = $directory.DIRECTORY_SEPARATOR.'lean-toolchain';
+        $toolchainPath = $directory . DIRECTORY_SEPARATOR . 'lean-toolchain';
 
         if (! is_file($toolchainPath) || ! is_readable($toolchainPath)) {
             return self::incomplete($baseComponents, 'Lean project has no readable lean-toolchain file.');
@@ -114,7 +114,7 @@ final readonly class ProofInputFingerprint
         $resolvedBinaries = $binaries;
 
         if ($resolvedBinaries === null) {
-            $processes ??= new ProcessRunner;
+            $processes ??= new ProcessRunner();
             $lean = $processes->resolveExecutable($project->leanBinary, $directory);
             $lake = $processes->resolveExecutable($project->lakeBinary, $directory);
 
@@ -235,7 +235,7 @@ final readonly class ProofInputFingerprint
         try {
             $encoded = json_encode($components, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
         } catch (\JsonException $exception) {
-            return self::incomplete($baseComponents, 'Unable to encode cache key components: '.$exception->getMessage());
+            return self::incomplete($baseComponents, 'Unable to encode cache key components: ' . $exception->getMessage());
         }
 
         return new self(hash('sha256', $encoded), $components, null);
@@ -259,7 +259,7 @@ final readonly class ProofInputFingerprint
         $hashes = [];
 
         foreach ($candidates as $candidate) {
-            $path = $directory.DIRECTORY_SEPARATOR.$candidate;
+            $path = $directory . DIRECTORY_SEPARATOR . $candidate;
 
             if (! is_file($path)) {
                 continue;
@@ -289,7 +289,7 @@ final readonly class ProofInputFingerprint
     private static function sourceRoots(string $directory): array
     {
         $roots = [];
-        $lakefile = $directory.DIRECTORY_SEPARATOR.'lakefile.toml';
+        $lakefile = $directory . DIRECTORY_SEPARATOR . 'lakefile.toml';
 
         if (is_file($lakefile)) {
             $contents = @file_get_contents($lakefile);
@@ -301,10 +301,10 @@ final readonly class ProofInputFingerprint
             }
         }
 
-        $roots[] = $directory.DIRECTORY_SEPARATOR.'lean';
+        $roots[] = $directory . DIRECTORY_SEPARATOR . 'lean';
         $roots[] = $directory;
 
-        $packages = $directory.DIRECTORY_SEPARATOR.'.lake'.DIRECTORY_SEPARATOR.'packages';
+        $packages = $directory . DIRECTORY_SEPARATOR . '.lake' . DIRECTORY_SEPARATOR . 'packages';
 
         if (is_dir($packages)) {
             $entries = @scandir($packages);
@@ -318,13 +318,13 @@ final readonly class ProofInputFingerprint
                     continue;
                 }
 
-                $packageRoot = $packages.DIRECTORY_SEPARATOR.$entry;
+                $packageRoot = $packages . DIRECTORY_SEPARATOR . $entry;
 
                 if (! is_dir($packageRoot)) {
                     continue;
                 }
 
-                $packageLakefile = $packageRoot.DIRECTORY_SEPARATOR.'lakefile.toml';
+                $packageLakefile = $packageRoot . DIRECTORY_SEPARATOR . 'lakefile.toml';
 
                 if (is_file($packageLakefile)) {
                     $contents = @file_get_contents($packageLakefile);
@@ -339,7 +339,7 @@ final readonly class ProofInputFingerprint
                 }
 
                 $roots[] = $packageRoot;
-                $roots[] = $packageRoot.DIRECTORY_SEPARATOR.'lean';
+                $roots[] = $packageRoot . DIRECTORY_SEPARATOR . 'lean';
             }
         }
 
@@ -351,10 +351,10 @@ final readonly class ProofInputFingerprint
      */
     private static function resolveModule(string $module, array $roots): ?string
     {
-        $relative = str_replace('.', DIRECTORY_SEPARATOR, $module).'.lean';
+        $relative = str_replace('.', DIRECTORY_SEPARATOR, $module) . '.lean';
 
         foreach ($roots as $root) {
-            $candidate = rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$relative;
+            $candidate = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $relative;
 
             if (is_file($candidate) && is_readable($candidate)) {
                 $real = realpath($candidate);
@@ -615,7 +615,7 @@ final readonly class ProofInputFingerprint
 
     private static function relativePath(string $file, string $directory): string
     {
-        $prefix = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+        $prefix = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 
         if (str_starts_with($file, $prefix)) {
             return substr($file, strlen($prefix));
@@ -630,7 +630,7 @@ final readonly class ProofInputFingerprint
             return $path;
         }
 
-        return rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$path;
+        return rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $path;
     }
 
     /**

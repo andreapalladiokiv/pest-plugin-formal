@@ -52,7 +52,7 @@ final readonly class CheckManifest
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
-            throw new InvalidArgumentException('Invalid check manifest JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid check manifest JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {
@@ -60,11 +60,11 @@ final readonly class CheckManifest
         }
 
         if (($decoded['schema'] ?? null) !== self::SCHEMA) {
-            throw new InvalidArgumentException('Unsupported check manifest schema; expected '.self::SCHEMA.'.');
+            throw new InvalidArgumentException('Unsupported check manifest schema; expected ' . self::SCHEMA . '.');
         }
 
         if (($decoded['version'] ?? null) !== self::VERSION) {
-            throw new InvalidArgumentException('Unsupported check manifest version; expected '.self::VERSION.'.');
+            throw new InvalidArgumentException('Unsupported check manifest version; expected ' . self::VERSION . '.');
         }
 
         $checksData = $decoded['checks'] ?? null;
@@ -81,7 +81,7 @@ final readonly class CheckManifest
                 throw new InvalidArgumentException("Check at index {$index} must be an object.");
             }
 
-            $id = self::optionalString($checkData, 'id', $index, $checksData) ?? self::optionalString($checkData, 'name', $index, $checksData) ?? 'check-'.($index + 1);
+            $id = self::optionalString($checkData, 'id', $index, $checksData) ?? self::optionalString($checkData, 'name', $index, $checksData) ?? 'check-' . ($index + 1);
             $name = self::optionalString($checkData, 'name', $index, $checksData) ?? $id;
 
             if (isset($seenIds[$id])) {
@@ -282,6 +282,6 @@ final readonly class CheckManifest
             return $path;
         }
 
-        return rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$path;
+        return rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $path;
     }
 }

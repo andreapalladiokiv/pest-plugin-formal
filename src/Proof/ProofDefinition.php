@@ -173,7 +173,7 @@ final class ProofDefinition
             throw new InvalidArgumentException('Property proofs use assuming() and that(); do not combine them with expect().');
         }
 
-        $property = (new PropertyParser)->parse(
+        $property = (new PropertyParser())->parse(
             $this->declaration,
             $this->variableBindings,
             $this->assumptionClosure,
@@ -188,7 +188,7 @@ final class ProofDefinition
     public function verify(): VerificationResult
     {
         if ($this->isProperty()) {
-            return (new PropertyVerifier)->verify(
+            return (new PropertyVerifier())->verify(
                 property: $this->property(),
                 timeoutSeconds: $this->timeoutSeconds,
                 temporaryBaseDirectory: $this->explicitProjectDirectory,
@@ -201,7 +201,7 @@ final class ProofDefinition
             timeoutSeconds: $this->timeoutSeconds,
         );
 
-        return (new TheoremVerifier)->verify(
+        return (new TheoremVerifier())->verify(
             project: $project,
             declaration: $this->declaration,
             expectedProposition: $this->expectedProposition,

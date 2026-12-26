@@ -20,7 +20,7 @@ final readonly class InvariantViolation
         $path = $this->trace->steps === []
             ? '<initial>'
             : implode(' -> ', array_map(
-                static fn (ExploredStep $step): string => "{$step->command->name}({$step->outcome})",
+                static fn(ExploredStep $step): string => "{$step->command->name}({$step->outcome})",
                 $this->trace->steps,
             ));
 

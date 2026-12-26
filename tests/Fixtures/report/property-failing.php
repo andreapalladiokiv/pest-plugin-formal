@@ -6,9 +6,9 @@ use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
 
-return (new PropertyParser)->parse(
+return (new PropertyParser())->parse(
     'report property unprovable',
     [new VariableBinding('x', ExpressionType::Integer)],
-    fn ($x) => 0 <= $x,
-    fn ($x) => $x < 0,
+    fn($x) => 0 <= $x,
+    fn($x) => $x < 0,
 );

@@ -30,9 +30,9 @@ final class MethodContractDiscovery
 
     public function __construct(
         ?ContractRegistry $registry = null,
-        private readonly SourceMethodLocator $locator = new SourceMethodLocator,
-        private readonly SymbolicExpressionParser $symbolic = new SymbolicExpressionParser,
-        private readonly ContractExpressionParser $attributeExpressions = new ContractExpressionParser,
+        private readonly SourceMethodLocator $locator = new SourceMethodLocator(),
+        private readonly SymbolicExpressionParser $symbolic = new SymbolicExpressionParser(),
+        private readonly ContractExpressionParser $attributeExpressions = new ContractExpressionParser(),
     ) {
         $this->registry = $registry ?? ContractRegistry::default();
     }
@@ -56,8 +56,8 @@ final class MethodContractDiscovery
 
         if ($pestClauses !== [] && $attributeClauses !== []) {
             foreach ([ContractClauseKind::Requires, ContractClauseKind::Ensures] as $kind) {
-                $pest = array_values(array_filter($pestClauses, static fn (ContractClause $clause): bool => $clause->kind === $kind));
-                $attributes = array_values(array_filter($attributeClauses, static fn (ContractClause $clause): bool => $clause->kind === $kind));
+                $pest = array_values(array_filter($pestClauses, static fn(ContractClause $clause): bool => $clause->kind === $kind));
+                $attributes = array_values(array_filter($attributeClauses, static fn(ContractClause $clause): bool => $clause->kind === $kind));
 
                 if ($this->canonicalList($pest) !== $this->canonicalList($attributes)) {
                     throw new ConflictingContractDeclaration(
@@ -71,8 +71,8 @@ final class MethodContractDiscovery
         }
 
         $clauses = $pestClauses !== [] ? $pestClauses : $attributeClauses;
-        $requires = array_values(array_filter($clauses, static fn (ContractClause $clause): bool => $clause->kind === ContractClauseKind::Requires));
-        $ensures = array_values(array_filter($clauses, static fn (ContractClause $clause): bool => $clause->kind === ContractClauseKind::Ensures));
+        $requires = array_values(array_filter($clauses, static fn(ContractClause $clause): bool => $clause->kind === ContractClauseKind::Requires));
+        $ensures = array_values(array_filter($clauses, static fn(ContractClause $clause): bool => $clause->kind === ContractClauseKind::Ensures));
         $sources = [];
 
         if ($pestClauses !== []) {
@@ -303,7 +303,7 @@ final class MethodContractDiscovery
         $seen = [];
 
         foreach ($clauses as $clause) {
-            $key = $clause->kind->value.'|'.$clause->canonical();
+            $key = $clause->kind->value . '|' . $clause->canonical();
 
             if (isset($seen[$key])) {
                 continue;
@@ -322,7 +322,7 @@ final class MethodContractDiscovery
      */
     private function canonicalList(array $clauses): array
     {
-        $canonical = array_map(static fn (ContractClause $clause): string => $clause->canonical(), $clauses);
+        $canonical = array_map(static fn(ContractClause $clause): string => $clause->canonical(), $clauses);
         sort($canonical, SORT_STRING);
 
         return $canonical;

@@ -31,38 +31,38 @@ use function PestFormalFixture\ProofAudit\vacuousBooleanFalse;
 use function PestFormalFixture\ProofAudit\vacuousEqualityContradiction;
 use function PestFormalFixture\ProofAudit\vacuousIntegerContradiction;
 
-require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
-require_once __DIR__.'/../../fixtures/proof-audit/Properties.php';
+require_once __DIR__ . '/../../fixtures/contracts/ContractMethods.php';
+require_once __DIR__ . '/../../fixtures/proof-audit/Properties.php';
 
 uses()->group('lean');
 
 function proofAuditProject(string $name): string
 {
     $base = Tools::buildDirectory($name);
-    $project = $base.'/project';
-    Tools::copyDirectory(Tools::root().'/fixtures/proof-audit/lean', $project);
+    $project = $base . '/project';
+    Tools::copyDirectory(Tools::root() . '/fixtures/proof-audit/lean', $project);
 
     return $project;
 }
 
 function proofAuditContract(): \Pest\Formal\Contract\MethodContract
 {
-    return (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
+    return (new MethodContractDiscovery())->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
 }
 
 it('rejects vacuous assumptions in the adversarial proof audit fixtures', function (): void {
     $base = Tools::buildDirectory('proof-audit-vacuous');
-    $verifier = new PropertyVerifier;
+    $verifier = new PropertyVerifier();
 
-    $integer = $verifier->verify(vacuousIntegerContradiction(), temporaryBaseDirectory: $base.'/integer');
+    $integer = $verifier->verify(vacuousIntegerContradiction(), temporaryBaseDirectory: $base . '/integer');
     expect($integer->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($integer->isVerified())->toBeFalse();
 
-    $equality = $verifier->verify(vacuousEqualityContradiction(), temporaryBaseDirectory: $base.'/equality');
+    $equality = $verifier->verify(vacuousEqualityContradiction(), temporaryBaseDirectory: $base . '/equality');
     expect($equality->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($equality->isVerified())->toBeFalse();
 
-    $boolean = $verifier->verify(vacuousBooleanFalse(), temporaryBaseDirectory: $base.'/boolean');
+    $boolean = $verifier->verify(vacuousBooleanFalse(), temporaryBaseDirectory: $base . '/boolean');
     expect($boolean->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($boolean->isVerified())->toBeFalse();
 });
@@ -70,7 +70,7 @@ it('rejects vacuous assumptions in the adversarial proof audit fixtures', functi
 it('rejects mismatched declarations, propositions, axioms and malformed verification evidence', function (): void {
     $project = proofAuditProject('proof-audit-mismatch');
     $definition = new LeanProject($project, 'Audit', timeoutSeconds: 120.0);
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     $mismatch = $verifier->verify($definition, 'Audit.cap', '2 + 2 = 5', cacheEnabled: false);
     expect($mismatch->status)->toBe(VerificationStatus::StatementMismatch);
@@ -134,7 +134,7 @@ it('rejects mismatched declarations, propositions, axioms and malformed verifica
 
     $contract = proofAuditContract();
     $property = vacuousIntegerContradiction();
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
 
     foreach ($malformedCases as $malformed) {
         $evidence = $reporter->modelProof($contract, $property, $malformed);
@@ -165,10 +165,10 @@ it('rejects mismatched declarations, propositions, axioms and malformed verifica
 it('rejects stale cache artifacts and stale method-source proof evidence', function (): void {
     $projectDirectory = proofAuditProject('proof-audit-stale-cache');
     $project = new LeanProject($projectDirectory, 'Audit', timeoutSeconds: 120.0);
-    $cacheDirectory = dirname($projectDirectory).'/cache';
-    $verifier = new TheoremVerifier;
+    $cacheDirectory = dirname($projectDirectory) . '/cache';
+    $verifier = new TheoremVerifier();
 
-    $binaries = (new LeanRunner)->resolveToolchainPaths($project);
+    $binaries = (new LeanRunner())->resolveToolchainPaths($project);
     expect($binaries)->not->toBeNull();
     $policy = AxiomPolicy::standard();
     $capKey = ProofInputFingerprint::compute($project, 'Audit.cap', '2 + 2 = 4', 120.0, $policy, $binaries)->fingerprint;
@@ -194,7 +194,7 @@ it('rejects stale cache artifacts and stale method-source proof evidence', funct
     expect($other->inspection?->name)->toBe('Audit.other');
     expect($other->cacheKey)->toBe($otherKey);
 
-    $leanFile = $projectDirectory.'/lean/Audit.lean';
+    $leanFile = $projectDirectory . '/lean/Audit.lean';
     file_put_contents(
         $leanFile,
         str_replace(
@@ -220,8 +220,8 @@ it('rejects stale cache artifacts and stale method-source proof evidence', funct
         fileHash: $source->fileHash,
         signature: $source->signature,
         signatureHash: $source->signatureHash,
-        bodyHash: hash('sha256', $source->bodyHash.'|changed'),
-        fingerprint: hash('sha256', $source->fingerprint.'|changed'),
+        bodyHash: hash('sha256', $source->bodyHash . '|changed'),
+        fingerprint: hash('sha256', $source->fingerprint . '|changed'),
         span: $source->span,
     );
     $verified = new VerificationResult(
@@ -237,7 +237,7 @@ it('rejects stale cache artifacts and stale method-source proof evidence', funct
             true,
         ),
     );
-    $staleEvidence = (new ContractEvidenceReporter)->modelProof($contract, $property, $verified, currentSource: $currentSource);
+    $staleEvidence = (new ContractEvidenceReporter())->modelProof($contract, $property, $verified, currentSource: $currentSource);
     expect($staleEvidence->status)->toBe(VerificationOutcomeStatus::Unsupported);
     expect($staleEvidence->isSuccessful())->toBeFalse();
     expect($staleEvidence->details['sourceChange'])->toContain('bodyChanged=yes');
@@ -267,7 +267,7 @@ it('rejects unsupported syntax with source locations and never reports it as pas
         name: 'unsupported syntax',
         required: true,
         kind: CheckKind::Property,
-        specPath: Tools::root().'/fixtures/proof-audit/unsupported-property.php',
+        specPath: Tools::root() . '/fixtures/proof-audit/unsupported-property.php',
     );
     $reportCheck = $runner->runCheck($check);
     expect($reportCheck->status)->toBe('invalid_specification');

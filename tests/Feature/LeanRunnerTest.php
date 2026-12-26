@@ -16,7 +16,7 @@ uses()->group('lean');
 
 function runnerFixture(string $name): string
 {
-    return Tools::root().'/tests/Fixtures/lean-runner/'.$name;
+    return Tools::root() . '/tests/Fixtures/lean-runner/' . $name;
 }
 
 function copyRunnerFixture(string $name, string $destination): string
@@ -28,11 +28,11 @@ function copyRunnerFixture(string $name, string $destination): string
 
 it('builds a declaration in a project path containing spaces', function (): void {
     $base = Tools::buildDirectory('runner-spaces');
-    $projectDirectory = copyRunnerFixture('ok', $base.'/project with spaces');
-    $tempDirectory = $base.'/temporary files';
+    $projectDirectory = copyRunnerFixture('ok', $base . '/project with spaces');
+    $tempDirectory = $base . '/temporary files';
     Tools::ensureDirectory($tempDirectory);
 
-    $runner = new LeanRunner;
+    $runner = new LeanRunner();
     $result = $runner->run(
         new LeanProject($projectDirectory, 'RunnerOk', timeoutSeconds: 120, tempDirectory: $tempDirectory),
         'RunnerOk.complete',
@@ -49,11 +49,30 @@ it('builds a declaration in a project path containing spaces', function (): void
     expect($result->diagnostics)->toBe([]);
 });
 
+
+it('elaborates expected propositions without the driver open namespaces for name-colliding types (#52)', function (): void {
+    $base = Tools::buildDirectory('runner-collision');
+    $projectDirectory = copyRunnerFixture('collision', $base . '/collision');
+    $project = new LeanProject($projectDirectory, 'Collision', timeoutSeconds: 120);
+    $runner = new LeanRunner();
+
+    $verified = $runner->run($project, 'expr_refl', '∀ e : Expr, e.n = e.n');
+    expect($verified->status)->toBe(LeanRunStatus::Success, $verified->message ?? $verified->output());
+    expect($verified->inspection?->statementMatches)->toBeTrue();
+    expect($verified->inspection?->expectedError)->toBeNull();
+
+    $invalid = $runner->run($project, 'expr_refl', '∀ e : Expr, e.missing = e.missing');
+    expect($invalid->status)->toBe(LeanRunStatus::Success, $invalid->message ?? $invalid->output());
+    expect($invalid->inspection?->statementMatches)->toBeNull();
+    expect($invalid->inspection?->expectedError)->not->toBeNull();
+    expect($invalid->inspection?->expectedError)->not->toContain('Ambiguous term');
+});
+
 it('captures source locations from elaboration failures', function (): void {
     $base = Tools::buildDirectory('runner-broken');
-    $projectDirectory = copyRunnerFixture('broken', $base.'/broken');
+    $projectDirectory = copyRunnerFixture('broken', $base . '/broken');
 
-    $result = (new LeanRunner)->run(new LeanProject($projectDirectory, 'RunnerBroken'), 'RunnerBroken.complete');
+    $result = (new LeanRunner())->run(new LeanProject($projectDirectory, 'RunnerBroken'), 'RunnerBroken.complete');
 
     expect($result->status)->toBe(LeanRunStatus::ElaborationFailure);
     expect($result->diagnostics)->not->toBeEmpty();
@@ -68,9 +87,9 @@ it('captures source locations from elaboration failures', function (): void {
 
 it('distinguishes a missing toolchain from elaboration failure', function (): void {
     $base = Tools::buildDirectory('runner-missing-toolchain');
-    $projectDirectory = copyRunnerFixture('ok', $base.'/project');
+    $projectDirectory = copyRunnerFixture('ok', $base . '/project');
 
-    $missingBinary = (new LeanRunner)->run(
+    $missingBinary = (new LeanRunner())->run(
         new LeanProject($projectDirectory, 'RunnerOk', lakeBinary: '/nonexistent/lean/lake'),
         'RunnerOk.complete',
     );
@@ -78,8 +97,8 @@ it('distinguishes a missing toolchain from elaboration failure', function (): vo
     expect($missingBinary->status)->toBe(LeanRunStatus::MissingToolchain);
     expect($missingBinary->message)->toContain('not found');
 
-    unlink($projectDirectory.'/lean-toolchain');
-    $missingToolchainFile = (new LeanRunner)->run(
+    unlink($projectDirectory . '/lean-toolchain');
+    $missingToolchainFile = (new LeanRunner())->run(
         new LeanProject($projectDirectory, 'RunnerOk'),
         'RunnerOk.complete',
     );
@@ -90,16 +109,16 @@ it('distinguishes a missing toolchain from elaboration failure', function (): vo
 
 it('times out boundedly and kills child processes', function (): void {
     $base = Tools::buildDirectory('runner-timeout');
-    $pidFile = $base.'/child.pid';
-    $fixture = Tools::root().'/tests/Fixtures/fake-toolchain';
+    $pidFile = $base . '/child.pid';
+    $fixture = Tools::root() . '/tests/Fixtures/fake-toolchain';
 
     $started = microtime(true);
-    $result = (new LeanRunner)->run(
+    $result = (new LeanRunner())->run(
         new LeanProject(
-            directory: $fixture.'/project',
+            directory: $fixture . '/project',
             module: 'Hang',
-            leanBinary: $fixture.'/fake-lean',
-            lakeBinary: $fixture.'/hang-lake',
+            leanBinary: $fixture . '/fake-lean',
+            lakeBinary: $fixture . '/hang-lake',
             timeoutSeconds: 0.4,
             environment: ['PEST_FORMAL_HANG_PID_FILE' => $pidFile],
         ),
@@ -125,9 +144,9 @@ it('times out boundedly and kills child processes', function (): void {
 
 it('isolates two projects that use identical module and declaration names', function (): void {
     $base = Tools::buildDirectory('runner-isolation');
-    $projectA = copyRunnerFixture('isolation-a', $base.'/project-a');
-    $projectB = copyRunnerFixture('isolation-b', $base.'/project-b');
-    $runner = new LeanRunner;
+    $projectA = copyRunnerFixture('isolation-a', $base . '/project-a');
+    $projectB = copyRunnerFixture('isolation-b', $base . '/project-b');
+    $runner = new LeanRunner();
 
     $resultA = $runner->run(new LeanProject($projectA, 'Isolation'), 'Isolation.fact', '2 + 2 = 4');
     $resultBMismatch = $runner->run(new LeanProject($projectB, 'Isolation'), 'Isolation.fact', '2 + 2 = 4');
@@ -166,38 +185,37 @@ function runnerProcessIsAlive(int $pid): bool
 
 it('resolves relative executables against the project cwd rather than the PHP cwd', function (): void {
     $base = Tools::buildDirectory('runner-relative-executable');
-    $phpCwd = $base.'/cwd';
-    $project = $base.'/project';
-    Tools::ensureDirectory($phpCwd.'/bin');
-    Tools::ensureDirectory($project.'/bin');
-    file_put_contents($phpCwd.'/bin/fake', "#!/bin/sh\necho CWD\n");
-    file_put_contents($project.'/bin/fake', "#!/bin/sh\necho PROJECT\n");
-    chmod($phpCwd.'/bin/fake', 0o755);
-    chmod($project.'/bin/fake', 0o755);
+    $phpCwd = $base . '/cwd';
+    $project = $base . '/project';
+    Tools::ensureDirectory($phpCwd . '/bin');
+    Tools::ensureDirectory($project . '/bin');
+    file_put_contents($phpCwd . '/bin/fake', "#!/bin/sh\necho CWD\n");
+    file_put_contents($project . '/bin/fake', "#!/bin/sh\necho PROJECT\n");
+    chmod($phpCwd . '/bin/fake', 0o755);
+    chmod($project . '/bin/fake', 0o755);
     $originalCwd = getcwd();
 
     try {
         chdir($phpCwd);
-        $runner = new ProcessRunner;
+        $runner = new ProcessRunner();
 
         expect($runner->resolveExecutable('bin/fake', $project))
-            ->toBe(realpath($project.'/bin/fake'));
+            ->toBe(realpath($project . '/bin/fake'));
 
         $outcome = $runner->run(['bin/fake'], $project, 5.0);
         expect($outcome->started)->toBeTrue($outcome->error ?? '');
         expect($outcome->exitCode)->toBe(0, $outcome->stderr);
         expect(trim($outcome->stdout))->toBe('PROJECT');
 
-        unlink($project.'/bin/fake');
+        unlink($project . '/bin/fake');
         $missing = $runner->run(['bin/fake'], $project, 5.0);
         expect($missing->started)->toBeFalse();
         expect($missing->error)->toContain('Executable not found');
 
-        $relativeFinder = new class extends ExecutableFinder
-        {
+        $relativeFinder = new class extends ExecutableFinder {
             public function find(string $name, ?string $default = null, array $extraDirs = []): ?string
             {
-                return 'bin/'.$name;
+                return 'bin/' . $name;
             }
         };
         expect((new ProcessRunner($relativeFinder))->resolveExecutable('relative-tool'))->toBeNull();
@@ -208,8 +226,8 @@ it('resolves relative executables against the project cwd rather than the PHP cw
 
 it('classifies killed, I/O and unrecognized build failures as process failures', function (): void {
     $base = Tools::buildDirectory('runner-process-failures');
-    $project = copyRunnerFixture('ok', $base.'/project');
-    $runner = new ProcessRunner;
+    $project = copyRunnerFixture('ok', $base . '/project');
+    $runner = new ProcessRunner();
     $realLake = $runner->resolveExecutable('lake', Tools::root());
     $realLean = $runner->resolveExecutable('lean', Tools::root());
     expect($realLake)->not->toBeNull();
@@ -222,11 +240,11 @@ it('classifies killed, I/O and unrecognized build failures as process failures',
     ];
 
     foreach ($cases as $name => $script) {
-        $wrapper = $base.'/'.$name.'-lake';
+        $wrapper = $base . '/' . $name . '-lake';
         file_put_contents($wrapper, $script);
         chmod($wrapper, 0o755);
 
-        $result = (new LeanRunner)->run(
+        $result = (new LeanRunner())->run(
             new LeanProject(
                 directory: $project,
                 module: 'RunnerOk',
@@ -236,26 +254,26 @@ it('classifies killed, I/O and unrecognized build failures as process failures',
             'RunnerOk.complete',
         );
 
-        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name.': '.($result->message ?? ''));
+        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name . ': ' . ($result->message ?? ''));
         expect($result->message)->toContain('process failed');
     }
 });
 
 it('classifies source diagnostics independently of dangerous names and paths', function (): void {
     $base = Tools::buildDirectory('runner-dangerous-names');
-    $projectDirectory = $base.'/killed/file system/permission_denied';
-    Tools::ensureDirectory($projectDirectory.'/lean');
-    file_put_contents($projectDirectory.'/lean-toolchain', "leanprover/lean4:v4.37.1\n");
+    $projectDirectory = $base . '/killed/file system/permission_denied';
+    Tools::ensureDirectory($projectDirectory . '/lean');
+    file_put_contents($projectDirectory . '/lean-toolchain', "leanprover/lean4:v4.37.1\n");
     file_put_contents(
-        $projectDirectory.'/lakefile.toml',
+        $projectDirectory . '/lakefile.toml',
         "name = \"killed\"\nversion = \"0.1.0\"\ndefaultTargets = [\"file_system\"]\n\n[[lean_lib]]\nname = \"file_system\"\nsrcDir = \"lean\"\n",
     );
     file_put_contents(
-        $projectDirectory.'/lean/file_system.lean',
+        $projectDirectory . '/lean/file_system.lean',
         "namespace file_system\n\ntheorem permission_denied : 2 + 2 = 5 := by\n  exact killed\n\nend file_system\n",
     );
 
-    $result = (new LeanRunner)->run(new LeanProject($projectDirectory, 'file_system'), 'file_system.permission_denied');
+    $result = (new LeanRunner())->run(new LeanProject($projectDirectory, 'file_system'), 'file_system.permission_denied');
 
     expect($result->status)->toBe(LeanRunStatus::ElaborationFailure, $result->message ?? $result->output());
     expect($result->diagnostics)->not->toBeEmpty();
@@ -264,7 +282,7 @@ it('classifies source diagnostics independently of dangerous names and paths', f
 
 it('keeps real environment failures as process failures even when source diagnostics are present', function (): void {
     $base = Tools::buildDirectory('runner-environment-with-diagnostics');
-    $project = copyRunnerFixture('broken', $base.'/project');
+    $project = copyRunnerFixture('broken', $base . '/project');
     $classes = [
         'no-space' => "error: no space left on device\n",
         'permission-denied' => "error: permission denied\n",
@@ -274,15 +292,15 @@ it('keeps real environment failures as process failures even when source diagnos
     ];
 
     foreach ($classes as $name => $failureLine) {
-        $wrapper = $base.'/'.$name.'-lake';
+        $wrapper = $base . '/' . $name . '-lake';
         $script = "#!/bin/sh\n"
-            ."echo 'error: lean/RunnerBroken.lean:7:2: omega could not prove the goal:' >&2\n"
-            .'printf '.escapeshellarg($failureLine)." >&2\n"
-            ."exit 1\n";
+            . "echo 'error: lean/RunnerBroken.lean:7:2: omega could not prove the goal:' >&2\n"
+            . 'printf ' . escapeshellarg($failureLine) . " >&2\n"
+            . "exit 1\n";
         file_put_contents($wrapper, $script);
         chmod($wrapper, 0o755);
 
-        $result = (new LeanRunner)->run(
+        $result = (new LeanRunner())->run(
             new LeanProject(
                 directory: $project,
                 module: 'RunnerBroken',
@@ -291,13 +309,13 @@ it('keeps real environment failures as process failures even when source diagnos
             'RunnerBroken.complete',
         );
 
-        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name.': '.($result->message ?? ''));
+        expect($result->status)->toBe(LeanRunStatus::ProcessFailure, $name . ': ' . ($result->message ?? ''));
         expect($result->message)->toContain('process failed');
     }
 });
 
 it('matches environment failure phrases only outside source diagnostics', function (): void {
-    $classifier = new DiagnosticClassifier;
+    $classifier = new DiagnosticClassifier();
 
     expect($classifier->isEnvironmentFailure("a := v0_killed\npermission_denied file_system"))->toBeFalse();
     expect($classifier->isEnvironmentFailure("/tmp/killed/file system/project"))->toBeFalse();

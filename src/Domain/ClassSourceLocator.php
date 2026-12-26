@@ -57,7 +57,7 @@ final class ClassSourceLocator
             throw new InvalidArgumentException("Unable to read class source file: {$file}");
         }
 
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
             $statements = $parser->parse($source);
@@ -69,12 +69,12 @@ final class ClassSourceLocator
             throw new InvalidArgumentException("Unable to parse {$file}.");
         }
 
-        $traverser = new NodeTraverser;
-        $traverser->addVisitor(new NameResolver);
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
         $statements = $traverser->traverse($statements);
         $classNode = null;
 
-        foreach ((new NodeFinder)->findInstanceOf($statements, Class_::class) as $candidate) {
+        foreach ((new NodeFinder())->findInstanceOf($statements, Class_::class) as $candidate) {
             if ($candidate->namespacedName !== null
                 && strcasecmp($candidate->namespacedName->toString(), $normalized) === 0) {
                 $classNode = $candidate;
@@ -131,7 +131,7 @@ final class ClassSourceLocator
             return null;
         }
 
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
             $statements = $parser->parse($source);
@@ -143,12 +143,12 @@ final class ClassSourceLocator
             throw new InvalidArgumentException("Unable to parse {$file}.");
         }
 
-        $traverser = new NodeTraverser;
-        $traverser->addVisitor(new NameResolver);
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
         $statements = $traverser->traverse($statements);
         $classNode = null;
 
-        foreach ((new NodeFinder)->findInstanceOf($statements, ClassLike::class) as $candidate) {
+        foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $candidate) {
             foreach ($candidate->getMethods() as $methodNode) {
                 if (strcasecmp($methodNode->name->toString(), $reflectionMethod->getName()) !== 0) {
                     continue;
@@ -225,7 +225,7 @@ final class ClassSourceLocator
                 }
 
                 $name = $item->name->toString();
-                $full = $prefix !== '' ? $prefix.'\\'.$name : $name;
+                $full = $prefix !== '' ? $prefix . '\\' . $name : $name;
                 $alias = $item->alias?->toString() ?? $item->name->getLast();
                 $imports[strtolower($alias)] = $full;
             }

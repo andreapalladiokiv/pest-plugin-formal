@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Verification\TheoremVerifier;
 
-require_once dirname(__DIR__, 3).'/vendor/autoload.php';
+require_once dirname(__DIR__, 3) . '/vendor/autoload.php';
 
 if ($argc < 5) {
     fwrite(STDERR, "Usage: worker.php <project> <cacheDir> <declaration> <expected>\n");
@@ -25,7 +25,7 @@ if (! is_string($fakeLean) || ! is_string($fakeLake)) {
     exit(2);
 }
 
-$result = (new TheoremVerifier)->verify(
+$result = (new TheoremVerifier())->verify(
     project: new LeanProject(
         directory: $project,
         module: 'CacheRoot',

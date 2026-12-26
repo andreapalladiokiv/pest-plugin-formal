@@ -40,7 +40,7 @@ final readonly class ConformanceFailure
             "Expected: kind={$this->expectedKind->value}, state={$this->stateJson($this->expectedState)}",
             $this->observedKind !== null && $this->observedState !== null
                 ? "Observed: kind={$this->observedKind->value}, state={$this->stateJson($this->observedState)}"
-                : 'Observed: error='.($this->observedError ?? 'no execution result'),
+                : 'Observed: error=' . ($this->observedError ?? 'no execution result'),
             "Replay: {$this->replayCommand}",
         ]);
     }
@@ -50,7 +50,7 @@ final readonly class ConformanceFailure
         try {
             return json_encode($state->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         } catch (JsonException) {
-            return '{"captured":"'.$state->captured.'","refunded":"'.$state->refunded.'"}';
+            return '{"captured":"' . $state->captured . '","refunded":"' . $state->refunded . '"}';
         }
     }
 }

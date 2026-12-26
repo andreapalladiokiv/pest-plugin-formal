@@ -21,7 +21,7 @@ final class ContractRegistry
 
     public static function default(): self
     {
-        return self::$default ??= new self;
+        return self::$default ??= new self();
     }
 
     public static function resetDefault(): void
@@ -52,6 +52,6 @@ final class ContractRegistry
 
     private function key(string $class, string $method): string
     {
-        return strtolower(ltrim($class, '\\')).'::'.strtolower($method);
+        return strtolower(ltrim($class, '\\')) . '::' . strtolower($method);
     }
 }

@@ -19,12 +19,14 @@ use Symfony\Component\Process\ExecutableFinder;
  * remains completely usable. Solver UNSAT is reported as search evidence only
  * and never as a proof; SAT models are replayed independently against the
  * declared semantics before they are accepted as counterexamples.
+ *
+ * The solver binary is resolved only from the constructor `$binary` argument,
+ * the `FORMAL_Z3_BINARY` environment variable, or `z3` on `PATH`, in that
+ * order. There is no built-in machine-specific fallback path.
  */
 final class Z3Solver
 {
     public const string PINNED_VERSION = '4.13.4';
-
-    public const string DEFAULT_BINARY = '/home/dev/tools/z3-4.13.4/bin/z3';
 
     /** @var array<string, string|null> */
     private array $versionCache = [];
@@ -32,9 +34,9 @@ final class Z3Solver
     public function __construct(
         private readonly ?string $binary = null,
         private readonly float $timeoutSeconds = 5.0,
-        private readonly ProcessRunner $processes = new ProcessRunner,
+        private readonly ProcessRunner $processes = new ProcessRunner(),
         private readonly ?string $tempBaseDirectory = null,
-        private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
+        private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
     ) {
         if ($timeoutSeconds <= 0) {
             throw new InvalidArgumentException('Z3 timeout must be greater than zero.');
@@ -58,16 +60,10 @@ final class Z3Solver
                 return $this->canonicalExecutable($configured);
             }
 
-            return $this->canonicalExecutable((new ExecutableFinder)->find($configured));
+            return $this->canonicalExecutable((new ExecutableFinder())->find($configured));
         }
 
-        $default = $this->canonicalExecutable(self::DEFAULT_BINARY);
-
-        if ($default !== null) {
-            return $default;
-        }
-
-        return $this->canonicalExecutable((new ExecutableFinder)->find('z3'));
+        return $this->canonicalExecutable((new ExecutableFinder())->find('z3'));
     }
 
     private function canonicalExecutable(?string $path): ?string
@@ -104,7 +100,7 @@ final class Z3Solver
             return $this->versionCache[$binary] = null;
         }
 
-        $combined = trim($outcome->stdout."\n".$outcome->stderr);
+        $combined = trim($outcome->stdout . "\n" . $outcome->stderr);
 
         if (preg_match('/Z3 version\s+([^\s]+)/i', $combined, $matches) !== 1) {
             return $this->versionCache[$binary] = null;
@@ -122,7 +118,7 @@ final class Z3Solver
         }
 
         try {
-            $encoding = (new SmtLibEncoder)->encode($property);
+            $encoding = (new SmtLibEncoder())->encode($property);
         } catch (InvalidArgumentException $exception) {
             return new SmtSearchResult(
                 status: SmtStatus::InvalidSpecification,
@@ -135,7 +131,7 @@ final class Z3Solver
         if ($binary === null) {
             return new SmtSearchResult(
                 status: SmtStatus::Unavailable,
-                message: 'Z3 binary is not installed; the optional SMT backend is disabled and Lean proofs are unaffected. Install pinned Z3 '.self::PINNED_VERSION.' or set FORMAL_Z3_BINARY.',
+                message: 'Z3 binary is not installed; the optional SMT backend is disabled and Lean proofs are unaffected. Install pinned Z3 ' . self::PINNED_VERSION . ' or set FORMAL_Z3_BINARY.',
             );
         }
 
@@ -152,14 +148,14 @@ final class Z3Solver
             return new SmtSearchResult(
                 status: SmtStatus::Unavailable,
                 solverVersion: $version,
-                message: 'Z3 version mismatch: required pinned '.self::PINNED_VERSION.", found {$version}.",
+                message: 'Z3 version mismatch: required pinned ' . self::PINNED_VERSION . ", found {$version}.",
             );
         }
 
         $temporary = TemporaryDirectory::create($this->tempBaseDirectory, 'pest-formal-z3-');
 
         try {
-            $checkFile = $temporary->path().DIRECTORY_SEPARATOR.'check.smt2';
+            $checkFile = $temporary->path() . DIRECTORY_SEPARATOR . 'check.smt2';
 
             if (file_put_contents($checkFile, $this->checkScript($encoding, $timeout)) === false) {
                 return new SmtSearchResult(SmtStatus::Unavailable, $version, message: 'Unable to write Z3 check script.');
@@ -243,7 +239,7 @@ final class Z3Solver
                 return new SmtSearchResult(SmtStatus::Unknown, $version, message: 'Z3 returned unknown for the violation query.', stdout: $check->stdout, stderr: $check->stderr, exitCode: $check->exitCode, assumptionStatus: $assumptionStatus, violationStatus: $violationStatus);
             }
 
-            $modelFile = $temporary->path().DIRECTORY_SEPARATOR.'model.smt2';
+            $modelFile = $temporary->path() . DIRECTORY_SEPARATOR . 'model.smt2';
 
             if (file_put_contents($modelFile, $this->modelScript($encoding, $timeout)) === false) {
                 return new SmtSearchResult(SmtStatus::Unavailable, $version, message: 'Unable to write Z3 model script.');
@@ -277,7 +273,7 @@ final class Z3Solver
             try {
                 $assignments = $encoding->symbols === []
                     ? []
-                    : (new SmtValueParser)->parse($modelRun->stdout, $encoding->symbols, $encoding->types);
+                    : (new SmtValueParser())->parse($modelRun->stdout, $encoding->symbols, $encoding->types);
             } catch (InvalidArgumentException $exception) {
                 return new SmtSearchResult(
                     status: SmtStatus::ModelFailure,
@@ -298,7 +294,7 @@ final class Z3Solver
                     status: SmtStatus::ModelFailure,
                     solverVersion: $version,
                     assignments: $assignments,
-                    message: 'Solver candidate did not refute the declared semantics: '.$replay->describe(),
+                    message: 'Solver candidate did not refute the declared semantics: ' . $replay->describe(),
                     modelReplay: $replay,
                     stdout: $modelRun->stdout,
                     stderr: $modelRun->stderr,
@@ -328,7 +324,7 @@ final class Z3Solver
     private function checkScript(SmtEncoding $encoding, float $timeout): string
     {
         return implode("\n", [
-            '(set-option :timeout '.max(1, (int) round($timeout * 1000)).')',
+            '(set-option :timeout ' . max(1, (int) round($timeout * 1000)) . ')',
             '(set-option :produce-models true)',
             $encoding->declarations,
             "(assert {$encoding->assumption})",
@@ -346,13 +342,13 @@ final class Z3Solver
         $symbols = array_values($encoding->symbols);
 
         return implode("\n", [
-            '(set-option :timeout '.max(1, (int) round($timeout * 1000)).')',
+            '(set-option :timeout ' . max(1, (int) round($timeout * 1000)) . ')',
             '(set-option :produce-models true)',
             $encoding->declarations,
             "(assert {$encoding->assumption})",
             "(assert {$encoding->violation})",
             '(check-sat)',
-            $symbols === [] ? '' : '(get-value ('.implode(' ', $symbols).'))',
+            $symbols === [] ? '' : '(get-value (' . implode(' ', $symbols) . '))',
             '',
         ]);
     }

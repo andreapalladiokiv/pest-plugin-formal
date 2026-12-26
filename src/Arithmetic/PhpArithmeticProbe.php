@@ -23,7 +23,7 @@ final class PhpArithmeticProbe
         private readonly string $phpBinary = PHP_BINARY,
         private readonly float $timeoutSeconds = 60.0,
     ) {
-        $this->scriptPath = $scriptPath ?? dirname(__DIR__, 2).'/fixtures/php-semantics/arithmetic-probe.php';
+        $this->scriptPath = $scriptPath ?? dirname(__DIR__, 2) . '/fixtures/php-semantics/arithmetic-probe.php';
     }
 
     /**
@@ -43,8 +43,8 @@ final class PhpArithmeticProbe
         $temporary = TemporaryDirectory::create(null, 'pest-formal-arithmetic-probe-');
 
         try {
-            $inputPath = $temporary->path().DIRECTORY_SEPARATOR.'cases.json';
-            $payload = array_map(static fn (ArithmeticBoundaryCase $case): array => $case->toArray(), $cases);
+            $inputPath = $temporary->path() . DIRECTORY_SEPARATOR . 'cases.json';
+            $payload = array_map(static fn(ArithmeticBoundaryCase $case): array => $case->toArray(), $cases);
             file_put_contents($inputPath, json_encode($payload, JSON_THROW_ON_ERROR));
             $process = new Process(
                 [$this->phpBinary, $this->scriptPath, $inputPath],
@@ -57,14 +57,14 @@ final class PhpArithmeticProbe
 
             if (! $process->isSuccessful()) {
                 throw new RuntimeException(
-                    'Arithmetic probe failed: '.trim($process->getErrorOutput().' '.$process->getOutput()),
+                    'Arithmetic probe failed: ' . trim($process->getErrorOutput() . ' ' . $process->getOutput()),
                 );
             }
 
             try {
                 $decoded = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
             } catch (JsonException $exception) {
-                throw new RuntimeException('Arithmetic probe returned invalid JSON: '.$exception->getMessage(), 0, $exception);
+                throw new RuntimeException('Arithmetic probe returned invalid JSON: ' . $exception->getMessage(), 0, $exception);
             }
 
             if (! is_array($decoded) || ! array_is_list($decoded) || count($decoded) !== count($cases)) {
@@ -72,7 +72,7 @@ final class PhpArithmeticProbe
             }
 
             return array_map(
-                static fn (mixed $observation): PhpArithmeticObservation => PhpArithmeticObservation::fromArray(
+                static fn(mixed $observation): PhpArithmeticObservation => PhpArithmeticObservation::fromArray(
                     is_array($observation) ? $observation : throw new RuntimeException('Arithmetic probe observation must be an object.'),
                 ),
                 $decoded,

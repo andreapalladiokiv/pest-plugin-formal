@@ -21,7 +21,7 @@ use Throwable;
 final readonly class PhpReplay
 {
     public function __construct(
-        private DeclaredSemantics $semantics = new DeclaredSemantics,
+        private DeclaredSemantics $semantics = new DeclaredSemantics(),
     ) {}
 
     /**
@@ -40,7 +40,7 @@ final readonly class PhpReplay
                 classification: ReplayClassification::ModelFailure,
                 assignments: $printableAssignments,
                 modelReplay: $modelReplay,
-                message: 'Candidate could not be replayed against the declared semantics: '.$modelReplay->error,
+                message: 'Candidate could not be replayed against the declared semantics: ' . $modelReplay->error,
             );
         }
 
@@ -88,7 +88,7 @@ final readonly class PhpReplay
 
             $result = $phpPredicate(...$arguments);
         } catch (Throwable $exception) {
-            $error = $exception::class.': '.$exception->getMessage();
+            $error = $exception::class . ': ' . $exception->getMessage();
 
             return new ReplayReport(
                 classification: ReplayClassification::PhpFailure,
@@ -100,7 +100,7 @@ final readonly class PhpReplay
         }
 
         if (! is_bool($result)) {
-            $error = 'PHP predicate returned '.get_debug_type($result).' instead of bool.';
+            $error = 'PHP predicate returned ' . get_debug_type($result) . ' instead of bool.';
 
             return new ReplayReport(
                 classification: ReplayClassification::PhpFailure,
@@ -146,7 +146,7 @@ final readonly class PhpReplay
             } elseif ($value instanceof EnumValue) {
                 $printable[$name] = $value->describe();
             } elseif ($value instanceof \UnitEnum) {
-                $printable[$name] = $value::class.'::'.$value->name;
+                $printable[$name] = $value::class . '::' . $value->name;
             } else {
                 $printable[$name] = get_debug_type($value);
             }

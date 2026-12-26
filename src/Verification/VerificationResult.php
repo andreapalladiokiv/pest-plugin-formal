@@ -102,11 +102,11 @@ final readonly class VerificationResult
         if ($this->inspection !== null) {
             $lines[] = "Kind: {$this->inspection->kind->value}";
             $lines[] = "Proposition: {$this->inspection->proposition}";
-            $lines[] = 'Axioms: '.($this->inspection->axioms === [] ? '(none)' : implode(', ', $this->inspection->axioms));
+            $lines[] = 'Axioms: ' . ($this->inspection->axioms === [] ? '(none)' : implode(', ', $this->inspection->axioms));
         }
 
         if ($this->disallowedAxioms !== []) {
-            $lines[] = 'Disallowed axioms: '.implode(', ', $this->disallowedAxioms);
+            $lines[] = 'Disallowed axioms: ' . implode(', ', $this->disallowedAxioms);
         }
 
         if ($this->diagnostics !== []) {

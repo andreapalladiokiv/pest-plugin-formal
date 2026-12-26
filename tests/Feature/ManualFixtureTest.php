@@ -5,29 +5,29 @@ declare(strict_types=1);
 use Pest\Formal\Tests\Support\Tools;
 
 it('validates installation, first proof, counterexample replay and conformance in the clean manual fixture', function (): void {
-    $workDirectory = Tools::root().'/build/tests/manual-fixture';
+    $workDirectory = Tools::root() . '/build/tests/manual-fixture';
     $process = Tools::run([
         PHP_BINARY,
-        Tools::root().'/fixtures/manual/validate.php',
-        '--work-dir='.$workDirectory,
+        Tools::root() . '/fixtures/manual/validate.php',
+        '--work-dir=' . $workDirectory,
     ], Tools::root(), 300);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('1.0 manual clean fixture validated for');
     expect($output)->toContain('installation, first proof, counterexample replay and conformance passed.');
     expect($output)->toContain('(path repository)');
     expect($output)->toContain('(dist archive)');
-    expect(is_file($workDirectory.'/project/vendor/bin/pest'))->toBeTrue();
-    expect(is_file($workDirectory.'/project/vendor/bin/pest-formal'))->toBeTrue();
-    expect(is_file($workDirectory.'/project/vendor/pest-plugins.json'))->toBeTrue();
-    expect(is_file($workDirectory.'/dist/project/vendor/bin/pest'))->toBeTrue();
-    expect(is_file($workDirectory.'/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
+    expect(is_file($workDirectory . '/project/vendor/bin/pest'))->toBeTrue();
+    expect(is_file($workDirectory . '/project/vendor/bin/pest-formal'))->toBeTrue();
+    expect(is_file($workDirectory . '/project/vendor/pest-plugins.json'))->toBeTrue();
+    expect(is_file($workDirectory . '/dist/project/vendor/bin/pest'))->toBeTrue();
+    expect(is_file($workDirectory . '/dist/project/vendor/sanchous98/pest-plugin-formal/src/Plugin.php'))->toBeTrue();
 })->group('lean');
 
 it('builds and proves the literal manual first-proof layout from a clean project', function (): void {
     $root = Tools::root();
-    $manual = (string) file_get_contents($root.'/docs/manual.md');
+    $manual = (string) file_get_contents($root . '/docs/manual.md');
 
     expect($manual)
         ->toContain('-- lean/lean/Manual.lean')
@@ -35,11 +35,11 @@ it('builds and proves the literal manual first-proof layout from a clean project
         ->toContain('lean/lean/Manual.lean')
         ->not->toContain('-- lean/Manual.lean');
 
-    $project = Tools::buildDirectory('manual-first-proof').'/project';
-    Tools::ensureDirectory($project.'/lean/lean');
-    Tools::ensureDirectory($project.'/tests');
+    $project = Tools::buildDirectory('manual-first-proof') . '/project';
+    Tools::ensureDirectory($project . '/lean/lean');
+    Tools::ensureDirectory($project . '/tests');
 
-    file_put_contents($project.'/lean/lean/Manual.lean', <<<'LEAN'
+    file_put_contents($project . '/lean/lean/Manual.lean', <<<'LEAN'
 namespace Manual
 
 theorem cap : 2 + 2 = 4 := by
@@ -48,7 +48,7 @@ theorem cap : 2 + 2 = 4 := by
 end Manual
 
 LEAN);
-    file_put_contents($project.'/lean/lakefile.toml', <<<'TOML'
+    file_put_contents($project . '/lean/lakefile.toml', <<<'TOML'
 name = "manual"
 version = "0.1.0"
 defaultTargets = ["Manual"]
@@ -58,8 +58,8 @@ name = "Manual"
 srcDir = "lean"
 
 TOML);
-    file_put_contents($project.'/lean/lean-toolchain', "leanprover/lean4:v4.37.1\n");
-    file_put_contents($project.'/tests/ManualProofTest.php', <<<'PHP'
+    file_put_contents($project . '/lean/lean-toolchain', "leanprover/lean4:v4.37.1\n");
+    file_put_contents($project . '/tests/ManualProofTest.php', <<<'PHP'
 <?php
 
 declare(strict_types=1);
@@ -73,10 +73,10 @@ prove('Manual.cap')
 
 PHP);
 
-    $build = Tools::run(['lake', 'build', 'Manual'], $project.'/lean', 180);
-    expect($build->getExitCode())->toBe(0, $build->getOutput().$build->getErrorOutput());
+    $build = Tools::run(['lake', 'build', 'Manual'], $project . '/lean', 180);
+    expect($build->getExitCode())->toBe(0, $build->getOutput() . $build->getErrorOutput());
 
-    file_put_contents($project.'/composer.json', json_encode([
+    file_put_contents($project . '/composer.json', json_encode([
         'name' => 'pest-formal/manual-first-proof',
         'description' => 'Literal manual first-proof clean project',
         'type' => 'project',
@@ -101,7 +101,7 @@ PHP);
             'preferred-install' => 'dist',
             'allow-plugins' => ['pestphp/pest-plugin' => true],
         ],
-    ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 
     $install = Tools::run([
         ...Tools::composerCommand(),
@@ -110,18 +110,18 @@ PHP);
         '--no-progress',
         '--prefer-dist',
     ], $project, 300);
-    expect($install->getExitCode())->toBe(0, $install->getOutput().$install->getErrorOutput());
+    expect($install->getExitCode())->toBe(0, $install->getOutput() . $install->getErrorOutput());
 
-    $pest = Tools::run([PHP_BINARY, $project.'/vendor/bin/pest', '--colors=never'], $project, 180);
-    $pestOutput = $pest->getOutput().$pest->getErrorOutput();
+    $pest = Tools::run([PHP_BINARY, $project . '/vendor/bin/pest', '--colors=never'], $project, 180);
+    $pestOutput = $pest->getOutput() . $pest->getErrorOutput();
     expect($pest->getExitCode())->toBe(0, $pestOutput);
     expect($pestOutput)->toContain('Lean proof Manual.cap');
 })->group('lean');
 
 it('documents the 1.0 manual, support policy, troubleshooting and metadata decisions', function (): void {
     $root = Tools::root();
-    $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-    $license = (string) file_get_contents($root.'/LICENSE');
+    $composer = json_decode((string) file_get_contents($root . '/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $license = (string) file_get_contents($root . '/LICENSE');
 
     expect($composer['name'])->toBe('sanchous98/pest-plugin-formal');
     expect($composer['license'])->toBe('MIT');
@@ -130,7 +130,7 @@ it('documents the 1.0 manual, support policy, troubleshooting and metadata decis
     expect($composer['support']['source'] ?? '')->toContain('pest-plugin-formal');
     expect($composer['scripts']['validate:manual'] ?? '')->toContain('fixtures/manual/validate.php');
 
-    $manual = (string) file_get_contents($root.'/docs/manual.md');
+    $manual = (string) file_get_contents($root . '/docs/manual.md');
     foreach ([
         '## 1. Requirements and installation',
         '## 2. First proof',
@@ -148,7 +148,7 @@ it('documents the 1.0 manual, support policy, troubleshooting and metadata decis
         expect($manual)->toContain($expected);
     }
 
-    $policy = (string) file_get_contents($root.'/docs/support-policy.md');
+    $policy = (string) file_get_contents($root . '/docs/support-policy.md');
     foreach ([
         '## Supported versions',
         '## Backward compatibility',
@@ -166,7 +166,7 @@ it('documents the 1.0 manual, support policy, troubleshooting and metadata decis
         expect($policy)->toContain($expected);
     }
 
-    $troubleshooting = (string) file_get_contents($root.'/docs/troubleshooting.md');
+    $troubleshooting = (string) file_get_contents($root . '/docs/troubleshooting.md');
     foreach ([
         'missing_toolchain',
         'statement_mismatch',
@@ -183,7 +183,7 @@ it('documents the 1.0 manual, support policy, troubleshooting and metadata decis
         expect($troubleshooting)->toContain($expected);
     }
 
-    $contributing = (string) file_get_contents($root.'/CONTRIBUTING.md');
+    $contributing = (string) file_get_contents($root . '/CONTRIBUTING.md');
     expect($contributing)->toContain('## Contribution policy')->toContain('MIT license')->toContain('Never commit to `main`');
 
     $manualExampleFiles = [
@@ -200,9 +200,9 @@ it('documents the 1.0 manual, support policy, troubleshooting and metadata decis
     ];
 
     foreach ($manualExampleFiles as $relative) {
-        expect(is_file($root.'/examples/manual/'.$relative))->toBeTrue($relative);
-        expect(file_get_contents($root.'/examples/manual/'.$relative))
-            ->toBe(file_get_contents($root.'/fixtures/manual/'.$relative), $relative);
+        expect(is_file($root . '/examples/manual/' . $relative))->toBeTrue($relative);
+        expect(file_get_contents($root . '/examples/manual/' . $relative))
+            ->toBe(file_get_contents($root . '/fixtures/manual/' . $relative), $relative);
     }
 
     expect($manual)

@@ -61,7 +61,7 @@ final class ScenarioConformanceRunner
                         observedKind: null,
                         observedState: null,
                         replayCommand: $replayCommand,
-                        observedError: $exception::class.': '.$exception->getMessage(),
+                        observedError: $exception::class . ': ' . $exception->getMessage(),
                     );
 
                     return new ConformanceReport(

@@ -25,6 +25,6 @@ final readonly class ArithmeticVariable implements ArithmeticExpression
 
     public function format(): string
     {
-        return '$'.$this->name;
+        return '$' . $this->name;
     }
 }

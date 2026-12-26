@@ -48,7 +48,7 @@ final class ArtifactCache
         $cwd = getcwd();
         $base = $cwd === false ? '.' : $cwd;
 
-        return new self(rtrim($base, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.formal-cache');
+        return new self(rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . '.formal-cache');
     }
 
     /**
@@ -181,10 +181,10 @@ final class ArtifactCache
         $this->assertKey($namespace, $key);
 
         return rtrim($this->directory, DIRECTORY_SEPARATOR)
-            .DIRECTORY_SEPARATOR.'v'.self::VERSION
-            .DIRECTORY_SEPARATOR.$namespace
-            .DIRECTORY_SEPARATOR.substr($key, 0, 2)
-            .DIRECTORY_SEPARATOR.$key.'.json';
+            . DIRECTORY_SEPARATOR . 'v' . self::VERSION
+            . DIRECTORY_SEPARATOR . $namespace
+            . DIRECTORY_SEPARATOR . substr($key, 0, 2)
+            . DIRECTORY_SEPARATOR . $key . '.json';
     }
 
     public function lockPath(string $namespace, string $key): string
@@ -192,9 +192,9 @@ final class ArtifactCache
         $this->assertKey($namespace, $key);
 
         return rtrim($this->directory, DIRECTORY_SEPARATOR)
-            .DIRECTORY_SEPARATOR.'locks'
-            .DIRECTORY_SEPARATOR.$namespace
-            .DIRECTORY_SEPARATOR.$key.'.lock';
+            . DIRECTORY_SEPARATOR . 'locks'
+            . DIRECTORY_SEPARATOR . $namespace
+            . DIRECTORY_SEPARATOR . $key . '.lock';
     }
 
     /**
@@ -212,7 +212,7 @@ final class ArtifactCache
         // A previous writer may have been interrupted after creating its
         // temporary file. Writers for this key are serialized by the lock, so
         // removing those leftovers is safe.
-        $staleTemporaryFiles = glob($path.'.*.tmp');
+        $staleTemporaryFiles = glob($path . '.*.tmp');
 
         if ($staleTemporaryFiles === false) {
             $staleTemporaryFiles = [];
@@ -238,12 +238,12 @@ final class ArtifactCache
         ];
 
         try {
-            $contents = json_encode($envelope, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+            $contents = json_encode($envelope, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
         } catch (\JsonException) {
             return false;
         }
 
-        $temporary = $path.'.'.getmypid().'.'.bin2hex(random_bytes(6)).'.tmp';
+        $temporary = $path . '.' . getmypid() . '.' . bin2hex(random_bytes(6)) . '.tmp';
         $handle = @fopen($temporary, 'wb');
 
         if ($handle === false) {

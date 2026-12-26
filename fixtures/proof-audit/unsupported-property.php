@@ -2,6 +2,6 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/Properties.php';
+require_once __DIR__ . '/Properties.php';
 
 return \PestFormalFixture\ProofAudit\unsupportedMultiplication();

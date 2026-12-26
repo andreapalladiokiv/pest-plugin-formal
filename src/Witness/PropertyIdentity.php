@@ -84,16 +84,16 @@ final readonly class PropertyIdentity
             }
 
             $bindings[] = $identityBinding;
-            $canonicalBindings[] = $binding->name.':'.$binding->type->value
-                .($binding->enumClass !== null ? ':'.$binding->enumClass : '');
+            $canonicalBindings[] = $binding->name . ':' . $binding->type->value
+                . ($binding->enumClass !== null ? ':' . $binding->enumClass : '');
         }
 
         $canonical = implode("\n", [
             'pest-formal-property/v1',
-            'name='.$property->name,
-            'bindings='.implode(',', $canonicalBindings),
-            'assumption='.self::canonicalExpression($property->assumption),
-            'conclusion='.self::canonicalExpression($property->conclusion),
+            'name=' . $property->name,
+            'bindings=' . implode(',', $canonicalBindings),
+            'assumption=' . self::canonicalExpression($property->assumption),
+            'conclusion=' . self::canonicalExpression($property->conclusion),
         ]);
 
         return new self($property->name, hash('sha256', $canonical), $bindings);
@@ -153,7 +153,7 @@ final readonly class PropertyIdentity
         }
 
         if ($data['algorithm'] !== self::ALGORITHM) {
-            throw new StaleWitnessException("Unsupported property identity algorithm in {$field}.algorithm: ".get_debug_type($data['algorithm']));
+            throw new StaleWitnessException("Unsupported property identity algorithm in {$field}.algorithm: " . get_debug_type($data['algorithm']));
         }
 
         if (! is_array($data['bindings']) || ! array_is_list($data['bindings'])) {

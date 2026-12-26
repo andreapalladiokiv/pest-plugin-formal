@@ -38,7 +38,15 @@ prove('Demo.cap')
   before the final dot (`Demo` for `Demo.cap`); use `->module('Demo.Basic')` when
   the theorem is imported from another module or the module name differs.
 - `expect()` is optional. When supplied, Lean elaborates the proposition and
-  checks it definitionally against the theorem's type.
+  checks it definitionally against the theorem's type. The proposition is
+  elaborated in the root namespace with no extra namespaces opened by the
+  checker: unqualified names resolve to root-level declarations exported by the
+  checked module or its imports (so a user type named `Expr` is `Expr`, not
+  `Lean.Expr`), and declarations inside a namespace must be qualified (for
+  example `MyNamespace.Expr` or `Lean.Expr`). `open` directives in the checked
+  module are not applied. A term that cannot be elaborated (syntax error,
+  unknown or ambiguous name, placeholder/metavariable, or a non-`Prop` type) is
+  reported as `invalid_statement`, never as a process failure.
 - `timeout()` is optional and defaults to 120 seconds per Lean process.
 - `prove('Demo.cap', '2 + 2 = 4')` is shorthand for the expected proposition.
 
@@ -55,13 +63,22 @@ composer install
 lake build Formal
 vendor/bin/pest
 composer analyse
+composer format
+composer lint
 ```
 
 `lake build Formal` compiles the pinned Lean library and smoke theorem
 `Formal.smoke : 2 + 2 = 4`. Static analysis runs PHPStan level 8 with strict
 rules from root `phpstan.neon` (`phpstan/phpstan ^2.4` +
 `phpstan/phpstan-strict-rules ^2.1`) over `src`, `bin/pest-formal` and
-`scripts`; it does not require Lean or a built `.lake` directory. Proof verification results are cached under
+`scripts`; it does not require Lean or a built `.lake` directory. Code style
+uses Laravel Pint (`laravel/pint ^1.33`) with the `per` (PER Coding Style)
+preset in `pint.json`; `composer format` applies it and `composer lint` checks
+it (including `bin/pest-formal`). Generated `vendor`, `build`, `.lake`,
+`.formal-cache` and `.phpunit.cache` directories are excluded, while PHP
+examples and fixtures are formatted too; the intentional same-line closure
+declaration in `tests/Feature/SymbolicParserTest.php` uses a file-local
+`@php-cs-fixer-ignore no_multiple_statements_per_line` annotation. Proof verification results are cached under
 `.formal-cache/`; see [caching.md](caching.md) for cache keys, incomplete-input
 bypass, cancellation and parallel-worker isolation.
 
@@ -156,6 +173,10 @@ Composer and Lean via elan, then:
   including real Lean proofs, the ledger PHPStan pass/fail fixtures, CLI report
   and counterexample replays, and mutation detection; see the [examples
   index](../README.md#examples).
+- runs the `static-analysis` job on PHP 8.4: validates Composer metadata,
+  runs PHPStan level 8 with strict rules (`composer analyse`), and enforces
+  Laravel Pint's PER style check (`composer lint`) over the PHP sources and
+  `bin/pest-formal`.
 - installs pinned Z3 4.13.4 in the main PHP 8.4 job and runs the opt-in SMT
   benchmark/adapter tests alongside solver-absent behavior tests.
 - runs the `workflow-lint` job: verifies the GitHub Actions workflow with
@@ -171,8 +192,18 @@ tar -xzf build/actionlint/actionlint.tar.gz -C build/actionlint actionlint
 build/actionlint/actionlint .github/workflows/ci.yml
 ```
 
+The workflow sets top-level `permissions: contents: read`, gives every job an
+explicit `timeout-minutes`, and pins third-party actions to full commit SHAs
+with version comments (`actions/checkout` v4.4.0 and
+`shivammathur/setup-php` v2). Lean jobs use the shared
+`.github/actions/setup-elan` composite action, which downloads pinned elan
+4.5.0 from its GitHub release, verifies its SHA-256 checksum, adds
+`$HOME/.elan/bin` to `PATH`, and installs the toolchain pinned by
+`lean-toolchain` (`leanprover/lean4:v4.37.1`).
+
 Both `push` and `pull_request` run all CI jobs. Repository `main` should be
 protected to require the CI check names. Only a repository administrator can
 configure branch protection; run
 `scripts/configure-main-branch-protection.sh` with an admin `gh` token (it
-refuses to apply anything when the token lacks `admin` permission).
+refuses to apply anything when the token lacks `admin` permission). The
+required-check list must stay in sync with the workflow job names.

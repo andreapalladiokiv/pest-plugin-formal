@@ -197,7 +197,7 @@ final class StatefulSpecification
 
     public function withInvariant(StatefulInvariant $invariant): self
     {
-        if (in_array($invariant->name, array_map(static fn (StatefulInvariant $existing): string => $existing->name, $this->invariants), true)) {
+        if (in_array($invariant->name, array_map(static fn(StatefulInvariant $existing): string => $existing->name, $this->invariants), true)) {
             throw new InvalidArgumentException("Duplicate invariant name: {$invariant->name}");
         }
 

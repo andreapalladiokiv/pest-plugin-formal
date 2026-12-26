@@ -18,6 +18,7 @@
         "symfony/process": "^8.2"
     },
     "require-dev": {
+        "laravel/pint": "^1.33",
         "phpstan/phpstan": "^2.4",
         "phpstan/phpstan-strict-rules": "^2.1"
     },
@@ -69,6 +70,14 @@
         }
     },
     "scripts": {
+        "format": [
+            "pint",
+            "pint bin/pest-formal"
+        ],
+        "lint": [
+            "pint --test",
+            "pint --test bin/pest-formal"
+        ],
         "test": "pest --colors=always",
         "test:unit": "pest --colors=always --exclude-group=lean",
         "analyse": "phpstan analyse --memory-limit=1G",
@@ -86,10 +95,10 @@
     "bin": [
         "bin/pest-formal"
     ],
-    "homepage": "https://github.com/Sanchous98/pest-plugin-formal",
+    "homepage": "https://github.com/andreapalladiokiv/pest-plugin-formal",
     "support": {
-        "issues": "https://github.com/Sanchous98/pest-plugin-formal/issues",
-        "source": "https://github.com/Sanchous98/pest-plugin-formal",
-        "docs": "https://github.com/Sanchous98/pest-plugin-formal/tree/agent/pest-formal-1.0/docs"
+        "issues": "https://github.com/andreapalladiokiv/pest-plugin-formal/issues",
+        "source": "https://github.com/andreapalladiokiv/pest-plugin-formal",
+        "docs": "https://github.com/andreapalladiokiv/pest-plugin-formal/tree/main/docs"
     }
 }

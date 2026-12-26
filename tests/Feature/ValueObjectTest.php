@@ -31,9 +31,9 @@ use PestFormalFixture\Domain\TraitStateMoney;
 use PestFormalFixture\Domain\SubtractionOutcomeKind;
 use PestFormalFixture\Domain\WrongCurrencyMoney;
 
-require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
-require_once __DIR__.'/../../fixtures/domain/InvalidValueObjects.php';
-require_once __DIR__.'/../../fixtures/domain/CodegenValueObjects.php';
+require_once __DIR__ . '/../../fixtures/domain/PaymentState.php';
+require_once __DIR__ . '/../../fixtures/domain/InvalidValueObjects.php';
+require_once __DIR__ . '/../../fixtures/domain/CodegenValueObjects.php';
 
 function moneyMapping(): ValueObjectMapping
 {
@@ -45,7 +45,7 @@ function moneyMapping(): ValueObjectMapping
 
 function moneyRegistry(): ValueObjectMappingRegistry
 {
-    $registry = new ValueObjectMappingRegistry;
+    $registry = new ValueObjectMappingRegistry();
     $registry->register(moneyMapping());
     $registry->validate();
 
@@ -62,7 +62,7 @@ it('defines an opt-in immutable Money mapping with structural equality', functio
     expect($mapping->field('currency')->type->className)->toBe(Currency::class);
     expect($mapping->field('minorUnits')->span->file)->toEndWith('fixtures/domain/PaymentState.php');
     expect($mapping->field('minorUnits')->declaredPhpType)->toBe('int');
-    expect($mapping->describe())->toContain('minorUnits: int')->toContain('currency: enum '.Currency::class);
+    expect($mapping->describe())->toContain('minorUnits: int')->toContain('currency: enum ' . Currency::class);
 
     $registry = moneyRegistry();
     $semantics = new ValueObjectSemantics($registry);
@@ -84,7 +84,7 @@ it('defines an opt-in immutable Money mapping with structural equality', functio
     expect($value->equals($otherValue, $registry))->toBeFalse();
     expect($value->get('minorUnits'))->toBe(1000);
     expect($value->get('currency'))->toBe(Currency::USD);
-    expect($value->toArray()['fields']['currency'])->toBe(Currency::class.'::USD');
+    expect($value->toArray()['fields']['currency'])->toBe(Currency::class . '::USD');
     expect($semantics->fromObject($left)->equals($value, $registry))->toBeTrue();
 });
 
@@ -123,8 +123,8 @@ it('rejects mutable fields, unmapped fields and implicit type conversions with l
             ->build();
         $this->fail('Expected an enum type mismatch to be rejected.');
     } catch (DomainDefinitionException $exception) {
-        expect($exception->reason)->toContain('mapping expects enum '.OtherState::class)
-            ->toContain('PHP declares '.Currency::class);
+        expect($exception->reason)->toContain('mapping expects enum ' . OtherState::class)
+            ->toContain('PHP declares ' . Currency::class);
     }
 
     try {
@@ -174,12 +174,12 @@ it('rejects mutable fields, unmapped fields and implicit type conversions with l
 it('rejects unknown integer-keyed fields with a domain definition error', function (): void {
     $mapping = moneyMapping();
 
-    expect(fn () => ValueObjectValue::of($mapping, [0 => 1]))
+    expect(fn() => ValueObjectValue::of($mapping, [0 => 1]))
         ->toThrow(DomainDefinitionException::class, 'Unknown field 0');
 });
 
 it('rejects unmapped nested value objects and cyclic mappings with field locations', function (): void {
-    $registry = new ValueObjectMappingRegistry;
+    $registry = new ValueObjectMappingRegistry();
     $nodeA = ValueObjectMapping::define(NodeA::class)->valueObject('next', NodeB::class)->build($registry);
 
     try {
@@ -187,11 +187,11 @@ it('rejects unmapped nested value objects and cyclic mappings with field locatio
         $this->fail('Expected an unmapped nested value object to be rejected.');
     } catch (DomainDefinitionException $exception) {
         expect($exception->span->file)->toEndWith('fixtures/domain/InvalidValueObjects.php');
-        expect($exception->reason)->toContain('references unmapped value object '.NodeB::class)
+        expect($exception->reason)->toContain('references unmapped value object ' . NodeB::class)
             ->toContain('register an explicit mapping');
     }
 
-    $cyclic = new ValueObjectMappingRegistry;
+    $cyclic = new ValueObjectMappingRegistry();
     ValueObjectMapping::define(NodeA::class)->valueObject('next', NodeB::class)->build($cyclic);
     ValueObjectMapping::define(NodeB::class)->valueObject('next', NodeA::class)->build($cyclic);
 
@@ -263,14 +263,14 @@ it('checks same-currency subtraction and explicit currency mismatch outcomes in 
 });
 
 it('orders nested value-object declarations before their dependents and verifies them in Lean', function (): void {
-    $registry = new ValueObjectMappingRegistry;
+    $registry = new ValueObjectMappingRegistry();
     ValueObjectMapping::define(NestedInner::class)->integer('value')->build($registry);
     $outer = ValueObjectMapping::define(NestedOuter::class)
         ->valueObject('inner', NestedInner::class)
         ->build($registry);
     $registry->validate();
 
-    $generated = (new ValueObjectLeanGenerator)->generate($outer, $registry);
+    $generated = (new ValueObjectLeanGenerator())->generate($outer, $registry);
     $innerPosition = strpos($generated->source, 'structure PestFormalValueObject_NestedInner where');
     $outerPosition = strpos($generated->source, 'structure PestFormalValueObject_NestedOuter where');
 
@@ -282,7 +282,7 @@ it('orders nested value-object declarations before their dependents and verifies
         'PestFormalGeneratedDomain.PestFormalValueObject_NestedOuter.ext_eq',
     ]);
 
-    $report = (new ValueObjectLeanVerifier)->verify(
+    $report = (new ValueObjectLeanVerifier())->verify(
         $outer,
         $registry,
         temporaryBaseDirectory: Tools::buildDirectory('value-object-nested-lean'),
@@ -294,18 +294,18 @@ it('orders nested value-object declarations before their dependents and verifies
 })->group('lean');
 
 it('rejects cyclic nested value-object mappings before generating Lean', function (): void {
-    $registry = new ValueObjectMappingRegistry;
+    $registry = new ValueObjectMappingRegistry();
     $nodeA = ValueObjectMapping::define(NodeA::class)->valueObject('next', NodeB::class)->build($registry);
     ValueObjectMapping::define(NodeB::class)->valueObject('next', NodeA::class)->build($registry);
 
-    expect(fn () => (new ValueObjectLeanGenerator)->generate($nodeA, $registry))
+    expect(fn() => (new ValueObjectLeanGenerator())->generate($nodeA, $registry))
         ->toThrow(DomainDefinitionException::class, 'Cyclic value-object field mapping');
 });
 
 it('accepts the optional source locator constructor argument for backward compatibility', function (): void {
     $mapping = moneyMapping();
-    $named = (new ValueObjectLeanGenerator(locator: new ClassSourceLocator))->generate($mapping);
-    $positional = (new ValueObjectLeanGenerator(new ClassSourceLocator))->generate($mapping);
+    $named = (new ValueObjectLeanGenerator(locator: new ClassSourceLocator()))->generate($mapping);
+    $positional = (new ValueObjectLeanGenerator(new ClassSourceLocator()))->generate($mapping);
 
     expect($named->rootType)->toBe('PestFormalValueObject_Money');
     expect($named->source)->toContain('structure PestFormalValueObject_Money where');
@@ -315,7 +315,7 @@ it('accepts the optional source locator constructor argument for backward compat
 
 it('generates and Lean-verifies field-wise structural equality from the Money mapping', function (): void {
     $mapping = moneyMapping();
-    $generated = (new ValueObjectLeanGenerator)->generate($mapping);
+    $generated = (new ValueObjectLeanGenerator())->generate($mapping);
 
     expect($generated->source)
         ->toContain('inductive PestFormalEnum_Currency where')
@@ -332,7 +332,7 @@ it('generates and Lean-verifies field-wise structural equality from the Money ma
     expect($generated->leanFieldNames)->toBe(['minorUnits' => 'field_minorUnits', 'currency' => 'field_currency']);
     expect($generated->declarations)->toBe(['PestFormalGeneratedDomain.PestFormalValueObject_Money.ext_eq']);
 
-    $report = (new ValueObjectLeanVerifier)->verify(
+    $report = (new ValueObjectLeanVerifier())->verify(
         $mapping,
         temporaryBaseDirectory: Tools::buildDirectory('value-object-lean'),
     );
@@ -353,19 +353,19 @@ it('proves same-currency subtraction, mismatch outcomes and structural equality 
         'Formal.Money.structural_equality_not_identity',
         'Formal.Money.different_currency_not_equal',
     ];
-    $verifier = new TheoremVerifier;
+    $verifier = new TheoremVerifier();
 
     foreach ($theorems as $declaration) {
         $result = $verifier->verify($project, $declaration);
-        expect($result->status)->toBe(VerificationStatus::Verified, $declaration.': '.$result->describe());
+        expect($result->status)->toBe(VerificationStatus::Verified, $declaration . ': ' . $result->describe());
         expect($result->isVerified())->toBeTrue($declaration);
         expect($result->disallowedAxioms)->toBe([], $declaration);
     }
 })->group('lean');
 
 it('documents immutable value objects, explicit mappings and structural equality', function (): void {
-    $documentation = (string) file_get_contents(Tools::root().'/docs/domain-types.md');
-    $readme = (string) file_get_contents(Tools::root().'/README.md');
+    $documentation = (string) file_get_contents(Tools::root() . '/docs/domain-types.md');
+    $readme = (string) file_get_contents(Tools::root() . '/README.md');
 
     expect($documentation)->toContain('Immutable value objects and explicit field mappings')
         ->toContain('minor units')
@@ -386,7 +386,7 @@ it('prefixes value-object types and fields to avoid Lean keywords and generated 
         ->integer('rec')
         ->integer('mk')
         ->build();
-    $generated = (new ValueObjectLeanGenerator)->generate($mapping);
+    $generated = (new ValueObjectLeanGenerator())->generate($mapping);
 
     expect($generated->source)
         ->toContain('structure PestFormalValueObject_Type where')
@@ -400,7 +400,7 @@ it('prefixes value-object types and fields to avoid Lean keywords and generated 
     expect($generated->declarationFor('Type'))->toBe('PestFormalGeneratedDomain.PestFormalValueObject_Type.ext_eq');
     expect($generated->declarationFor('PestFormalValueObject_Type'))->toBe('PestFormalGeneratedDomain.PestFormalValueObject_Type.ext_eq');
 
-    $report = (new ValueObjectLeanVerifier)->verify(
+    $report = (new ValueObjectLeanVerifier())->verify(
         $mapping,
         temporaryBaseDirectory: Tools::buildDirectory('value-object-lean-collisions'),
     );

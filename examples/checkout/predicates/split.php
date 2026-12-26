@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/../src/BuggyRoundingSplitter.php';
+require_once __DIR__ . '/../src/BuggyRoundingSplitter.php';
 
 use Example\Checkout\BuggyRoundingSplitter;
 
@@ -14,7 +14,7 @@ use Example\Checkout\BuggyRoundingSplitter;
  * as a refutation) rather than discarding the assigned first/second values.
  */
 return function (int $total, int $first, int $second): bool {
-    [$actualFirst, $actualSecond] = (new BuggyRoundingSplitter)->split($total);
+    [$actualFirst, $actualSecond] = (new BuggyRoundingSplitter())->split($total);
 
     if ($actualFirst !== $first || $actualSecond !== $second) {
         return true;

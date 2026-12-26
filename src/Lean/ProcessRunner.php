@@ -16,7 +16,7 @@ final class ProcessRunner
     private const float POLL_INTERVAL_MICROSECONDS = 10_000.0;
 
     public function __construct(
-        private readonly ExecutableFinder $executableFinder = new ExecutableFinder,
+        private readonly ExecutableFinder $executableFinder = new ExecutableFinder(),
         private readonly bool $useProcessGroups = true,
     ) {}
 
@@ -36,7 +36,7 @@ final class ProcessRunner
                     return null;
                 }
 
-                $candidate = rtrim($base, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$binary;
+                $candidate = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $binary;
             }
 
             return self::canonicalExecutable($candidate);

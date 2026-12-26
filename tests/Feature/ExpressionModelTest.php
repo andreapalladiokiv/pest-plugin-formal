@@ -54,7 +54,7 @@ it('models integer and boolean variables, literals, arithmetic, comparisons and 
 });
 
 it('rejects duplicate variable bindings', function (): void {
-    expect(fn () => new VariableEnvironment([
+    expect(fn() => new VariableEnvironment([
         new VariableBinding('x', ExpressionType::Integer),
         new VariableBinding('x', ExpressionType::Boolean),
     ]))->toThrow(DuplicateBindingException::class, 'Duplicate variable binding: x');
@@ -65,27 +65,27 @@ it('rejects references to unknown variable names', function (): void {
         new VariableBinding('captured', ExpressionType::Integer),
     ]);
 
-    expect(fn () => $environment->check(new VariableReference('missing', ExpressionType::Integer)))
+    expect(fn() => $environment->check(new VariableReference('missing', ExpressionType::Integer)))
         ->toThrow(UnknownVariableException::class, 'Unknown variable: missing');
-    expect(fn () => $environment->reference('missing'))
+    expect(fn() => $environment->reference('missing'))
         ->toThrow(UnknownVariableException::class, 'Unknown variable: missing');
 });
 
 it('rejects type errors in operators and environments', function (): void {
-    expect(fn () => new BinaryExpression(BinaryOperator::Add, new BooleanLiteral(true), new IntegerLiteral(1)))
+    expect(fn() => new BinaryExpression(BinaryOperator::Add, new BooleanLiteral(true), new IntegerLiteral(1)))
         ->toThrow(ExpressionTypeException::class, 'Operator + cannot combine boolean and integer.');
 
-    expect(fn () => new BinaryExpression(BinaryOperator::LessThan, new IntegerLiteral(1), new BooleanLiteral(false)))
+    expect(fn() => new BinaryExpression(BinaryOperator::LessThan, new IntegerLiteral(1), new BooleanLiteral(false)))
         ->toThrow(ExpressionTypeException::class, 'Operator < cannot combine integer and boolean.');
 
-    expect(fn () => new BinaryExpression(BinaryOperator::And, new IntegerLiteral(1), new BooleanLiteral(true)))
+    expect(fn() => new BinaryExpression(BinaryOperator::And, new IntegerLiteral(1), new BooleanLiteral(true)))
         ->toThrow(ExpressionTypeException::class, 'Operator && cannot combine integer and boolean.');
 
     $environment = new VariableEnvironment([
         new VariableBinding('flag', ExpressionType::Boolean),
     ]);
 
-    expect(fn () => $environment->check(new VariableReference('flag', ExpressionType::Integer)))
+    expect(fn() => $environment->check(new VariableReference('flag', ExpressionType::Integer)))
         ->toThrow(ExpressionTypeException::class, 'Variable flag has type boolean, not integer.');
 });
 
@@ -93,7 +93,7 @@ it('documents precedence and the boundary with PHP runtime arithmetic', function
     expect(BinaryOperator::Add->precedence())->toBeGreaterThan(BinaryOperator::LessThan->precedence());
     expect(BinaryOperator::LessThan->precedence())->toBeGreaterThan(BinaryOperator::And->precedence());
 
-    $documentation = (string) file_get_contents(dirname(__DIR__, 2).'/docs/expressions.md');
+    $documentation = (string) file_get_contents(dirname(__DIR__, 2) . '/docs/expressions.md');
     expect($documentation)->toContain('unbounded mathematical integers');
     expect($documentation)->toContain('Operator precedence');
     expect($documentation)->toContain('PHP runtime arithmetic');

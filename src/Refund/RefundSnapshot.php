@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Refund;
 
-use InvalidArgumentException;
-
 /**
  * Complete immutable snapshot of the refund model state. Snapshot restoration
  * is lossless and independent of the live object graph.

@@ -14,26 +14,26 @@ use PestFormalFixture\Refund\OffByOneRefundService;
 use PestFormalFixture\Refund\RefundService;
 use Symfony\Component\Process\Process;
 
-require_once __DIR__.'/../../fixtures/refund/src/RefundService.php';
-require_once __DIR__.'/../../fixtures/refund/src/OffByOneRefundService.php';
-require_once __DIR__.'/../../fixtures/refund/src/DeclinedAccountingRefundService.php';
-require_once __DIR__.'/../../fixtures/refund/src/FixtureRefundImplementation.php';
+require_once __DIR__ . '/../../fixtures/refund/src/RefundService.php';
+require_once __DIR__ . '/../../fixtures/refund/src/OffByOneRefundService.php';
+require_once __DIR__ . '/../../fixtures/refund/src/DeclinedAccountingRefundService.php';
+require_once __DIR__ . '/../../fixtures/refund/src/FixtureRefundImplementation.php';
 
 function refundFixtureDirectory(): string
 {
-    return Tools::root().'/fixtures/refund';
+    return Tools::root() . '/fixtures/refund';
 }
 
 function refundFixtureScenarioPath(int $seed = 42): string
 {
-    return refundFixtureDirectory()."/scenarios/seed-{$seed}.json";
+    return refundFixtureDirectory() . "/scenarios/seed-{$seed}.json";
 }
 
 function ensureRefundFixtureInstalled(): void
 {
     $fixture = refundFixtureDirectory();
 
-    if (is_file($fixture.'/vendor/bin/pest')) {
+    if (is_file($fixture . '/vendor/bin/pest')) {
         return;
     }
 
@@ -45,7 +45,7 @@ function ensureRefundFixtureInstalled(): void
         '--prefer-dist',
     ], $fixture, 300);
 
-    expect($install->getExitCode())->toBe(0, $install->getOutput().$install->getErrorOutput());
+    expect($install->getExitCode())->toBe(0, $install->getOutput() . $install->getErrorOutput());
 }
 
 function runRefundFixturePest(string $variant, array $arguments = []): Process
@@ -54,7 +54,7 @@ function runRefundFixturePest(string $variant, array $arguments = []): Process
 
     return Tools::run([
         PHP_BINARY,
-        refundFixtureDirectory().'/vendor/bin/pest',
+        refundFixtureDirectory() . '/vendor/bin/pest',
         '--colors=never',
         ...$arguments,
     ], refundFixtureDirectory(), 180, ['REFUND_VARIANT' => $variant]);
@@ -74,7 +74,7 @@ function extractReplayCommand(string $output): string
 
 it('passes the correct PHP fixture and reports conformance counts separately from proven theorems', function (): void {
     $process = runRefundFixturePest('correct');
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Lean proof Formal.Refund.reachable_cap');
@@ -85,7 +85,7 @@ it('passes the correct PHP fixture and reports conformance counts separately fro
 
 it('detects an injected off-by-one defect and prints seed, step, expected, observed and replay command', function (): void {
     $process = runRefundFixturePest('off-by-one');
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('Seed: 42');
@@ -96,7 +96,7 @@ it('detects an injected off-by-one defect and prints seed, step, expected, obser
     expect($output)->toContain('Replay: ');
 
     $replay = Tools::run(['sh', '-c', extractReplayCommand($output)], refundFixtureDirectory(), 60);
-    $replayOutput = $replay->getOutput().$replay->getErrorOutput();
+    $replayOutput = $replay->getOutput() . $replay->getErrorOutput();
     expect($replay->getExitCode())->toBe(1, $replayOutput);
     expect($replayOutput)->toContain('Replay seed=42 variant=off-by-one scenario=one-over step=1');
     expect($replayOutput)->toContain('Divergence reproduced');
@@ -104,7 +104,7 @@ it('detects an injected off-by-one defect and prints seed, step, expected, obser
 
 it('detects an injected declined-refund accounting defect and replays it', function (): void {
     $process = runRefundFixturePest('declined-accounting');
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('Seed: 42');
@@ -115,7 +115,7 @@ it('detects an injected declined-refund accounting defect and replays it', funct
     expect($output)->toContain('Replay: ');
 
     $replay = Tools::run(['sh', '-c', extractReplayCommand($output)], refundFixtureDirectory(), 60);
-    $replayOutput = $replay->getOutput().$replay->getErrorOutput();
+    $replayOutput = $replay->getOutput() . $replay->getErrorOutput();
     expect($replay->getExitCode())->toBe(1, $replayOutput);
     expect($replayOutput)->toContain('Replay seed=42 variant=declined-accounting scenario=decline step=0');
     expect($replayOutput)->toContain('Divergence reproduced');
@@ -124,10 +124,10 @@ it('detects an injected declined-refund accounting defect and replays it', funct
 it('runs scenarios through the Pest-independent conformance runner and reports counts', function (): void {
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));
     $runner = new ScenarioConformanceRunner(
-        fn (int $seed, $scenario, $step, ?string $path): string => "replay {$seed} {$scenario->name} {$step->index}",
+        fn(int $seed, $scenario, $step, ?string $path): string => "replay {$seed} {$scenario->name} {$step->index}",
     );
 
-    $passed = $runner->run($fixture, new FixtureRefundImplementation(new RefundService));
+    $passed = $runner->run($fixture, new FixtureRefundImplementation(new RefundService()));
     expect($passed->isSuccessful())->toBeTrue();
     expect($passed->seed)->toBe(42);
     expect($passed->scenarioCount)->toBe(8);
@@ -140,7 +140,7 @@ it('runs scenarios through the Pest-independent conformance runner and reports c
     expect($passed->summary())->toContain('separate from Lean theorem proofs');
     $passed->assertPassed();
 
-    $offByOne = $runner->run($fixture, new FixtureRefundImplementation(new OffByOneRefundService));
+    $offByOne = $runner->run($fixture, new FixtureRefundImplementation(new OffByOneRefundService()));
     expect($offByOne->isSuccessful())->toBeFalse();
     expect($offByOne->firstFailure())->not->toBeNull();
     expect($offByOne->firstFailure()?->seed)->toBe(42);
@@ -155,22 +155,22 @@ it('runs scenarios through the Pest-independent conformance runner and reports c
     expect($offByOne->describe())->toContain('Observed: kind=processed');
     expect($offByOne->describe())->toContain('Replay: replay 42 one-over 1');
 
-    $declined = $runner->run($fixture, new FixtureRefundImplementation(new DeclinedAccountingRefundService));
+    $declined = $runner->run($fixture, new FixtureRefundImplementation(new DeclinedAccountingRefundService()));
     expect($declined->isSuccessful())->toBeFalse();
     expect($declined->firstFailure()?->scenario)->toBe('decline');
     expect($declined->firstFailure()?->step)->toBe(0);
     expect($declined->firstFailure()?->expectedState->refunded)->toBe(0);
     expect($declined->firstFailure()?->observedState->refunded)->toBe(300);
     expect($declined->firstFailure()?->observedState)->toBeInstanceOf(RefundState::class);
-    expect(fn () => $declined->assertPassed())->toThrow(\Pest\Formal\Conformance\ConformanceFailed::class);
+    expect(fn() => $declined->assertPassed())->toThrow(\Pest\Formal\Conformance\ConformanceFailed::class);
 });
 
 it('keeps generated scenario fixtures valid when exported with the Pest adapter', function (): void {
-    $exported = (new ScenarioExporter)->export(42, 8);
+    $exported = (new ScenarioExporter())->export(42, 8);
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));
     expect($exported->toArray())->toBe($fixture->toArray());
 
-    $report = (new ScenarioConformanceRunner)->run($exported, new FixtureRefundImplementation(new RefundService), refundFixtureScenarioPath());
+    $report = (new ScenarioConformanceRunner())->run($exported, new FixtureRefundImplementation(new RefundService()), refundFixtureScenarioPath());
     expect($report->isSuccessful())->toBeTrue();
     expect($report->summary())->toContain('Conformance: 8/8 scenarios, 23/23 steps passed, 0 failures');
 })->group('lean');
@@ -178,7 +178,7 @@ it('keeps generated scenario fixtures valid when exported with the Pest adapter'
 it('reports implementation exceptions as structured conformance failures with seed, step, expected and replay', function (): void {
     $fixture = ScenarioFixture::fromJson((string) file_get_contents(refundFixtureScenarioPath()));
     $runner = new ScenarioConformanceRunner(
-        fn (int $seed, $scenario, $step, ?string $path): string => "replay {$seed} {$scenario->name} {$step->index}",
+        fn(int $seed, $scenario, $step, ?string $path): string => "replay {$seed} {$scenario->name} {$step->index}",
     );
     $throwing = new class implements \Pest\Formal\Conformance\RefundImplementation {
         public function submit(

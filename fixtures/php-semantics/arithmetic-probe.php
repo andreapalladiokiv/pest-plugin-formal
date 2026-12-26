@@ -20,7 +20,7 @@ function readCases(string $input): array
     try {
         $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
     } catch (JsonException $exception) {
-        throw new InvalidArgumentException('Invalid probe JSON: '.$exception->getMessage(), 0, $exception);
+        throw new InvalidArgumentException('Invalid probe JSON: ' . $exception->getMessage(), 0, $exception);
     }
 
     if (! is_array($decoded)) {
@@ -136,7 +136,7 @@ try {
         $input = file_get_contents($_SERVER['argv'][1]);
 
         if ($input === false) {
-            throw new RuntimeException('Unable to read case file: '.$_SERVER['argv'][1]);
+            throw new RuntimeException('Unable to read case file: ' . $_SERVER['argv'][1]);
         }
     } else {
         $input = stream_get_contents(STDIN);
@@ -148,12 +148,12 @@ try {
 
     $cases = readCases($input);
     $observations = array_map(
-        static fn (array $case): array => observeNative($case['operation'], $case['left'], $case['right']),
+        static fn(array $case): array => observeNative($case['operation'], $case['left'], $case['right']),
         $cases,
     );
 
     echo json_encode($observations, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), "\n";
 } catch (Throwable $exception) {
-    fwrite(STDERR, $exception::class.': '.$exception->getMessage()."\n");
+    fwrite(STDERR, $exception::class . ': ' . $exception->getMessage() . "\n");
     exit(2);
 }

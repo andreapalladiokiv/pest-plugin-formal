@@ -21,7 +21,6 @@ use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\UnknownVariableException;
 use Pest\Formal\Expression\VariableBinding;
 use Pest\Formal\Expression\VariableEnvironment;
-use Pest\Formal\Expression\VariableReference;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
@@ -41,7 +40,6 @@ use PhpParser\NodeVisitor\NodeConnectingVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\ParserFactory;
 use ReflectionFunction;
-use RuntimeException;
 
 /**
  * @api
@@ -68,8 +66,7 @@ final class SymbolicExpressionParser
         Closure $closure,
         VariableEnvironment $declared,
         string $environmentLabel = 'forAll()',
-    ): ParsedClosureExpression
-    {
+    ): ParsedClosureExpression {
         [$node, $file, $source] = $this->locateClosure($closure);
         [$environment, $bindings] = $this->bindParameters($node, $declared, $file, $source, $environmentLabel);
 
@@ -87,7 +84,7 @@ final class SymbolicExpressionParser
         $expression = $this->parseNode(
             $body,
             $environment,
-            fn (Node $node): SourceSpan => $this->span($file, $source, $node),
+            fn(Node $node): SourceSpan => $this->span($file, $source, $node),
         );
 
         return new ParsedClosureExpression($expression, $bindings);
@@ -130,7 +127,7 @@ final class SymbolicExpressionParser
         // Key parsed ASTs by source content rather than mtime/size so a fast
         // same-size rewrite can never reuse a stale AST within one file system
         // timestamp tick.
-        $cacheKey = $file.'#'.hash('sha256', $source);
+        $cacheKey = $file . '#' . hash('sha256', $source);
 
         if (! isset($this->closureCache[$cacheKey])) {
             $this->closureCache[$cacheKey] = $this->findClosures($file, $source);
@@ -156,7 +153,7 @@ final class SymbolicExpressionParser
         if (count($matches) > 1) {
             throw new ParseException(
                 $span,
-                "Ambiguous closure location: ".count($matches)." closures share {$file}:{$startLine}-{$endLine}. Place each property closure on its own line.",
+                "Ambiguous closure location: " . count($matches) . " closures share {$file}:{$startLine}-{$endLine}. Place each property closure on its own line.",
             );
         }
 
@@ -174,14 +171,14 @@ final class SymbolicExpressionParser
      */
     private function findClosures(string $file, string $source): array
     {
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
             $statements = $parser->parse($source);
         } catch (PhpParserError $error) {
             throw new ParseException(
                 new SourceSpan($file, max(1, $error->getStartLine()), 1, max(1, $error->getStartLine() + $error->getEndLine() - $error->getStartLine()), 1),
-                'Unable to parse PHP source: '.$error->getRawMessage(),
+                'Unable to parse PHP source: ' . $error->getRawMessage(),
             );
         }
 
@@ -190,10 +187,9 @@ final class SymbolicExpressionParser
         }
 
         $closures = [];
-        $traverser = new NodeTraverser;
-        $traverser->addVisitor(new NameResolver);
-        $traverser->addVisitor(new class($closures) extends NodeVisitorAbstract
-        {
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor(new NameResolver());
+        $traverser->addVisitor(new class ($closures) extends NodeVisitorAbstract {
             /** @param list<ArrowFunction|ClosureNode> $closures */
             public function __construct(private array &$closures) {}
 
@@ -206,7 +202,7 @@ final class SymbolicExpressionParser
                 return null;
             }
         });
-        $traverser->addVisitor(new NodeConnectingVisitor);
+        $traverser->addVisitor(new NodeConnectingVisitor());
         $traverser->traverse($statements);
 
         return $closures;
@@ -357,7 +353,7 @@ final class SymbolicExpressionParser
             return $this->parseBinary($node, $environment, $spanResolver, $span);
         }
 
-        throw new ParseException($span, 'Unsupported PHP expression '.get_class($node).' in symbolic property.');
+        throw new ParseException($span, 'Unsupported PHP expression ' . get_class($node) . ' in symbolic property.');
     }
 
     private function parseEnumCase(ClassConstFetch $node, SourceSpan $span): Expression
@@ -386,7 +382,7 @@ final class SymbolicExpressionParser
         if (! $enum->hasCase($case)) {
             throw new ParseException(
                 $span,
-                "Unknown enum case {$enum->class}::{$case}; declared cases: ".implode(', ', $enum->caseNames()).'.',
+                "Unknown enum case {$enum->class}::{$case}; declared cases: " . implode(', ', $enum->caseNames()) . '.',
             );
         }
 
@@ -407,7 +403,7 @@ final class SymbolicExpressionParser
         if ($subject->type() !== ExpressionType::Enum) {
             throw new ParseException(
                 $spanResolver($node->cond),
-                'Match expressions are supported only over finite enum subjects; got '.ExpressionDescriptions::describe($subject).'.',
+                'Match expressions are supported only over finite enum subjects; got ' . ExpressionDescriptions::describe($subject) . '.',
             );
         }
 
@@ -441,7 +437,7 @@ final class SymbolicExpressionParser
                     throw new ParseException(
                         $conditionSpan,
                         "Unsupported match branch for finite enum {$enum->class}: expected a case reference of {$enum->class}, got "
-                        .ExpressionDescriptions::describe($caseExpression).'.',
+                        . ExpressionDescriptions::describe($caseExpression) . '.',
                     );
                 }
 
@@ -469,18 +465,18 @@ final class SymbolicExpressionParser
 
         $missing = array_values(array_filter(
             $enum->cases,
-            static fn ($case): bool => ! isset($seen[$case->name]),
+            static fn($case): bool => ! isset($seen[$case->name]),
         ));
 
         if ($missing !== []) {
             $detail = implode(', ', array_map(
-                static fn ($case): string => $case->describe(),
+                static fn($case): string => $case->describe(),
                 $missing,
             ));
 
             throw new ParseException(
                 $span,
-                "Match expression on {$enum->class} is not exhaustive; missing ".count($missing)." case(s): {$detail}.",
+                "Match expression on {$enum->class} is not exhaustive; missing " . count($missing) . " case(s): {$detail}.",
             );
         }
 
@@ -505,11 +501,11 @@ final class SymbolicExpressionParser
             $node instanceof BinaryOp\BooleanAnd => BinaryOperator::And,
             $node instanceof BinaryOp\Equal, $node instanceof BinaryOp\NotEqual => throw new ParseException(
                 $span,
-                'Loose comparison '.($node instanceof BinaryOp\Equal ? '==' : '!=').' performs implicit coercion; use '.(($node instanceof BinaryOp\Equal) ? '===' : '!==').' instead.',
+                'Loose comparison ' . ($node instanceof BinaryOp\Equal ? '==' : '!=') . ' performs implicit coercion; use ' . (($node instanceof BinaryOp\Equal) ? '===' : '!==') . ' instead.',
             ),
             $node instanceof BinaryOp\LogicalAnd, $node instanceof BinaryOp\LogicalOr, $node instanceof BinaryOp\BooleanOr => throw new ParseException(
                 $span,
-                'The operator '.$node->getOperatorSigil().' is not supported; use && for conjunction.',
+                'The operator ' . $node->getOperatorSigil() . ' is not supported; use && for conjunction.',
             ),
             $node instanceof BinaryOp\Concat => throw new ParseException(
                 $span,
@@ -517,7 +513,7 @@ final class SymbolicExpressionParser
             ),
             default => throw new ParseException(
                 $span,
-                'Operator '.$node->getOperatorSigil().' is not supported in symbolic properties.',
+                'Operator ' . $node->getOperatorSigil() . ' is not supported in symbolic properties.',
             ),
         };
 

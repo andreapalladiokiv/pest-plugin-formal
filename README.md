@@ -3,13 +3,18 @@
 Pest Formal is a Pest 5 plugin for checking mathematical properties with
 Lean 4 and comparing PHP implementations against executable specifications.
 
-**Status: 1.0.0 candidate validated; branch pushed for review — tagging/publication BLOCKED.**
+**Status: 1.0.0 candidate validated on `main`; tagging/publication pending — BLOCKED.**
 The 1.0 surface is frozen in [docs/api-stability.md](docs/api-stability.md);
 the exact 1.0.0 candidate is validated from a path repository and a real
-`composer archive` dist archive in clean fixtures. Branch `agent/pest-formal-1.0`
-is pushed to the fork `Sanchous98/pest-plugin-formal` for review, but no
-`v1.0.0` git tag or Packagist/registry publication is performed until
-maintainer authorization and registry decisions are completed (see
+`composer archive` dist archive in clean fixtures. Code, issues, milestones
+and pull requests live in the canonical repository
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+on the permanent `main` branch; the Composer package/vendor remains
+`sanchous98/pest-plugin-formal` by explicit decision (see
+[docs/support-policy.md](docs/support-policy.md)). No `v1.0.0` git tag, GitHub
+release or Packagist/registry publication has been performed; tagging and
+publication remain blocked pending maintainer authorization and registry
+decisions, and GitHub issue #33 was closed prematurely and needs reopening (see
 [docs/release-checklist.md](docs/release-checklist.md)). See
 [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md). Start with the
 [1.0 manual](docs/manual.md), the [support policy](docs/support-policy.md) and
@@ -179,17 +184,23 @@ translation is currently **no-go**; see
 
 Static analysis is configured in `phpstan.neon` at level 8 with
 `phpstan/phpstan ^2.4` and `phpstan/phpstan-strict-rules ^2.1` over `src`,
-`bin/pest-formal` and `scripts`, and does not require Lean:
+`bin/pest-formal` and `scripts`, and does not require Lean. Code style is
+enforced with Laravel Pint (`laravel/pint ^1.33`) using the `per` (PER Coding
+Style) preset configured in `pint.json`; generated `vendor`, `build`, `.lake`,
+`.formal-cache` and `.phpunit.cache` directories are excluded:
 
 ```bash
 composer install --no-interaction --prefer-dist
 composer analyse
+composer lint               # check PHP style with Pint
+composer format             # apply Pint formatting
 composer test:unit          # fast non-Lean subset
 vendor/bin/pest             # full Pest suite (requires Lean)
 ```
 
-CI runs `composer analyse` in its own PHP 8.4 job. See
-[CONTRIBUTING.md](CONTRIBUTING.md) for the complete development workflow.
+CI runs `composer analyse` and `composer lint` in its own PHP 8.4
+static-analysis job. See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete
+development workflow.
 
 ## Examples
 
@@ -258,10 +269,12 @@ Required checks should fail CI when their evidence is missing.
 ## Roadmap
 
 Each milestone groups work by the first capability a user can try.
-The upstream project `andreapalladiokiv/pest-plugin-formal` hosts the milestone
-and issue history (the links below point there); this fork
-`Sanchous98/pest-plugin-formal` carries the 1.0 review branch and package
-metadata. Follow the
+The canonical repository
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+hosts the source on `main`, milestones, issues and pull requests (the links
+below point there). The Composer package/vendor remains
+`sanchous98/pest-plugin-formal` by explicit decision and is not renamed (see
+[docs/support-policy.md](docs/support-policy.md)). Follow the
 [milestones](https://github.com/andreapalladiokiv/pest-plugin-formal/milestones)
 for progress and the [open issues](https://github.com/andreapalladiokiv/pest-plugin-formal/issues)
 for dependencies and acceptance criteria.

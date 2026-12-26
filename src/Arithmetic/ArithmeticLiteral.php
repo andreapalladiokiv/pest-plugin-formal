@@ -18,6 +18,6 @@ final readonly class ArithmeticLiteral implements ArithmeticExpression
 
     public function format(): string
     {
-        return $this->value < 0 ? '('.$this->value.')' : (string) $this->value;
+        return $this->value < 0 ? '(' . $this->value . ')' : (string) $this->value;
     }
 }

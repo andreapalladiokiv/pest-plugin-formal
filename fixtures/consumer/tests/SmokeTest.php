@@ -5,7 +5,7 @@ declare(strict_types=1);
 it('loads the registered Pest Formal plugin in a clean consumer project', function (): void {
     expect(class_exists(\Pest\Formal\Plugin::class))->toBeTrue();
 
-    $pluginsFile = dirname(__DIR__).'/vendor/pest-plugins.json';
+    $pluginsFile = dirname(__DIR__) . '/vendor/pest-plugins.json';
     expect(file_exists($pluginsFile))->toBeTrue();
 
     /** @var array<int, string> $plugins */

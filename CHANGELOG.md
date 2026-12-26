@@ -11,6 +11,12 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
 
 ### Added
 
+- Added Laravel Pint (`laravel/pint:^1.33`) with the `per` (PER Coding Style)
+  preset in `pint.json`, `composer format` and `composer lint` scripts, a PHP
+  8.4 `static-analysis` CI style-check step, and README/CONTRIBUTING/quickstart
+  documentation; formatted repository PHP sources, examples and fixtures with
+  Pint (generated directories excluded and the intentional same-line closure
+  test annotated file-locally).
 - Added `satisfiedBy(array $assignments)` to `PendingProof`, `ProofDefinition`
   and `PropertySpecification` for an optional user-supplied candidate assignment
   for property assumptions; it is rechecked by `DeclaredSemantics`, never trusted
@@ -42,8 +48,71 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   example runs, an `examples` CI job, archive exclusions for repository-only
   examples, and a README examples index.
 
+### Changed
+
+- Removed development-machine paths from the package, tests, fixtures and
+  documentation (#53). The pre-freeze `Z3Solver::DEFAULT_BINARY` constant and
+  its implicit fallback path were removed; Z3 is resolved only from the
+  `Z3Solver` constructor argument, `FORMAL_Z3_BINARY` or `z3` on `PATH`.
+  Tests and fixture validators resolve Composer through `FORMAL_COMPOSER`,
+  `COMPOSER_BINARY` or `PATH`, documentation uses portable commands, and a
+  regression test scans tracked files (while dist archive validation scans its
+  entries) so a development machine path fails with the offending path.
+- Corrected release metadata and documentation for the canonical repository
+  `andreapalladiokiv/pest-plugin-formal` on `main` (#55): `composer.json`
+  homepage/support/source/docs now point at that repository and its permanent
+  `tree/main/docs` URL, while the Composer package/vendor remains
+  `sanchous98/pest-plugin-formal` by explicit decision. README, release notes,
+  manual, release-candidate, release-checklist, support-policy and API
+  stability docs describe `main` and remove obsolete branch and local-commit
+  notes; they record that issue #33 was closed prematurely and needs reopening
+  because no `v1.0.0` tag, GitHub release or Packagist package exists.
+
 ### Fixed
 
+- Supplying an invalid `->satisfiedBy(...)` assignment now fails the check
+  closed as `invalid_statement` instead of being silently ignored and replaced
+  by bounded search. The message shows the supplied assignment and the reason
+  (does not satisfy the assumptions, missing variable, unknown variable or
+  wrong value type); valid assignments are still rechecked by
+  `DeclaredSemantics` and remain excluded from the property fingerprint (#50).
+- Property satisfiability search now propagates lower and upper integer bounds
+  derived from linear inequalities (including offsets and equality-defined
+  chains) to prune and order candidate assignments, and prunes tuples that
+  violate linear conjuncts before the `DeclaredSemantics` recheck. Satisfiable
+  inequality chains such as `0 < $a && $a < $b && ... && $d < $e` and
+  `1000 <= $a && $a + 500 <= $b && $b + 500 <= $c` now verify without
+  `satisfiedBy()`, while unsuccessful bounded searches stay fast and remain
+  deterministic within the assignment budget; impossible assumptions from #38
+  and #39 still never verify (#49).
+- The Lean driver no longer opens `Lean`, `Elab`, `Command` or `Meta` when
+  elaborating the expected proposition from `expect()`/`expectedProposition`:
+  it qualifies its own names and elaborates the proposition as a closed `Prop` in
+  the root namespace, so user types sharing a name with a Lean internal (for
+  example `structure Expr where n : Nat` and `∀ e : Expr, e.n = e.n`) verify
+  instead of failing as ambiguous with `Lean.Expr`. Expected-proposition
+  elaboration errors are isolated and returned in the structured payload, so an
+  unelaboratable proposition is `invalid_statement`, not `process_failure`;
+  placeholder/metavariable/sorry rejection and definitional mismatch checks are
+  unchanged. Docs now state which names are in scope in `expect()` (#52).
+- `ContractReport::assertPassed()` no longer reports a successful property or
+  model-only evidence item as the failure when a report has no method-contract
+  evidence: an incomplete report now throws `ContractCheckFailed` with
+  `evidence = null` and a message stating that the report has no evidence about
+  the method itself and naming what can provide it (for example
+  `sampledPhpCheck()`). Reports with a real failed evidence item keep the
+  existing failure message and evidence payload, and `firstFailure()` still
+  returns only genuinely failed evidence (`null` for property/model-only
+  reports) (#51).
+- CI workflow hardened: top-level `permissions: contents: read`, explicit
+  `timeout-minutes` on every job, `actions/checkout` (v4.4.0) and
+  `shivammathur/setup-php` (v2) pinned to full commit SHAs with version
+  comments, and pinned elan 4.5.0 installed from its release asset with
+  SHA-256 verification plus the `lean-toolchain` toolchain through one shared
+  `.github/actions/setup-elan` composite action instead of eight unverified
+  `curl ... | sh` steps; workflow hardening and branch-protection check-name
+  sync are covered by regression tests (#54).
+>>>>>>> fix/issues-54
 - Property satisfiability search now finds simple satisfying assignments instead
   of returning `satisfiability_unknown`: integer variables defined by linear
   equalities are derived from the remaining variables (for example
@@ -210,8 +279,10 @@ Tagging and publication remain **BLOCKED** pending maintainer authorization (see
   Lean-dependent tests are grouped `lean` so `composer test:unit` genuinely
   excludes them.
 - Release metadata drops the explicit `composer.json` `version` warning and
-  points support/source URLs at the review fork while documenting the upstream
-  project; push/tag/publication status is stated accurately.
+  points homepage/support/source/docs URLs at the canonical repository
+  `andreapalladiokiv/pest-plugin-formal` on `main` while retaining Composer
+  vendor `sanchous98`; tag/publication status and the premature #33 closure
+  are stated accurately.
 
 ## [1.0.0] - 2026-12-21 (prepared; NOT TAGGED OR PUBLISHED)
 
@@ -262,10 +333,11 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
 
 ### Changed
 
-- Composer package metadata identifies package `sanchous98/pest-plugin-formal`,
-  MIT license and support/source links on the `Sanchous98/pest-plugin-formal`
-  fork (upstream project documented); the release-candidate validation script
-  validates the current `1.0.0` candidate via path-repository options.
+- Composer package metadata identifies package `sanchous98/pest-plugin-formal`
+  (vendor retained by explicit decision), MIT license and canonical
+  `andreapalladiokiv/pest-plugin-formal` homepage/support/source/docs links on
+  `main`; the release-candidate validation script validates the current
+  `1.0.0` candidate via path-repository options.
 - `RELEASE_NOTES.md`, `docs/release-checklist.md` and this changelog record the
   release decisions and unresolved blockers without creating a tag or
   publishing.
@@ -275,9 +347,11 @@ includes the cumulative 1.0.0-RC.1 surface below plus:
 - Automatic PHP source translation is **no-go** for 1.0 (ADR 0001); source
   extraction remains experimental and never produces proof evidence.
 - Z3 support is opt-in experimental and never required by Composer or CI.
-- Packagist/registry publication and `v1.0.0` tagging are **BLOCKED** pending
-  maintainer authorization, owner/visibility/registry decision and credentials
-  ([docs/release-checklist.md](docs/release-checklist.md)).
+- Packagist/registry publication, GitHub release and `v1.0.0` tagging are
+  **BLOCKED** pending maintainer authorization, owner/visibility/registry
+  decision and credentials
+  ([docs/release-checklist.md](docs/release-checklist.md)); GitHub issue #33
+  was closed prematurely and needs reopening.
 - Self-verification model/PHP gaps and trusted-computing-base limits are
   documented in [docs/self-verification.md](docs/self-verification.md) and
   [docs/proof-audit.md](docs/proof-audit.md).

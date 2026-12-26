@@ -13,15 +13,15 @@ use Pest\Formal\Refund\StepKind;
 
 final class ManualRefundImplementation implements RefundImplementation
 {
-    public function __construct(private readonly ManualRefundService $service = new ManualRefundService) {}
+    public function __construct(private readonly ManualRefundService $service = new ManualRefundService()) {}
 
     public function submit(RefundState $state, RefundRequest $request, Outcome $outcome): RefundExecution
     {
         $result = $this->service->submit([
             'captured' => $state->captured,
             'refunded' => $state->refunded,
-            'processed' => array_map(static fn (RefundRequest $item): array => ['id' => $item->id, 'amount' => $item->amount], $state->processed),
-            'declined' => array_map(static fn (RefundRequest $item): array => ['id' => $item->id, 'amount' => $item->amount], $state->declined),
+            'processed' => array_map(static fn(RefundRequest $item): array => ['id' => $item->id, 'amount' => $item->amount], $state->processed),
+            'declined' => array_map(static fn(RefundRequest $item): array => ['id' => $item->id, 'amount' => $item->amount], $state->declined),
         ], $request->id, $request->amount, $outcome->value);
         $next = $result['state'];
 
@@ -30,8 +30,8 @@ final class ManualRefundImplementation implements RefundImplementation
             new RefundState(
                 captured: $next['captured'],
                 refunded: $next['refunded'],
-                processed: array_map(static fn (array $item): RefundRequest => new RefundRequest($item['id'], $item['amount']), $next['processed']),
-                declined: array_map(static fn (array $item): RefundRequest => new RefundRequest($item['id'], $item['amount']), $next['declined']),
+                processed: array_map(static fn(array $item): RefundRequest => new RefundRequest($item['id'], $item['amount']), $next['processed']),
+                declined: array_map(static fn(array $item): RefundRequest => new RefundRequest($item['id'], $item['amount']), $next['declined']),
             ),
         );
     }

@@ -74,7 +74,7 @@ final readonly class MethodContract
     public function fingerprint(): string
     {
         $parameters = implode(',', array_map(
-            static fn (ContractParameter $parameter): string => $parameter->name.':'.$parameter->type->value,
+            static fn(ContractParameter $parameter): string => $parameter->name . ':' . $parameter->type->value,
             $this->parameters,
         ));
         $requires = $this->canonicalClauses($this->requires);
@@ -82,11 +82,11 @@ final readonly class MethodContract
 
         return hash('sha256', implode("\n", [
             'pest-formal-contract/v1',
-            'method='.$this->source->className.'::'.$this->source->methodName,
-            'parameters='.$parameters,
-            'result='.$this->result->type->value,
-            'requires='.implode(';', $requires),
-            'ensures='.implode(';', $ensures),
+            'method=' . $this->source->className . '::' . $this->source->methodName,
+            'parameters=' . $parameters,
+            'result=' . $this->result->type->value,
+            'requires=' . implode(';', $requires),
+            'ensures=' . implode(';', $ensures),
         ]));
     }
 
@@ -101,7 +101,7 @@ final readonly class MethodContract
     public function assumptions(): array
     {
         return array_map(
-            static fn (ContractClause $clause): string => $clause->format(),
+            static fn(ContractClause $clause): string => $clause->format(),
             $this->requires,
         );
     }
@@ -122,7 +122,7 @@ final readonly class MethodContract
                 'bodyHash' => $this->source->bodyHash,
             ],
             'parameters' => array_map(
-                static fn (ContractParameter $parameter): array => [
+                static fn(ContractParameter $parameter): array => [
                     'name' => $parameter->name,
                     'type' => $parameter->type->value,
                     'location' => $parameter->span->describe(),
@@ -134,9 +134,9 @@ final readonly class MethodContract
                 'type' => $this->result->type->value,
                 'location' => $this->result->span->describe(),
             ],
-            'requires' => array_map(static fn (ContractClause $clause): array => $clause->toArray(), $this->requires),
-            'ensures' => array_map(static fn (ContractClause $clause): array => $clause->toArray(), $this->ensures),
-            'sources' => array_map(static fn (ContractSource $source): string => $source->value, $this->sources),
+            'requires' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->requires),
+            'ensures' => array_map(static fn(ContractClause $clause): array => $clause->toArray(), $this->ensures),
+            'sources' => array_map(static fn(ContractSource $source): string => $source->value, $this->sources),
         ];
     }
 
@@ -145,11 +145,11 @@ final readonly class MethodContract
         $lines = [
             "Method: {$this->target()}",
             "Source: {$this->source->file}:{$this->source->span->startLine}:{$this->source->span->startColumn}",
-            'Contract fingerprint: '.$this->fingerprint(),
-            'Declaration sources: '.($this->sources === [] ? '(none; model-only path)' : implode(', ', array_map(static fn (ContractSource $source): string => $source->value, $this->sources))),
+            'Contract fingerprint: ' . $this->fingerprint(),
+            'Declaration sources: ' . ($this->sources === [] ? '(none; model-only path)' : implode(', ', array_map(static fn(ContractSource $source): string => $source->value, $this->sources))),
             'Parameters:',
-            ...array_map(static fn (ContractParameter $parameter): string => '  - '.$parameter->describe(), $this->parameters),
-            'Result: '.$this->result->describe(),
+            ...array_map(static fn(ContractParameter $parameter): string => '  - ' . $parameter->describe(), $this->parameters),
+            'Result: ' . $this->result->describe(),
             'Requires:',
         ];
 
@@ -157,7 +157,7 @@ final readonly class MethodContract
             $lines[] = '  (none)';
         } else {
             foreach ($this->requires as $clause) {
-                $lines[] = '  - '.$clause->describe();
+                $lines[] = '  - ' . $clause->describe();
             }
         }
 
@@ -167,7 +167,7 @@ final readonly class MethodContract
             $lines[] = '  (none)';
         } else {
             foreach ($this->ensures as $clause) {
-                $lines[] = '  - '.$clause->describe();
+                $lines[] = '  - ' . $clause->describe();
             }
         }
 
@@ -181,7 +181,7 @@ final readonly class MethodContract
     private function canonicalClauses(array $clauses): array
     {
         $canonical = array_map(
-            static fn (ContractClause $clause): string => ExpressionCanonicalizer::canonical($clause->expression),
+            static fn(ContractClause $clause): string => ExpressionCanonicalizer::canonical($clause->expression),
             $clauses,
         );
         sort($canonical, SORT_STRING);

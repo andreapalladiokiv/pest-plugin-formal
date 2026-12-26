@@ -20,8 +20,8 @@ final class FixtureRefundImplementation implements RefundImplementation
         $rawState = [
             'captured' => $state->captured,
             'refunded' => $state->refunded,
-            'processed' => array_map(static fn (RefundRequest $record): array => ['id' => $record->id, 'amount' => $record->amount], $state->processed),
-            'declined' => array_map(static fn (RefundRequest $record): array => ['id' => $record->id, 'amount' => $record->amount], $state->declined),
+            'processed' => array_map(static fn(RefundRequest $record): array => ['id' => $record->id, 'amount' => $record->amount], $state->processed),
+            'declined' => array_map(static fn(RefundRequest $record): array => ['id' => $record->id, 'amount' => $record->amount], $state->declined),
         ];
 
         $result = $this->service->submit($rawState, $request->id, $request->amount, $outcome->value);
@@ -32,8 +32,8 @@ final class FixtureRefundImplementation implements RefundImplementation
             new RefundState(
                 captured: $next['captured'],
                 refunded: $next['refunded'],
-                processed: array_map(static fn (array $record): RefundRequest => new RefundRequest($record['id'], $record['amount']), $next['processed']),
-                declined: array_map(static fn (array $record): RefundRequest => new RefundRequest($record['id'], $record['amount']), $next['declined']),
+                processed: array_map(static fn(array $record): RefundRequest => new RefundRequest($record['id'], $record['amount']), $next['processed']),
+                declined: array_map(static fn(array $record): RefundRequest => new RefundRequest($record['id'], $record['amount']), $next['declined']),
             ),
         );
     }

@@ -7,12 +7,11 @@
 > `1.0.0` candidate (supplied through path-repository `options.versions` and
 > dist metadata rather than an explicit `composer.json` version).
 
-Candidate version: **1.0.0-RC.1**  
-Package: `sanchous98/pest-plugin-formal`  
-License: MIT  
-Branch: `agent/pest-formal-1.0` (RC.1 milestone historically preceded the
-review push; the branch is now pushed to the fork for review, with no
-`v1.0.0` tag and no registry publication)
+Candidate version: **1.0.0-RC.1**
+Package: `sanchous98/pest-plugin-formal` (Composer vendor retained by explicit decision)
+License: MIT
+Repository: [`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal), branch `main` (canonical home for code, issues, milestones and pull requests)
+Release state: the `1.0.0` candidate is prepared and validated on `main`; no `v1.0.0` tag, GitHub release or registry publication has been performed, and issue #33 was closed prematurely and needs reopening by a maintainer with upstream issue write access
 
 This candidate freezes the supported surface in [api-stability.md](api-stability.md)
 and validates the package through real Composer path-repository installs.
@@ -26,19 +25,19 @@ and validates the package through real Composer path-repository installs.
 - Experimental: opt-in Z3 adapter (never required) and the source-extraction /
   translation-boundary prototypes (ADR 0001 **no-go** for automatic PHP source
   translation).
-- Deferred: registration/publication to Packagist (#33; this RC is prepared but
-  not published), final support policy/manual (#32), general SMT abstraction,
+- Deferred: registration/publication to Packagist (#33; this candidate is
+  prepared but not published, and #33 was closed prematurely and needs
+  reopening), final support policy/manual (#32), general SMT abstraction,
   PHP < 8.4, unpinned Lean, Windows.
 - Supported combinations tested: PHP 8.4 and 8.5, Pest 5.4.x, Lean 4.37.1 via
   elan on 64-bit Linux; see [compatibility.md](compatibility.md).
 
 ## Validate this candidate
 
-From the package checkout:
+From the package checkout (with PHP 8.4 and Composer available on `PATH`, or
+Composer configured through `FORMAL_COMPOSER`/`COMPOSER_BINARY`):
 
 ```bash
-/home/dev/bin/php84 fixtures/release-candidate/validate.php
-# or with the available PHP + composer on PATH:
 php fixtures/release-candidate/validate.php
 ```
 
@@ -63,7 +62,7 @@ The same validation runs in the `release-candidate` CI job and through
 
 1. Require PHP 8.4 or 8.5, Pest 5.4.x, and the pinned Lean `v4.37.1` through
    elan (`lean-toolchain`).
-2. Install the candidate from the path repository or reviewed commit:
+2. Install the candidate from the path repository or `main` commit:
 
    ```json
    {
@@ -103,7 +102,7 @@ The same validation runs in the `release-candidate` CI job and through
    experimental Z3/source-extraction imports should be treated as opt-in only.
    Automatic PHP source translation remains no-go (ADR 0001).
 6. No Composer package publication has occurred; do not point consumers at
-   Packagist until #33 is authorized and completed.
+   Packagist until #33 is reopened, authorized and completed.
 
 ## Outstanding release blockers checklist
 
@@ -124,8 +123,10 @@ The same validation runs in the `release-candidate` CI job and through
 - [ ] **#33 release authorization and distribution (BLOCKED)**: 1.0.0
   preparation, release notes/changelog and path/dist archive validation are in
   [release-checklist.md](release-checklist.md); maintainer authorization,
-  owner/visibility/registry credentials and the `v1.0.0` tag/publication remain
-  intentionally not performed.
+  owner/visibility/registry credentials and the `v1.0.0` tag/GitHub
+  release/publication remain intentionally not performed. GitHub issue #33 was
+  closed as completed prematurely without a tag, GitHub release or Packagist
+  package; it needs reopening by a maintainer with upstream issue write access.
 - [ ] Final review that the 1.0 candidate preserves the stable API and that
   experimental Z3/source-extraction items remain opt-in and clearly labelled.
 

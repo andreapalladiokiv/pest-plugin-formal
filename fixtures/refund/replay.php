@@ -3,11 +3,11 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/vendor/autoload.php';
-require_once __DIR__.'/src/RefundService.php';
-require_once __DIR__.'/src/OffByOneRefundService.php';
-require_once __DIR__.'/src/DeclinedAccountingRefundService.php';
-require_once __DIR__.'/src/FixtureRefundImplementation.php';
+require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/src/RefundService.php';
+require_once __DIR__ . '/src/OffByOneRefundService.php';
+require_once __DIR__ . '/src/DeclinedAccountingRefundService.php';
+require_once __DIR__ . '/src/FixtureRefundImplementation.php';
 
 use Pest\Formal\Refund\ScenarioFixture;
 use PestFormalFixture\Refund\DeclinedAccountingRefundService;
@@ -28,9 +28,9 @@ $scenarioName = (string) ($options['scenario'] ?? '');
 $stepNumber = isset($options['step']) ? (int) $options['step'] : 0;
 
 $service = match ($variant) {
-    'off-by-one' => new OffByOneRefundService,
-    'declined-accounting' => new DeclinedAccountingRefundService,
-    'correct' => new RefundService,
+    'off-by-one' => new OffByOneRefundService(),
+    'declined-accounting' => new DeclinedAccountingRefundService(),
+    'correct' => new RefundService(),
     default => throw new RuntimeException("Unknown variant: {$variant}"),
 };
 

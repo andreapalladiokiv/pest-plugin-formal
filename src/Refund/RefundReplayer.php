@@ -18,7 +18,7 @@ use Pest\Formal\Stateful\StatefulSpecification;
 final class RefundReplayer
 {
     public function __construct(
-        private readonly SnapshotStore $snapshots = new RefundSnapshotStore,
+        private readonly SnapshotStore $snapshots = new RefundSnapshotStore(),
     ) {}
 
     /**
@@ -84,7 +84,7 @@ final class RefundReplayer
         $steps = array_values($steps);
 
         if ($split < 0 || $split > count($steps)) {
-            throw new InvalidArgumentException("Split {$split} is outside 0..".count($steps).'.');
+            throw new InvalidArgumentException("Split {$split} is outside 0.." . count($steps) . '.');
         }
 
         $initial = RefundMachine::initialState($captured);

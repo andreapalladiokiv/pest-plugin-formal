@@ -9,18 +9,16 @@ use Pest\Formal\Refund\RefundHistoryConformance;
 use Pest\Formal\Refund\RefundHistoryShrinker;
 use Pest\Formal\Refund\RefundMachine;
 use Pest\Formal\Refund\RefundRequest;
-use Pest\Formal\Refund\RefundSnapshot;
 use Pest\Formal\Refund\RefundSnapshotStore;
 use Pest\Formal\Refund\RefundStep;
-use Pest\Formal\Refund\SnapshotStore;
 use Pest\Formal\Stateful\HistoryCommand;
 use Pest\Formal\Stateful\HistoryFailure;
 use Pest\Formal\Tests\Support\Tools;
 
-require_once __DIR__.'/../../examples/refund/src/RefundService.php';
-require_once __DIR__.'/../../examples/refund/src/DuplicateIdRefundService.php';
-require_once __DIR__.'/../../examples/refund/src/CounterDriftRefundService.php';
-require_once __DIR__.'/../../examples/refund/src/MutatedSnapshotStore.php';
+require_once __DIR__ . '/../../examples/refund/src/RefundService.php';
+require_once __DIR__ . '/../../examples/refund/src/DuplicateIdRefundService.php';
+require_once __DIR__ . '/../../examples/refund/src/CounterDriftRefundService.php';
+require_once __DIR__ . '/../../examples/refund/src/MutatedSnapshotStore.php';
 
 use Example\Refund\CounterDriftRefundService;
 use Example\Refund\DuplicateIdRefundService;
@@ -29,61 +27,61 @@ use Example\Refund\RefundService;
 
 function historyExamplePath(): string
 {
-    return Tools::root().'/examples/refund/histories/duplicate-failing.json';
+    return Tools::root() . '/examples/refund/histories/duplicate-failing.json';
 }
 
 function runExampleReplay(string $variant, string $historyPath): \Symfony\Component\Process\Process
 {
     return Tools::run([
         PHP_BINARY,
-        Tools::root().'/examples/refund/replay-history.php',
-        '--history='.$historyPath,
-        '--variant='.$variant,
-        '--autoload='.Tools::root().'/vendor/autoload.php',
+        Tools::root() . '/examples/refund/replay-history.php',
+        '--history=' . $historyPath,
+        '--variant=' . $variant,
+        '--autoload=' . Tools::root() . '/vendor/autoload.php',
     ], Tools::root(), 60);
 }
 
 it('compares live execution, replay and snapshot restoration at generated split points', function (): void {
     $history = RefundHistory::fromFile(historyExamplePath());
-    $comparator = new RefundHistoryComparator;
+    $comparator = new RefundHistoryComparator();
 
-    $correct = $comparator->compare($history, new RefundService);
+    $correct = $comparator->compare($history, new RefundService());
     expect($correct->isSuccessful())->toBeTrue($correct->describe());
     expect($correct->splitPoints)->toBe([0, 1, 2, 3]);
     expect($correct->summary())->toContain('agree at 4 generated split point(s) 0..3');
     expect($correct->livePath->finalState->refunded)->toBe(350);
     expect($correct->replayPath->finalState->refunded)->toBe(350);
 
-    $duplicate = $comparator->compare($history, new DuplicateIdRefundService);
+    $duplicate = $comparator->compare($history, new DuplicateIdRefundService());
     expect($duplicate->isSuccessful())->toBeFalse();
     expect($duplicate->liveReplayDifference)->toContain('step 2');
     expect($duplicate->describe())->toContain('replay kind=processed');
 
-    $counter = $comparator->compare($history, new CounterDriftRefundService);
+    $counter = $comparator->compare($history, new CounterDriftRefundService());
     expect($counter->isSuccessful())->toBeFalse();
     expect($counter->describe())->toContain('refunded=250; replay kind=processed refunded=251');
 
-    $snapshot = $comparator->compare($history, new RefundService, new MutatedSnapshotStore);
+    $snapshot = $comparator->compare($history, new RefundService(), new MutatedSnapshotStore());
     expect($snapshot->isSuccessful())->toBeFalse();
     expect($snapshot->firstFailingSplit()?->split)->toBe(0);
     expect($snapshot->describe())->toContain('Snapshot split 0')
         ->toContain('live refunded=0');
 
-    $customSplits = $comparator->compare($history, new RefundService, null, [3, 1]);
+    $customSplits = $comparator->compare($history, new RefundService(), null, [3, 1]);
     expect($customSplits->splitPoints)->toBe([1, 3]);
     expect($customSplits->isSuccessful())->toBeTrue();
-    expect(fn () => $comparator->compare($history, new RefundService, null, [9]))
+    expect(fn() => $comparator->compare($history, new RefundService(), null, [9]))
         ->toThrow(InvalidArgumentException::class, 'Invalid split point');
 });
 
 it('shrinks a failing history while maintaining valid command dependencies and reproduces it from disk', function (): void {
     $history = RefundHistory::fromFile(historyExamplePath());
-    $detector = static fn (RefundHistory $candidate): ?HistoryFailure => (new RefundHistoryConformance)->detect(
+    $detector = static fn(RefundHistory $candidate): ?HistoryFailure => (new RefundHistoryConformance())->detect(
         $candidate,
-        new DuplicateIdRefundService,
+        new DuplicateIdRefundService(),
     );
 
-    $result = (new RefundHistoryShrinker)->shrink($history, $detector);
+    $result = (new RefundHistoryShrinker())->shrink($history, $detector);
     expect($result->original->keys())->toBe(['c1', 'c2', 'c3']);
     expect($result->minimized->keys())->toBe(['c1', 'c3']);
     expect($result->minimized->commands[1]->dependsOn)->toBe(['c1']);
@@ -93,7 +91,7 @@ it('shrinks a failing history while maintaining valid command dependencies and r
         ->toContain('preserved failure');
 
     $directory = Tools::buildDirectory('history-shrink');
-    $savedPath = $directory.'/minimized.json';
+    $savedPath = $directory . '/minimized.json';
     $result->saveTo($savedPath);
     expect(is_file($savedPath))->toBeTrue();
     $reloaded = RefundHistory::fromFile($savedPath);
@@ -101,13 +99,13 @@ it('shrinks a failing history while maintaining valid command dependencies and r
     expect($reloaded->commands[1]->dependsOn)->toBe(['c1']);
 
     $process = runExampleReplay('duplicate-id', $savedPath);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
     expect($process->getExitCode())->toBe(1, $output);
     expect($output)->toContain('commands=2')
         ->toContain('Divergence reproduced');
 
     $correct = runExampleReplay('correct', $savedPath);
-    expect($correct->getExitCode())->toBe(0, $correct->getOutput().$correct->getErrorOutput());
+    expect($correct->getExitCode())->toBe(0, $correct->getOutput() . $correct->getErrorOutput());
 });
 
 it('requires exact refund history format and version fields', function (): void {
@@ -136,7 +134,7 @@ it('requires exact refund history format and version fields', function (): void 
     ];
 
     foreach ($invalidFormats as $data) {
-        expect(fn () => RefundHistory::fromArray($data))
+        expect(fn() => RefundHistory::fromArray($data))
             ->toThrow(InvalidArgumentException::class, 'refund history format');
     }
 
@@ -149,13 +147,13 @@ it('requires exact refund history format and version fields', function (): void 
     ];
 
     foreach ($invalidVersions as $data) {
-        expect(fn () => RefundHistory::fromArray($data))
+        expect(fn() => RefundHistory::fromArray($data))
             ->toThrow(InvalidArgumentException::class, 'refund history version');
     }
 });
 
 it('rejects invalid dependency declarations and preserves dependencies during candidate shrinking', function (): void {
-    expect(fn () => RefundHistory::fromArray([
+    expect(fn() => RefundHistory::fromArray([
         'format' => RefundHistory::FORMAT,
         'version' => RefundHistory::VERSION,
         'captured' => '1000',
@@ -175,14 +173,14 @@ it('rejects invalid dependency declarations and preserves dependencies during ca
         ],
     ]))->toThrow(InvalidArgumentException::class, 'depends on missing or later command later');
 
-    expect(fn () => new RefundHistory(1000, [
+    expect(fn() => new RefundHistory(1000, [
         new HistoryCommand('a', RefundMachine::submitCommand(1, 100), 'processed', ['b']),
         new HistoryCommand('b', RefundMachine::submitCommand(2, 100), 'processed'),
     ]))->toThrow(InvalidArgumentException::class, 'depends on missing or later command b');
 
-    expect(fn () => (new RefundHistoryShrinker)->shrink(
+    expect(fn() => (new RefundHistoryShrinker())->shrink(
         new RefundHistory(1000, [new HistoryCommand('only', RefundMachine::submitCommand(1, 100), 'processed')]),
-        static fn (RefundHistory $candidate): ?HistoryFailure => null,
+        static fn(RefundHistory $candidate): ?HistoryFailure => null,
     ))->toThrow(InvalidArgumentException::class, 'does not reproduce a failure');
 });
 
@@ -191,28 +189,28 @@ it('detects deliberate snapshot, duplicate-id and counter mutations without exte
 
     foreach (['duplicate-id', 'counter', 'snapshot'] as $variant) {
         $process = runExampleReplay($variant, $historyPath);
-        $output = $process->getOutput().$process->getErrorOutput();
+        $output = $process->getOutput() . $process->getErrorOutput();
         expect($process->getExitCode())->toBe(1, $output);
         expect($output)->toContain('Divergence reproduced');
     }
 
     $correct = runExampleReplay('correct', $historyPath);
-    expect($correct->getExitCode())->toBe(0, $correct->getOutput().$correct->getErrorOutput());
+    expect($correct->getExitCode())->toBe(0, $correct->getOutput() . $correct->getErrorOutput());
     expect($correct->getOutput())->toContain('No divergence');
 
     $state = RefundMachine::initialState(1000);
-    $normalStore = new RefundSnapshotStore;
+    $normalStore = new RefundSnapshotStore();
     $snapshot = $normalStore->capture($state);
     expect($normalStore->restore($snapshot)->equals($state))->toBeTrue();
 
-    $mutatedStore = new MutatedSnapshotStore;
+    $mutatedStore = new MutatedSnapshotStore();
     $restored = $mutatedStore->restore($snapshot);
     expect($restored->refunded)->toBe(1);
     expect($restored->equals($state))->toBeFalse();
 
     $steps = [new RefundStep(new RefundRequest(1, 100), Outcome::Processed)];
     $replayer = new \Pest\Formal\Refund\RefundReplayer($mutatedStore);
-    $split = $replayer->atSplit(1000, $steps, 0, new RefundService);
+    $split = $replayer->atSplit(1000, $steps, 0, new RefundService());
     expect($split->restored->refunded)->toBe(1);
     expect($split->finalState()->refunded)->toBe(101);
 
@@ -223,7 +221,7 @@ it('detects deliberate snapshot, duplicate-id and counter mutations without exte
         new HistoryCommand('d', RefundMachine::submitCommand(3, 50), 'processed'),
         new HistoryCommand('e', RefundMachine::submitCommand(1, 200), 'processed', ['a']),
     ]);
-    $report = (new RefundHistoryComparator)->compare($missingDeclineHistory, new RefundService);
+    $report = (new RefundHistoryComparator())->compare($missingDeclineHistory, new RefundService());
     expect($report->isSuccessful())->toBeTrue($report->describe());
     expect($report->splitPoints)->toBe([0, 1, 2, 3, 4, 5]);
     expect($report->livePath->finalState->refunded)->toBe(250);
@@ -243,11 +241,11 @@ it('reports implementation exceptions during history conformance as structured H
                 throw new RuntimeException('simulated history crash');
             }
 
-            return (new \Pest\Formal\Refund\RefundMachine)->submit($state, $request, $outcome);
+            return (new \Pest\Formal\Refund\RefundMachine())->submit($state, $request, $outcome);
         }
     };
 
-    $failure = (new RefundHistoryConformance)->detect($history, $throwing);
+    $failure = (new RefundHistoryConformance())->detect($history, $throwing);
     expect($failure)->not->toBeNull();
     expect($failure->step)->toBe(1);
     expect($failure->signature)->toContain('conformance:exception:processed');
@@ -284,7 +282,7 @@ it('reports an earlier step divergence before executing a later throwing step', 
         }
     };
 
-    $failure = (new RefundHistoryConformance)->detect($history, $implementation);
+    $failure = (new RefundHistoryConformance())->detect($history, $implementation);
     expect($failure)->not->toBeNull();
     expect($failure->step)->toBe(0);
     expect($failure->signature)->toBe('conformance:processed->declinedByGateway');
@@ -303,11 +301,11 @@ it('preserves the original richer failure identity and refuses candidates with a
             signature: 'conformance:same',
             message: 'original failure changed',
             step: 0,
-            fingerprint: 'identity:'.implode(',', $candidate->keys()),
+            fingerprint: 'identity:' . implode(',', $candidate->keys()),
         );
     };
 
-    $result = (new RefundHistoryShrinker)->shrink($history, $detector);
+    $result = (new RefundHistoryShrinker())->shrink($history, $detector);
     expect($result->minimized->keys())->toBe(['a1', 'a2']);
     expect($result->removedCount())->toBe(0);
     expect($result->failure->signature)->toBe('conformance:same');
@@ -322,8 +320,8 @@ it('preserves the original richer failure identity and refuses candidates with a
         new HistoryCommand('b1', RefundMachine::submitCommand(2, 200), 'processed'),
         new HistoryCommand('b2', RefundMachine::submitCommand(2, 200), 'processed'),
     ]);
-    $failureA = (new RefundHistoryConformance)->detect($historyA, new DuplicateIdRefundService);
-    $failureB = (new RefundHistoryConformance)->detect($historyB, new DuplicateIdRefundService);
+    $failureA = (new RefundHistoryConformance())->detect($historyA, new DuplicateIdRefundService());
+    $failureB = (new RefundHistoryConformance())->detect($historyB, new DuplicateIdRefundService());
     expect($failureA)->not->toBeNull();
     expect($failureB)->not->toBeNull();
     expect($failureA->signature)->toBe('conformance:declinedDuplicate->processed');
@@ -334,11 +332,11 @@ it('preserves the original richer failure identity and refuses candidates with a
     expect($failureA->details['stateDelta']['refunded'])->toBe('250');
     expect($failureB->details['stateDelta']['refunded'])->toBe('200');
 
-    expect(fn () => (new RefundHistoryShrinker)->shrink(
+    expect(fn() => (new RefundHistoryShrinker())->shrink(
         $historyA,
-        static fn (RefundHistory $candidate): ?HistoryFailure => (new RefundHistoryConformance)->detect(
+        static fn(RefundHistory $candidate): ?HistoryFailure => (new RefundHistoryConformance())->detect(
             $candidate,
-            new DuplicateIdRefundService,
+            new DuplicateIdRefundService(),
         ),
         preserveSignature: 'conformance:processed->declinedExceedsCap',
     ))->toThrow(InvalidArgumentException::class, 'does not match the original failure signature');

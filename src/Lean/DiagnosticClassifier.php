@@ -25,7 +25,7 @@ final class DiagnosticClassifier
     private const string TOOLCHAIN_FAILURE_PATTERN = '/(?<![A-Za-z0-9_\/-])(?:no such toolchain|unknown toolchain|toolchain .* not installed|failed to find toolchain|not a valid toolchain)(?![A-Za-z0-9_\/-])/i';
 
     public function __construct(
-        private readonly DiagnosticParser $parser = new DiagnosticParser,
+        private readonly DiagnosticParser $parser = new DiagnosticParser(),
     ) {}
 
     /**
@@ -35,7 +35,7 @@ final class DiagnosticClassifier
     {
         $errors = array_values(array_filter(
             $diagnostics,
-            static fn (Diagnostic $diagnostic): bool => $diagnostic->severity === DiagnosticSeverity::Error,
+            static fn(Diagnostic $diagnostic): bool => $diagnostic->severity === DiagnosticSeverity::Error,
         ));
 
         if ($errors === []) {
@@ -66,7 +66,7 @@ final class DiagnosticClassifier
     ): bool {
         $errors = array_values(array_filter(
             $diagnostics,
-            static fn (Diagnostic $diagnostic): bool => $diagnostic->severity === DiagnosticSeverity::Error,
+            static fn(Diagnostic $diagnostic): bool => $diagnostic->severity === DiagnosticSeverity::Error,
         ));
 
         if ($errors === []) {
@@ -272,9 +272,9 @@ final class DiagnosticClassifier
 
         $paths = array_values(array_filter(
             array_unique($paths),
-            static fn (string $path): bool => $path !== '',
+            static fn(string $path): bool => $path !== '',
         ));
-        usort($paths, static fn (string $left, string $right): int => strlen($right) <=> strlen($left));
+        usort($paths, static fn(string $left, string $right): int => strlen($right) <=> strlen($left));
 
         return $paths;
     }
@@ -322,7 +322,7 @@ final class DiagnosticClassifier
                 continue;
             }
 
-            $prefix = rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+            $prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 
             if ($file === $root || str_starts_with($file, $prefix)) {
                 return true;
@@ -366,7 +366,7 @@ final class DiagnosticClassifier
             $candidates[] = $file;
         } else {
             foreach ($roots as $root) {
-                $candidates[] = $root.DIRECTORY_SEPARATOR.$file;
+                $candidates[] = $root . DIRECTORY_SEPARATOR . $file;
             }
         }
 
@@ -378,7 +378,7 @@ final class DiagnosticClassifier
             }
 
             foreach ($roots as $root) {
-                if ($real === $root || str_starts_with($real, $root.DIRECTORY_SEPARATOR)) {
+                if ($real === $root || str_starts_with($real, $root . DIRECTORY_SEPARATOR)) {
                     return $real;
                 }
             }

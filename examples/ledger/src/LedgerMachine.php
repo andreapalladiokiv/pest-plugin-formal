@@ -76,7 +76,7 @@ final class LedgerMachine
         $step = self::stepFromCommand($command);
         $status = self::statusFor($state, $step);
 
-        return [new StatefulEvent(self::EVENT_PREFIX.$status->value, [
+        return [new StatefulEvent(self::EVENT_PREFIX . $status->value, [
             'step' => $step->toArray(),
             'status' => $status->value,
         ])];
@@ -177,8 +177,8 @@ final class LedgerMachine
                         }
 
                         $currency = $amount->currency->value;
-                        $sourceKey = $currency.':'.$transaction->credit->account->value;
-                        $destinationKey = $currency.':'.$transaction->debit->account->value;
+                        $sourceKey = $currency . ':' . $transaction->credit->account->value;
+                        $destinationKey = $currency . ':' . $transaction->debit->account->value;
                         $expected[$sourceKey] = ($expected[$sourceKey] ?? 0) - $amount->minorUnits;
                         $expected[$destinationKey] = ($expected[$destinationKey] ?? 0) + $amount->minorUnits;
                     }
@@ -237,7 +237,7 @@ final class LedgerMachine
             initialStates: [new InitialState('initial', $initial)],
             commands: array_values($commands),
             outcomes: ['requested'],
-            admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof LedgerState
+            admissible: static fn(mixed $state, StatefulCommand $command): bool => $state instanceof LedgerState
                 && self::admissible($state, $command),
             eventFor: static function (mixed $state, StatefulCommand $command, string $outcome): array {
                 if (! $state instanceof LedgerState) {

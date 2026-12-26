@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Pest\Formal\Lean\LeanProject;
 use Pest\Formal\Verification\TheoremVerifier;
 
-require_once dirname(__DIR__, 2).'/vendor/autoload.php';
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 $root = dirname(__DIR__, 2);
-$work = $root.'/build/tests/proof-cache-measure';
-$project = $work.'/project';
-$cache = $work.'/cache';
+$work = $root . '/build/tests/proof-cache-measure';
+$project = $work . '/project';
+$cache = $work . '/cache';
 
 $remove = static function (string $directory): void {
     if (! is_dir($directory)) {
@@ -41,7 +41,7 @@ $copy = static function (string $source, string $destination): void {
 
     foreach ($items as $item) {
         $relative = substr($item->getPathname(), strlen($source) + 1);
-        $target = $destination.'/'.$relative;
+        $target = $destination . '/' . $relative;
 
         if ($item->isDir()) {
             if (! is_dir($target)) {
@@ -54,11 +54,11 @@ $copy = static function (string $source, string $destination): void {
 };
 
 $remove($work);
-$copy($root.'/tests/Fixtures/proof-cache', $project);
-$remove($project.'/fake');
-@unlink($project.'/worker.php');
+$copy($root . '/tests/Fixtures/proof-cache', $project);
+$remove($project . '/fake');
+@unlink($project . '/worker.php');
 
-$verifier = new TheoremVerifier;
+$verifier = new TheoremVerifier();
 $leanProject = new LeanProject($project, 'CacheRoot');
 
 $coldStart = hrtime(true);
@@ -77,11 +77,11 @@ for ($iteration = 0; $iteration < 5; $iteration++) {
 $warmAverage = array_sum($warmSamples) / count($warmSamples);
 
 if ($cold->status->value !== 'verified' || $warm === null || ! $warm->isCacheHit()) {
-    fwrite(STDERR, "Cold/warm measurement failed: cold={$cold->status->value}, warmHit=".($warm?->isCacheHit() ? 'yes' : 'no')."\n");
+    fwrite(STDERR, "Cold/warm measurement failed: cold={$cold->status->value}, warmHit=" . ($warm?->isCacheHit() ? 'yes' : 'no') . "\n");
     exit(1);
 }
 
-$artifact = glob($cache.'/v1/lean-proof/*/*.json') ?: [];
+$artifact = glob($cache . '/v1/lean-proof/*/*.json') ?: [];
 
 printf("Project: %s\n", $project);
 printf("Cache: %s (%d artifact)\n", $cache, count($artifact));

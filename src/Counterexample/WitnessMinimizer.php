@@ -24,7 +24,7 @@ use RuntimeException;
 final class WitnessMinimizer
 {
     public function __construct(
-        private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
+        private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
     ) {}
 
     /**
@@ -39,19 +39,19 @@ final class WitnessMinimizer
         ?MinimizationBudget $budget = null,
         ?Closure $preserve = null,
     ): MinimizationResult {
-        $budget ??= new MinimizationBudget;
+        $budget ??= new MinimizationBudget();
         $witness->assertMatches($property);
 
         $originalValues = $witness->values();
         $initialReplay = $this->semantics->tryReplay($property, $originalValues);
 
         if ($initialReplay->error !== null) {
-            throw new InvalidWitnessException('Witness cannot be replayed: '.$initialReplay->error);
+            throw new InvalidWitnessException('Witness cannot be replayed: ' . $initialReplay->error);
         }
 
         if (! $initialReplay->isModelViolation()) {
             throw new InvalidWitnessException(
-                'Witness does not satisfy the assumptions and violate the conclusion: '.$initialReplay->describe(),
+                'Witness does not satisfy the assumptions and violate the conclusion: ' . $initialReplay->describe(),
             );
         }
 
@@ -168,7 +168,7 @@ final class WitnessMinimizer
             $candidates[$candidate] = true;
         }
 
-        return array_map(static fn (int $candidate): int => $candidate, array_keys($candidates));
+        return array_map(static fn(int $candidate): int => $candidate, array_keys($candidates));
     }
 
     private static function magnitudeSmaller(int $candidate, int $current): bool

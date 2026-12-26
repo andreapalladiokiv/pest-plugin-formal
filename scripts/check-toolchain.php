@@ -40,7 +40,7 @@ foreach (array_slice($argv, 1) as $argument) {
 }
 
 if (! str_starts_with($project, '/')) {
-    $project = getcwd().'/'.$project;
+    $project = getcwd() . '/' . $project;
 }
 
 $project = rtrim($project, '/');
@@ -65,7 +65,7 @@ function runToolCommand(array $command): array
     $process = proc_open($command, $descriptors, $pipes);
 
     if (! is_resource($process)) {
-        return ['exitCode' => 127, 'output' => 'Unable to start '.implode(' ', $command)];
+        return ['exitCode' => 127, 'output' => 'Unable to start ' . implode(' ', $command)];
     }
 
     fclose($pipes[0]);
@@ -77,7 +77,7 @@ function runToolCommand(array $command): array
 
     return [
         'exitCode' => $exitCode,
-        'output' => trim((string) $stdout."\n".(string) $stderr),
+        'output' => trim((string) $stdout . "\n" . (string) $stderr),
     ];
 }
 
@@ -86,11 +86,11 @@ function pestConstraintRestrictsTo54(string $constraint): bool
     return in_array($constraint, [EXPECTED_PEST_CONSTRAINT, '5.4.*'], true);
 }
 
-$fixtureComposerFiles = glob($root.'/fixtures/*/composer.json');
-$nestedFixtureComposerFiles = glob($root.'/fixtures/*/*/composer.json');
-$exampleComposerFiles = glob($root.'/examples/*/composer.json');
+$fixtureComposerFiles = glob($root . '/fixtures/*/composer.json');
+$nestedFixtureComposerFiles = glob($root . '/fixtures/*/*/composer.json');
+$exampleComposerFiles = glob($root . '/examples/*/composer.json');
 $composerFiles = array_values(array_unique(array_filter(array_merge(
-    [$root.'/composer.json'],
+    [$root . '/composer.json'],
     $fixtureComposerFiles === false ? [] : $fixtureComposerFiles,
     $nestedFixtureComposerFiles === false ? [] : $nestedFixtureComposerFiles,
     $exampleComposerFiles === false ? [] : $exampleComposerFiles,
@@ -114,7 +114,7 @@ foreach ($composerFiles as $composerFile) {
     }
 }
 
-$installedFile = $project.'/vendor/composer/installed.json';
+$installedFile = $project . '/vendor/composer/installed.json';
 
 if (! is_file($installedFile)) {
     toolchainFail("Installed package metadata not found: {$installedFile}. Run composer install first.");
@@ -145,7 +145,7 @@ if (! str_starts_with($normalizedPestVersion, EXPECTED_PEST_SERIES)
     ));
 }
 
-$toolchainFile = $root.'/lean-toolchain';
+$toolchainFile = $root . '/lean-toolchain';
 
 if (! is_file($toolchainFile)) {
     toolchainFail("Pinned Lean toolchain file not found: {$toolchainFile}");
@@ -180,6 +180,6 @@ if (! $skipLean) {
     }
 }
 
-echo 'Resolved Pest: '.$pestVersion.' (tested '.EXPECTED_PEST_SERIES."x)\n";
-echo 'Pinned Lean: '.$toolchain.($skipLean ? ' (version command skipped)' : ' (verified '.EXPECTED_LEAN_VERSION.')')."\n";
+echo 'Resolved Pest: ' . $pestVersion . ' (tested ' . EXPECTED_PEST_SERIES . "x)\n";
+echo 'Pinned Lean: ' . $toolchain . ($skipLean ? ' (version command skipped)' : ' (verified ' . EXPECTED_LEAN_VERSION . ')') . "\n";
 echo "Toolchain compatibility check passed.\n";

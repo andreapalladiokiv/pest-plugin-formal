@@ -66,8 +66,8 @@ final readonly class MappedType
         return match ($this->kind) {
             MappedTypeKind::Integer => 'int',
             MappedTypeKind::Boolean => 'bool',
-            MappedTypeKind::Enum => 'enum '.$this->className,
-            MappedTypeKind::ValueObject => 'value object '.$this->className,
+            MappedTypeKind::Enum => 'enum ' . $this->className,
+            MappedTypeKind::ValueObject => 'value object ' . $this->className,
         };
     }
 

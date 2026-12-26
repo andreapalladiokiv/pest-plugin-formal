@@ -46,9 +46,9 @@ final class DomainContractResolver
 
     public function __construct(
         ?ValueObjectMappingRegistry $registry = null,
-        private readonly ClassSourceLocator $locator = new ClassSourceLocator,
+        private readonly ClassSourceLocator $locator = new ClassSourceLocator(),
     ) {
-        $this->registry = $registry ?? new ValueObjectMappingRegistry;
+        $this->registry = $registry ?? new ValueObjectMappingRegistry();
     }
 
     public function validateMethod(string $class, string $method): DomainContractReport
@@ -176,14 +176,14 @@ final class DomainContractResolver
                 }
 
                 [$expression, $contentStartOffset, $valueSpan] = $extracted;
-                $parser = (new ParserFactory)->createForNewestSupportedVersion();
+                $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
                 try {
-                    $statements = $parser->parse(self::EXPRESSION_PREFIX.$expression.';');
+                    $statements = $parser->parse(self::EXPRESSION_PREFIX . $expression . ';');
                 } catch (PhpParserError $error) {
                     $diagnostics[] = new DomainDiagnostic(
                         'invalid_expression',
-                        'Unable to parse contract expression: '.$error->getRawMessage(),
+                        'Unable to parse contract expression: ' . $error->getRawMessage(),
                         $valueSpan,
                     );
 
@@ -414,7 +414,7 @@ final class DomainContractResolver
             if (! array_key_exists($expression->name, $variables)) {
                 $diagnostics[] = new DomainDiagnostic(
                     'unknown_variable',
-                    "Unknown contract variable \${$expression->name}; available variables: ".($variables === [] ? '(none)' : implode(', ', array_keys($variables))).'.',
+                    "Unknown contract variable \${$expression->name}; available variables: " . ($variables === [] ? '(none)' : implode(', ', array_keys($variables))) . '.',
                     $span,
                 );
 
@@ -449,7 +449,7 @@ final class DomainContractResolver
             if (! $enum->hasCase($case)) {
                 $diagnostics[] = new DomainDiagnostic(
                     'stale_enum_case',
-                    "Unknown enum case {$enum->class}::{$case}; declared cases: ".implode(', ', $enum->caseNames()).'.',
+                    "Unknown enum case {$enum->class}::{$case}; declared cases: " . implode(', ', $enum->caseNames()) . '.',
                     $span,
                 );
             }
@@ -496,7 +496,7 @@ final class DomainContractResolver
             if (! $mapping->hasField($fieldName)) {
                 $diagnostics[] = new DomainDiagnostic(
                     'unknown_field',
-                    "Unknown field {$fieldName} on value object {$mapping->class}; mapped fields: ".implode(', ', $mapping->fieldNames()).'.',
+                    "Unknown field {$fieldName} on value object {$mapping->class}; mapped fields: " . implode(', ', $mapping->fieldNames()) . '.',
                     $this->expressionSpan($expression->name, $located, $baseOffset, $prefixLength),
                 );
 
@@ -600,7 +600,7 @@ final class DomainContractResolver
 
         $diagnostics[] = new DomainDiagnostic(
             'unsupported_expression',
-            'Unsupported PHP expression '.get_class($expression).' in domain contract.',
+            'Unsupported PHP expression ' . get_class($expression) . ' in domain contract.',
             $span,
         );
 
@@ -900,13 +900,13 @@ final class DomainContractResolver
         $rest = $parts[1] ?? null;
 
         if (isset($located->imports[$first])) {
-            return $located->imports[$first].($rest !== null ? '\\'.$rest : '');
+            return $located->imports[$first] . ($rest !== null ? '\\' . $rest : '');
         }
 
         $namespace = $this->declarationNamespace($located);
 
         if ($namespace !== '') {
-            $candidate = $namespace.'\\'.$raw;
+            $candidate = $namespace . '\\' . $raw;
 
             if (enum_exists($candidate) || class_exists($candidate)) {
                 return $candidate;

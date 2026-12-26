@@ -103,9 +103,9 @@ final readonly class PhpArithmeticObservation
      */
     public function mismatch(PhpArithmeticOutcome $expected, ?PhpTargetPlatform $target = null): ?string
     {
-        $target ??= new PhpTargetPlatform;
+        $target ??= new PhpTargetPlatform();
 
-        if (! str_starts_with($this->phpVersion, $target->phpSeries.'.')
+        if (! str_starts_with($this->phpVersion, $target->phpSeries . '.')
             || $this->phpIntSize !== intdiv($target->intBits, 8)
             || $this->phpIntMin !== (string) $target->intMin
             || $this->phpIntMax !== (string) $target->intMax) {
@@ -121,7 +121,7 @@ final readonly class PhpArithmeticObservation
 
         if ($expected->isValue()) {
             if (! $this->isValue()) {
-                return sprintf('expected value(%d), observed %s%s', $expected->value, $this->status, $this->exceptionClass !== null ? ' '.$this->exceptionClass : '');
+                return sprintf('expected value(%d), observed %s%s', $expected->value, $this->status, $this->exceptionClass !== null ? ' ' . $this->exceptionClass : '');
             }
 
             if ($this->type !== 'int') {
@@ -137,7 +137,7 @@ final readonly class PhpArithmeticObservation
 
         if ($expected->isOverflow()) {
             if (! $this->isValue()) {
-                return sprintf('expected overflow promotion to float, observed %s%s', $this->status, $this->exceptionClass !== null ? ' '.$this->exceptionClass : '');
+                return sprintf('expected overflow promotion to float, observed %s%s', $this->status, $this->exceptionClass !== null ? ' ' . $this->exceptionClass : '');
             }
 
             if ($this->type !== 'float') {

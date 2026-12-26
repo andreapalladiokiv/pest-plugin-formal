@@ -13,19 +13,19 @@ use PestFormalFixture\Domain\FixtureMappingProvider;
 use PestFormalFixture\Domain\MoneyLedger;
 use Pest\Formal\Domain\ValueObjectMapping;
 
-require_once __DIR__.'/../../fixtures/domain/PaymentState.php';
-require_once __DIR__.'/../../fixtures/domain/EmptyState.php';
-require_once __DIR__.'/../../fixtures/domain/FixtureMappingProvider.php';
-require_once __DIR__.'/../../fixtures/domain/PositiveTraitContract.php';
-require_once __DIR__.'/../../fixtures/domain/DomainContracts.php';
-require_once __DIR__.'/../../fixtures/domain/InvalidDomainContracts.php';
-require_once __DIR__.'/../../fixtures/domain/NamespaceResolutionContracts.php';
-require_once __DIR__.'/../../fixtures/domain/InvalidDomainOperators.php';
+require_once __DIR__ . '/../../fixtures/domain/PaymentState.php';
+require_once __DIR__ . '/../../fixtures/domain/EmptyState.php';
+require_once __DIR__ . '/../../fixtures/domain/FixtureMappingProvider.php';
+require_once __DIR__ . '/../../fixtures/domain/PositiveTraitContract.php';
+require_once __DIR__ . '/../../fixtures/domain/DomainContracts.php';
+require_once __DIR__ . '/../../fixtures/domain/InvalidDomainContracts.php';
+require_once __DIR__ . '/../../fixtures/domain/NamespaceResolutionContracts.php';
+require_once __DIR__ . '/../../fixtures/domain/InvalidDomainOperators.php';
 
 function domainContractFixtureRegistry(): ValueObjectMappingRegistry
 {
-    $registry = new ValueObjectMappingRegistry;
-    (new FixtureMappingProvider)->register($registry);
+    $registry = new ValueObjectMappingRegistry();
+    (new FixtureMappingProvider())->register($registry);
 
     return $registry;
 }
@@ -37,14 +37,14 @@ it('validates the passing Money domain contract through the shared Pest adapter'
     expect($report->isValid())->toBeTrue($report->describe());
     expect($report->diagnostics)->toBe([]);
     expect($report->clauseCount)->toBe(3);
-    expect($report->target())->toBe(MoneyLedger::class.'::subtractSameCurrency');
+    expect($report->target())->toBe(MoneyLedger::class . '::subtractSameCurrency');
     expect($report->parameters['left']->kind)->toBe(ResolvedTypeKind::ValueObject);
     expect($report->parameters['left']->className)->toBe(\PestFormalFixture\Domain\Money::class);
     expect($report->parameters['right']->kind)->toBe(ResolvedTypeKind::ValueObject);
     expect($report->result?->className)->toBe(\PestFormalFixture\Domain\Money::class);
     expect($report->describe())->toContain('Status: valid')
-        ->toContain('$left: value object '.\PestFormalFixture\Domain\Money::class)
-        ->toContain('Result: value object '.\PestFormalFixture\Domain\Money::class);
+        ->toContain('$left: value object ' . \PestFormalFixture\Domain\Money::class)
+        ->toContain('Result: value object ' . \PestFormalFixture\Domain\Money::class);
     expect($report->toArray()['valid'])->toBeTrue();
     expect($report->toArray()['clauseCount'])->toBe(3);
 
@@ -80,21 +80,21 @@ it('reports misspelled fields, stale enum cases and incompatible operand types w
         expect($diagnostic->span->file)->toEndWith('fixtures/domain/InvalidDomainContracts.php');
         expect($diagnostic->span->startLine)->toBe($line);
         expect($diagnostic->span->startColumn)->toBeGreaterThan(1);
-        expect($diagnostic->describe())->toContain('InvalidDomainContracts.php:'.$line.':')
+        expect($diagnostic->describe())->toContain('InvalidDomainContracts.php:' . $line . ':')
             ->toContain($code)
             ->toContain($message);
         expect($report->describe())->toContain('Status: invalid (1 diagnostic(s))')
-            ->toContain('InvalidDomainContracts.php:'.$line.':');
+            ->toContain('InvalidDomainContracts.php:' . $line . ':');
 
-        expect(fn () => $report->assertValid())
+        expect(fn() => $report->assertValid())
             ->toThrow(DomainContractViolation::class, $message);
-        expect(fn () => $validator->assertValid(BrokenMoneyContract::class, $method))
+        expect(fn() => $validator->assertValid(BrokenMoneyContract::class, $method))
             ->toThrow(DomainContractViolation::class);
     }
 });
 
 it('resolves unqualified class names through imports and the current namespace without global fallback', function (): void {
-    $registry = new ValueObjectMappingRegistry;
+    $registry = new ValueObjectMappingRegistry();
     ValueObjectMapping::define(\PestFormalFixture\Domain\NamespaceResolution\LocalWallet::class)
         ->integer('units')
         ->enum('currency', \PestFormalFixture\Domain\NamespaceResolution\SharedCurrency::class)
@@ -144,10 +144,10 @@ it('resolves domain contract attributes declared on trait methods used by a clas
     expect($report->result?->kind)->toBe(ResolvedTypeKind::Boolean);
 
     $methodSource = \Pest\Formal\Source\MethodSource::resolve(\PestFormalFixture\Domain\TraitContractConsumer::class, 'positiveTrait');
-    expect($methodSource->target())->toBe(\PestFormalFixture\Domain\TraitContractConsumer::class.'::positiveTrait');
+    expect($methodSource->target())->toBe(\PestFormalFixture\Domain\TraitContractConsumer::class . '::positiveTrait');
     expect($methodSource->file)->toEndWith('fixtures/domain/PositiveTraitContract.php');
 
-    $contract = (new \Pest\Formal\Contract\MethodContractDiscovery)
+    $contract = (new \Pest\Formal\Contract\MethodContractDiscovery())
         ->discover(\PestFormalFixture\Domain\TraitContractConsumer::class, 'positiveTrait');
     expect($contract->requires)->toHaveCount(1);
     expect($contract->requires[0]->format())->toBe('(0 <= $a)');
@@ -174,7 +174,7 @@ it('rejects unsupported Boolean operators and value-object identity comparisons 
     $phpstan = runDomainPhpstan('phpstan-invalid-operators.neon');
     expect($phpstan['exit'])->toBe(1, $phpstan['output']);
     expect($phpstan['json']['totals']['file_errors'])->toBe(4);
-    $messages = $phpstan['json']['files'][Tools::root().'/fixtures/domain/InvalidDomainOperators.php']['messages'];
+    $messages = $phpstan['json']['files'][Tools::root() . '/fixtures/domain/InvalidDomainOperators.php']['messages'];
 
     foreach ($cases as $index => [$method, , $needle]) {
         $diagnostic = $validator->validate(\PestFormalFixture\Domain\InvalidDomainOperatorsContract::class, $method)->diagnostics[0];
@@ -198,7 +198,7 @@ it('rejects empty match clauses with sourced diagnostics through Pest and PHPSta
 });
 
 it('fails closed on missing mappings, unknown variables and non-boolean clauses', function (): void {
-    $unmapped = (new DomainContractResolver)->validateMethod(MoneyLedger::class, 'subtractSameCurrency');
+    $unmapped = (new DomainContractResolver())->validateMethod(MoneyLedger::class, 'subtractSameCurrency');
     expect($unmapped->isValid())->toBeFalse();
     expect($unmapped->diagnostics[0]->code)->toBe('unmapped_value_object');
     expect($unmapped->diagnostics[0]->message)->toContain('not explicitly mapped');
@@ -216,10 +216,10 @@ it('fails closed on missing mappings, unknown variables and non-boolean clauses'
  */
 function runDomainPhpstan(string $config): array
 {
-    $fixtureDirectory = Tools::root().'/fixtures/domain';
+    $fixtureDirectory = Tools::root() . '/fixtures/domain';
     $process = Tools::run([
         PHP_BINARY,
-        Tools::root().'/vendor/bin/phpstan',
+        Tools::root() . '/vendor/bin/phpstan',
         'analyse',
         '-c',
         $config,
@@ -231,7 +231,7 @@ function runDomainPhpstan(string $config): array
     return [
         'exit' => $process->getExitCode(),
         'json' => $decoded,
-        'output' => $process->getOutput().$process->getErrorOutput(),
+        'output' => $process->getOutput() . $process->getErrorOutput(),
     ];
 }
 
@@ -243,7 +243,7 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
     $invalid = runDomainPhpstan('phpstan-invalid.neon');
     expect($invalid['exit'])->toBe(1, $invalid['output']);
     expect($invalid['json']['totals']['file_errors'])->toBe(5);
-    $messages = $invalid['json']['files'][Tools::root().'/fixtures/domain/InvalidDomainContracts.php']['messages'];
+    $messages = $invalid['json']['files'][Tools::root() . '/fixtures/domain/InvalidDomainContracts.php']['messages'];
     expect($messages)->toHaveCount(5);
 
     $validator = new DomainContractValidator(domainContractFixtureRegistry());
@@ -270,9 +270,9 @@ it('runs the optional PHPStan rule against passing and invalid Money fixtures', 
 });
 
 it('documents shared Pest and optional PHPStan domain contract validation', function (): void {
-    $documentation = (string) file_get_contents(Tools::root().'/docs/domain-contracts.md');
-    $readme = (string) file_get_contents(Tools::root().'/README.md');
-    $ci = (string) file_get_contents(Tools::root().'/.github/workflows/ci.yml');
+    $documentation = (string) file_get_contents(Tools::root() . '/docs/domain-contracts.md');
+    $readme = (string) file_get_contents(Tools::root() . '/README.md');
+    $ci = (string) file_get_contents(Tools::root() . '/.github/workflows/ci.yml');
 
     expect($documentation)->toContain('Domain contract validation')
         ->toContain('shared')

@@ -23,6 +23,6 @@ final readonly class RefundPath
      */
     public function kinds(): array
     {
-        return array_map(static fn (RefundPathStep $step): StepKind => $step->kind, $this->steps);
+        return array_map(static fn(RefundPathStep $step): StepKind => $step->kind, $this->steps);
     }
 }

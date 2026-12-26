@@ -49,7 +49,7 @@ final readonly class PhpTargetPlatform
 
     public static function declared(): self
     {
-        return new self;
+        return new self();
     }
 
     /**
@@ -59,7 +59,7 @@ final readonly class PhpTargetPlatform
     {
         $runtime = $this->runtime ?? PhpRuntimeSnapshot::current();
 
-        return str_starts_with($runtime->phpVersion, $this->phpSeries.'.')
+        return str_starts_with($runtime->phpVersion, $this->phpSeries . '.')
             && $runtime->intSize === intdiv($this->intBits, 8)
             && $runtime->intMin === $this->intMin
             && $runtime->intMax === $this->intMax;
@@ -74,7 +74,7 @@ final readonly class PhpTargetPlatform
         $runtime = $this->runtime ?? PhpRuntimeSnapshot::current();
 
         throw new \RuntimeException(
-            'Current PHP runtime does not match the declared target: target '.$this->describe().', runtime '.$runtime->describe().'.',
+            'Current PHP runtime does not match the declared target: target ' . $this->describe() . ', runtime ' . $runtime->describe() . '.',
         );
     }
 

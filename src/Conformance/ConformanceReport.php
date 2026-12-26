@@ -45,11 +45,11 @@ final readonly class ConformanceReport
 
         if ($this->isSuccessful()) {
             return "Conformance: {$this->completedScenarios}/{$this->scenarioCount} scenarios, "
-                ."{$this->passedSteps}/{$this->stepCount} steps passed, 0 failures ({$kind})";
+                . "{$this->passedSteps}/{$this->stepCount} steps passed, 0 failures ({$kind})";
         }
 
         return "Conformance: {$this->completedScenarios}/{$this->scenarioCount} scenarios completed, "
-            ."{$this->passedSteps}/{$this->stepCount} steps passed, {$this->failedSteps} failed at first divergence ({$kind})";
+            . "{$this->passedSteps}/{$this->stepCount} steps passed, {$this->failedSteps} failed at first divergence ({$kind})";
     }
 
     public function describe(): string

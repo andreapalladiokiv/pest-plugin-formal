@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Pest\Formal\Stateful;
 
-use InvalidArgumentException;
-
 /**
  * Result of bounded exploration. It is explicitly not an inductive proof: it
  * only checks the finite command/outcome tree within the configured limits.
@@ -49,7 +47,7 @@ final readonly class ExplorationReport
 
     public function summary(): string
     {
-        $status = $this->isSuccessful() ? '0 violations' : count($this->violations).' violation(s)';
+        $status = $this->isSuccessful() ? '0 violations' : count($this->violations) . ' violation(s)';
 
         return sprintf(
             'Bounded exploration (not a proof): depth<=%d, %d state(s), %d transition(s), %d skipped inadmissible, %s%s',

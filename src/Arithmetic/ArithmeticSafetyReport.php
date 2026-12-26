@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Pest\Formal\Arithmetic;
 
 use Pest\Formal\Verification\VerificationStatus;
-use Pest\Formal\Verification\VerificationResult;
 
 /**
  * @api
@@ -43,7 +42,7 @@ final readonly class ArithmeticSafetyReport
     {
         return array_values(array_filter(
             $this->results,
-            static fn (ArithmeticObligationResult $result): bool => $result->obligation->kind === ArithmeticObligationKind::Range,
+            static fn(ArithmeticObligationResult $result): bool => $result->obligation->kind === ArithmeticObligationKind::Range,
         ));
     }
 
@@ -54,7 +53,7 @@ final readonly class ArithmeticSafetyReport
     {
         return array_values(array_filter(
             $this->results,
-            static fn (ArithmeticObligationResult $result): bool => $result->obligation->kind === ArithmeticObligationKind::ValidDivisor,
+            static fn(ArithmeticObligationResult $result): bool => $result->obligation->kind === ArithmeticObligationKind::ValidDivisor,
         ));
     }
 
@@ -65,7 +64,7 @@ final readonly class ArithmeticSafetyReport
     {
         return array_values(array_filter(
             $this->results,
-            static fn (ArithmeticObligationResult $result): bool => ! $result->isVerified(),
+            static fn(ArithmeticObligationResult $result): bool => ! $result->isVerified(),
         ));
     }
 
@@ -97,7 +96,7 @@ final readonly class ArithmeticSafetyReport
             'verified' => $this->isVerified(),
             'status' => $this->status()->value,
             'obligations' => array_map(
-                static fn (ArithmeticObligationResult $result): array => [
+                static fn(ArithmeticObligationResult $result): array => [
                     'kind' => $result->obligation->kind->value,
                     'path' => $result->obligation->path,
                     'declaration' => $result->obligation->declaration,
@@ -114,11 +113,11 @@ final readonly class ArithmeticSafetyReport
     public function describe(): string
     {
         $lines = [
-            'Arithmetic safety: '.$this->specification->name.' (model-only; no PHP source translation claim)',
-            'Expression: '.$this->generated->expression,
-            'Precondition: '.$this->generated->precondition,
-            'Status: '.$this->status()->value,
-            'Obligations: '.count($this->results).' (range '.count($this->rangeResults()).', valid divisor '.count($this->divisorResults()).')',
+            'Arithmetic safety: ' . $this->specification->name . ' (model-only; no PHP source translation claim)',
+            'Expression: ' . $this->generated->expression,
+            'Precondition: ' . $this->generated->precondition,
+            'Status: ' . $this->status()->value,
+            'Obligations: ' . count($this->results) . ' (range ' . count($this->rangeResults()) . ', valid divisor ' . count($this->divisorResults()) . ')',
         ];
 
         foreach ($this->results as $result) {

@@ -6,7 +6,6 @@ namespace Pest\Formal\Refund;
 
 use InvalidArgumentException;
 use JsonException;
-use Pest\Formal\Refund\IntegerCodec;
 use Pest\Formal\Stateful\HistoryCommand;
 use Pest\Formal\Stateful\StatefulCommand;
 
@@ -68,7 +67,7 @@ final readonly class RefundHistory
      */
     public function statefulCommands(): array
     {
-        return array_map(static fn (HistoryCommand $command): StatefulCommand => $command->command, $this->commands);
+        return array_map(static fn(HistoryCommand $command): StatefulCommand => $command->command, $this->commands);
     }
 
     /**
@@ -84,7 +83,7 @@ final readonly class RefundHistory
      */
     public function keys(): array
     {
-        return array_map(static fn (HistoryCommand $command): string => $command->key, $this->commands);
+        return array_map(static fn(HistoryCommand $command): string => $command->key, $this->commands);
     }
 
     /**
@@ -128,7 +127,7 @@ final readonly class RefundHistory
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidArgumentException('Invalid refund history JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid refund history JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {
@@ -162,7 +161,7 @@ final readonly class RefundHistory
             'format' => self::FORMAT,
             'version' => self::VERSION,
             'captured' => IntegerCodec::encode($this->captured),
-            'commands' => array_map(static fn (HistoryCommand $command): array => $command->toArray(), $this->commands),
+            'commands' => array_map(static fn(HistoryCommand $command): array => $command->toArray(), $this->commands),
         ];
 
         if ($this->name !== null) {
@@ -174,7 +173,7 @@ final readonly class RefundHistory
 
     public function toJson(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
     public function writeFile(string $path): void

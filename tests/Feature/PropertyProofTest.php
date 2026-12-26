@@ -15,7 +15,7 @@ use PestFormalFixture\Domain\SafeOutcome;
 
 use function Pest\Formal\integer;
 
-require_once __DIR__.'/../../fixtures/domain/DangerousNames.php';
+require_once __DIR__ . '/../../fixtures/domain/DangerousNames.php';
 
 /**
  * @return list<VariableBinding>
@@ -30,26 +30,26 @@ function refundPropertyBindings(): array
 }
 
 it('generates deterministic hygienic Lean obligations matching reviewed fixtures', function (): void {
-    $assumption = fn ($captured, $refunded, $amount) =>
-        0 <= $refunded && $refunded <= $captured
+    $assumption = fn($captured, $refunded, $amount)
+        => 0 <= $refunded && $refunded <= $captured
         && 0 < $amount && $amount <= $captured - $refunded;
-    $conclusion = fn ($captured, $refunded, $amount) =>
-        $refunded + $amount <= $captured;
-    $property = (new PropertyParser)->parse(
+    $conclusion = fn($captured, $refunded, $amount)
+        => $refunded + $amount <= $captured;
+    $property = (new PropertyParser())->parse(
         'an accepted refund preserves the captured amount limit',
         refundPropertyBindings(),
         $assumption,
         $conclusion,
     );
 
-    $generator = new LeanObligationGenerator;
+    $generator = new LeanObligationGenerator();
     $first = $generator->generate($property);
     $second = $generator->generate($property);
 
-    $root = Tools::root().'/tests/Fixtures/obligations';
-    expect($first->proposition)->toBe(trim((string) file_get_contents($root.'/refund-cap.proposition.txt')));
+    $root = Tools::root() . '/tests/Fixtures/obligations';
+    expect($first->proposition)->toBe(trim((string) file_get_contents($root . '/refund-cap.proposition.txt')));
     expect($generator->proposition($property))->toBe($first->proposition);
-    expect($first->source)->toBe((string) file_get_contents($root.'/refund-cap.lean'));
+    expect($first->source)->toBe((string) file_get_contents($root . '/refund-cap.lean'));
     expect($second->source)->toBe($first->source);
     expect($first->hygienicNames)->toBe([
         'captured' => 'v0_captured',
@@ -66,11 +66,11 @@ it('hygienically renames variables that collide with Lean keywords or generated 
         new VariableBinding('v0_omega', ExpressionType::Integer),
         new VariableBinding('and', ExpressionType::Boolean),
     ];
-    $assumption = fn ($omega, $Int, $v0_omega, $and) => $omega + $Int <= $v0_omega;
-    $conclusion = fn ($omega, $Int, $v0_omega, $and) => $Int + $omega <= $v0_omega;
-    $property = (new PropertyParser)->parse('hygiene', $bindings, $assumption, $conclusion);
+    $assumption = fn($omega, $Int, $v0_omega, $and) => $omega + $Int <= $v0_omega;
+    $conclusion = fn($omega, $Int, $v0_omega, $and) => $Int + $omega <= $v0_omega;
+    $property = (new PropertyParser())->parse('hygiene', $bindings, $assumption, $conclusion);
 
-    $generated = (new LeanObligationGenerator)->generate($property);
+    $generated = (new LeanObligationGenerator())->generate($property);
 
     expect(array_values($generated->hygienicNames))->toBe(['v0_omega', 'v1_Int', 'v2_v0_omega', 'v3_and']);
     expect(count(array_unique(array_values($generated->hygienicNames))))->toBe(4);
@@ -88,13 +88,13 @@ it('proves the README refund property with omega through the DSL', function (): 
             amount: integer(),
         )
         ->assuming(
-            fn ($captured, $refunded, $amount) =>
-                0 <= $refunded && $refunded <= $captured
-                && 0 < $amount && $amount <= $captured - $refunded
+            fn($captured, $refunded, $amount)
+                => 0 <= $refunded && $refunded <= $captured
+                && 0 < $amount && $amount <= $captured - $refunded,
         )
         ->that(
-            fn ($captured, $refunded, $amount) =>
-                $refunded + $amount <= $captured
+            fn($captured, $refunded, $amount)
+                => $refunded + $amount <= $captured,
         );
 
     expect($definition->isProperty())->toBeTrue();
@@ -108,14 +108,14 @@ it('proves the README refund property with omega through the DSL', function (): 
 })->group('lean');
 
 it('fails verification when the upper bound is removed and never calls it a counterexample', function (): void {
-    $assumption = fn ($captured, $refunded, $amount) =>
-        0 <= $refunded && $refunded <= $captured && 0 < $amount;
-    $conclusion = fn ($captured, $refunded, $amount) =>
-        $refunded + $amount <= $captured;
-    $property = (new PropertyParser)->parse('missing upper bound', refundPropertyBindings(), $assumption, $conclusion);
+    $assumption = fn($captured, $refunded, $amount)
+        => 0 <= $refunded && $refunded <= $captured && 0 < $amount;
+    $conclusion = fn($captured, $refunded, $amount)
+        => $refunded + $amount <= $captured;
+    $property = (new PropertyParser())->parse('missing upper bound', refundPropertyBindings(), $assumption, $conclusion);
     $base = Tools::buildDirectory('property-missing-bound');
 
-    $result = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base);
+    $result = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base);
 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::ProofFailed);
@@ -125,12 +125,12 @@ it('fails verification when the upper bound is removed and never calls it a coun
 
 it('flags contradictory assumptions in the supported linear fragment', function (): void {
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 <= $x && $x < 0;
-    $conclusion = fn ($x) => $x < 1;
-    $property = (new PropertyParser)->parse('contradictory assumptions', $bindings, $assumption, $conclusion);
+    $assumption = fn($x) => 0 <= $x && $x < 0;
+    $conclusion = fn($x) => $x < 1;
+    $property = (new PropertyParser())->parse('contradictory assumptions', $bindings, $assumption, $conclusion);
     $base = Tools::buildDirectory('property-contradiction');
 
-    $result = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base);
+    $result = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base);
 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::ContradictoryAssumptions);
@@ -144,63 +144,63 @@ it('proves and probes Boolean obligation shapes with simp_all and omega', functi
     ];
     $base = Tools::buildDirectory('property-boolean-shapes');
 
-    $andImpliesLeft = (new PropertyParser)->parse(
+    $andImpliesLeft = (new PropertyParser())->parse(
         'a and b implies a',
         $boolBindings,
-        fn ($a, $b) => $a && $b,
-        fn ($a, $b) => $a,
+        fn($a, $b) => $a && $b,
+        fn($a, $b) => $a,
     );
-    $left = (new PropertyVerifier)->verify($andImpliesLeft, temporaryBaseDirectory: $base.'/and-left');
+    $left = (new PropertyVerifier())->verify($andImpliesLeft, temporaryBaseDirectory: $base . '/and-left');
     expect($left->status)->toBe(VerificationStatus::Verified, $left->describe());
     expect($left->isVerified())->toBeTrue();
 
-    $impliesTrue = (new PropertyParser)->parse(
+    $impliesTrue = (new PropertyParser())->parse(
         'a implies true',
         $boolBindings,
-        fn ($a, $b) => $a,
-        fn ($a, $b) => true,
+        fn($a, $b) => $a,
+        fn($a, $b) => true,
     );
-    $trueResult = (new PropertyVerifier)->verify($impliesTrue, temporaryBaseDirectory: $base.'/implies-true');
+    $trueResult = (new PropertyVerifier())->verify($impliesTrue, temporaryBaseDirectory: $base . '/implies-true');
     expect($trueResult->status)->toBe(VerificationStatus::Verified, $trueResult->describe());
     expect($trueResult->isVerified())->toBeTrue();
 
-    $falseImpliesA = (new PropertyParser)->parse(
+    $falseImpliesA = (new PropertyParser())->parse(
         'false implies a',
         $boolBindings,
-        fn ($a, $b) => false,
-        fn ($a, $b) => $a,
+        fn($a, $b) => false,
+        fn($a, $b) => $a,
     );
-    $falseResult = (new PropertyVerifier)->verify($falseImpliesA, temporaryBaseDirectory: $base.'/false-implies');
+    $falseResult = (new PropertyVerifier())->verify($falseImpliesA, temporaryBaseDirectory: $base . '/false-implies');
     expect($falseResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($falseResult->isVerified())->toBeFalse();
 
-    $andFalseImpliesB = (new PropertyParser)->parse(
+    $andFalseImpliesB = (new PropertyParser())->parse(
         'a and false implies b',
         $boolBindings,
-        fn ($a, $b) => $a && false,
-        fn ($a, $b) => $b,
+        fn($a, $b) => $a && false,
+        fn($a, $b) => $b,
     );
-    $andFalseResult = (new PropertyVerifier)->verify($andFalseImpliesB, temporaryBaseDirectory: $base.'/and-false');
+    $andFalseResult = (new PropertyVerifier())->verify($andFalseImpliesB, temporaryBaseDirectory: $base . '/and-false');
     expect($andFalseResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($andFalseResult->isVerified())->toBeFalse();
 
-    $integerContradiction = (new PropertyParser)->parse(
+    $integerContradiction = (new PropertyParser())->parse(
         'x positive and false is contradictory',
         [new VariableBinding('x', ExpressionType::Integer)],
-        fn ($x) => $x > 0 && false,
-        fn ($x) => $x > 0,
+        fn($x) => $x > 0 && false,
+        fn($x) => $x > 0,
     );
-    $integerResult = (new PropertyVerifier)->verify($integerContradiction, temporaryBaseDirectory: $base.'/integer-false');
+    $integerResult = (new PropertyVerifier())->verify($integerContradiction, temporaryBaseDirectory: $base . '/integer-false');
     expect($integerResult->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     expect($integerResult->isVerified())->toBeFalse();
 
-    $invalid = (new PropertyParser)->parse(
+    $invalid = (new PropertyParser())->parse(
         'a implies a and b is invalid',
         $boolBindings,
-        fn ($a, $b) => $a,
-        fn ($a, $b) => $a && $b,
+        fn($a, $b) => $a,
+        fn($a, $b) => $a && $b,
     );
-    $invalidResult = (new PropertyVerifier)->verify($invalid, temporaryBaseDirectory: $base.'/invalid');
+    $invalidResult = (new PropertyVerifier())->verify($invalid, temporaryBaseDirectory: $base . '/invalid');
     expect($invalidResult->status)->toBe(VerificationStatus::ProofFailed);
     expect($invalidResult->isVerified())->toBeFalse();
     expect($invalidResult->status)->not->toBe(VerificationStatus::ContradictoryAssumptions);
@@ -208,51 +208,51 @@ it('proves and probes Boolean obligation shapes with simp_all and omega', functi
 
 it('never turns a killed contradiction probe into a cached proof and accepts only rechecked satisfiability', function (): void {
     $base = Tools::buildDirectory('property-probe-killed');
-    $realLake = (new \Pest\Formal\Lean\ProcessRunner)->resolveExecutable('lake', Tools::root());
+    $realLake = (new \Pest\Formal\Lean\ProcessRunner())->resolveExecutable('lake', Tools::root());
     expect($realLake)->not->toBeNull();
 
-    $fakeBin = $base.'/fake-bin';
+    $fakeBin = $base . '/fake-bin';
     Tools::ensureDirectory($fakeBin);
-    $stateFile = $base.'/killed-once';
+    $stateFile = $base . '/killed-once';
     file_put_contents(
-        $fakeBin.'/lake',
+        $fakeBin . '/lake',
         "#!/bin/sh\n"
-        ."if [ \"\$1\" = \"build\" ] && grep -q 'Generated contradiction probe' \"\$PWD/lean/GeneratedObligation.lean\" 2>/dev/null && [ ! -f ".escapeshellarg($stateFile)." ]; then\n"
-        ."  touch ".escapeshellarg($stateFile)."\n"
-        ."  kill -9 \$\$\n"
-        ."fi\n"
-        .'exec '.escapeshellarg((string) $realLake).' "$@"'."\n",
+        . "if [ \"\$1\" = \"build\" ] && grep -q 'Generated contradiction probe' \"\$PWD/lean/GeneratedObligation.lean\" 2>/dev/null && [ ! -f " . escapeshellarg($stateFile) . " ]; then\n"
+        . "  touch " . escapeshellarg($stateFile) . "\n"
+        . "  kill -9 \$\$\n"
+        . "fi\n"
+        . 'exec ' . escapeshellarg((string) $realLake) . ' "$@"' . "\n",
     );
-    chmod($fakeBin.'/lake', 0o755);
+    chmod($fakeBin . '/lake', 0o755);
 
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 < $x && $x < 0;
-    $conclusion = fn ($x) => $x === 5;
-    $property = (new PropertyParser)->parse('killed contradiction probe', $bindings, $assumption, $conclusion);
-    $cache = $base.'/cache';
+    $assumption = fn($x) => 0 < $x && $x < 0;
+    $conclusion = fn($x) => $x === 5;
+    $property = (new PropertyParser())->parse('killed contradiction probe', $bindings, $assumption, $conclusion);
+    $cache = $base . '/cache';
     $previousPath = getenv('PATH');
-    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+    putenv('PATH=' . $fakeBin . PATH_SEPARATOR . (is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
 
     try {
-        $killed = (new PropertyVerifier)->verify(
+        $killed = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/first',
+            temporaryBaseDirectory: $base . '/first',
             cacheDirectory: $cache,
         );
         expect($killed->isVerified())->toBeFalse();
         expect($killed->status)->toBe(VerificationStatus::ProcessFailure);
         expect($killed->message)->toContain('process failed');
 
-        $recovered = (new PropertyVerifier)->verify(
+        $recovered = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/second',
+            temporaryBaseDirectory: $base . '/second',
             cacheDirectory: $cache,
         );
         expect($recovered->isVerified())->toBeFalse();
         expect($recovered->status)->toBe(VerificationStatus::ContradictoryAssumptions);
     } finally {
         if (is_string($previousPath)) {
-            putenv('PATH='.$previousPath);
+            putenv('PATH=' . $previousPath);
         } else {
             putenv('PATH');
         }
@@ -264,16 +264,16 @@ it('reports undecided bounded Diophantine assumptions as satisfiability_unknown 
         new VariableBinding('x', ExpressionType::Integer),
         new VariableBinding('y', ExpressionType::Integer),
     ];
-    $assumption = fn ($x, $y) =>
-        27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
+    $assumption = fn($x, $y)
+        => 27 <= $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y
         && $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y <= 45
         && -10 <= $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y
         && $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4;
-    $conclusion = fn ($x, $y) => $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4;
-    $property = (new PropertyParser)->parse('undecided bounded Diophantine assumptions', $bindings, $assumption, $conclusion);
+    $conclusion = fn($x, $y) => $x + $x + $x + $x + $x + $x + $x - $y - $y - $y - $y - $y - $y - $y - $y - $y <= 4;
+    $property = (new PropertyParser())->parse('undecided bounded Diophantine assumptions', $bindings, $assumption, $conclusion);
     $base = Tools::buildDirectory('property-diophantine-satisfiability');
 
-    $result = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base, cacheEnabled: false);
+    $result = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base, cacheEnabled: false);
 
     expect($result->isVerified())->toBeFalse();
     expect($result->status)->toBe(VerificationStatus::SatisfiabilityUnknown);
@@ -296,12 +296,12 @@ it('verifies a sum of five positive variables as a property (#45)', function ():
             e: integer(),
         )
         ->assuming(
-            fn ($a, $b, $c, $d, $e) =>
-                0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e
+            fn($a, $b, $c, $d, $e)
+                => 0 < $a && 0 < $b && 0 < $c && 0 < $d && 0 < $e,
         )
         ->that(
-            fn ($a, $b, $c, $d, $e) =>
-                0 < $a + $b + $c + $d + $e
+            fn($a, $b, $c, $d, $e)
+                => 0 < $a + $b + $c + $d + $e,
         );
 
     $result = $definition->verify();
@@ -320,12 +320,64 @@ it('verifies a property whose equality defines gross from net (#45)', function (
             gross: integer(),
         )
         ->assuming(
-            fn ($net, $gross) =>
-                1000 <= $net && $gross === $net + 30 + 7
+            fn($net, $gross)
+                => 1000 <= $net && $gross === $net + 30 + 7,
         )
         ->that(
-            fn ($net, $gross) =>
-                $net < $gross
+            fn($net, $gross)
+                => $net < $gross,
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies a chain of strict inequalities without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-strict-inequality-chain');
+    $definition = new ProofDefinition('endpoints of a strict inequality chain are ordered');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+            d: integer(),
+            e: integer(),
+        )
+        ->assuming(
+            fn($a, $b, $c, $d, $e)
+                => 0 < $a && $a < $b && $b < $c && $c < $d && $d < $e,
+        )
+        ->that(
+            fn($a, $b, $c, $d, $e)
+                => $a < $e,
+        );
+
+    $result = $definition->verify();
+
+    expect($result->status)->toBe(VerificationStatus::Verified, $result->describe());
+    expect($result->isVerified())->toBeTrue();
+})->group('lean');
+
+it('verifies an offset inequality chain without satisfiedBy (#49)', function (): void {
+    $base = Tools::buildDirectory('property-offset-inequality-chain');
+    $definition = new ProofDefinition('offset inequality chain orders the endpoints');
+    $definition
+        ->in($base)
+        ->forAll(
+            a: integer(),
+            b: integer(),
+            c: integer(),
+        )
+        ->assuming(
+            fn($a, $b, $c)
+                => 1000 <= $a && $a + 500 <= $b && $b + 500 <= $c,
+        )
+        ->that(
+            fn($a, $b, $c)
+                => $a < $c,
         );
 
     $result = $definition->verify();
@@ -344,13 +396,13 @@ it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it 
             y: integer(),
         )
         ->assuming(
-            fn ($x, $y) =>
-                $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
-                + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y === 1000000007
+            fn($x, $y)
+                => $x + $x + $x + $x + $x + $x + $x + $x + $x + $x + $x
+                + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y + $y === 1000000007,
         )
         ->that(
-            fn ($x, $y) =>
-                true
+            fn($x, $y)
+                => true,
         )
         ->satisfiedBy(['x' => 90909088, 'y' => 3]);
 
@@ -360,38 +412,85 @@ it('accepts a user-supplied assignment only after DeclaredSemantics rechecks it 
     expect($result->isVerified())->toBeTrue();
 })->group('lean');
 
+it('fails closed when satisfiedBy() assignment does not satisfy the assumptions (#50)', function (): void {
+    $definition = new ProofDefinition('positive x implies nonnegative x');
+    $definition
+        ->forAll(x: integer())
+        ->assuming(fn($x) => 0 < $x)
+        ->that(fn($x) => 0 <= $x)
+        ->satisfiedBy(['x' => -5]);
+
+    $result = $definition->verify();
+
+    expect($result->isVerified())->toBeFalse();
+    expect($result->status)->toBe(VerificationStatus::InvalidStatement);
+    expect($result->message)->toContain("['x' => -5]")
+        ->toContain('does not satisfy the assumptions')
+        ->toContain('positive x implies nonnegative x');
+});
+
+it('reports invalid supplied assignments with reasons instead of searching (#50)', function (): void {
+    $bindings = [
+        new VariableBinding('x', ExpressionType::Integer),
+        new VariableBinding('y', ExpressionType::Integer),
+    ];
+    $property = (new PropertyParser())->parse(
+        'invalid supplied assignment reasons',
+        $bindings,
+        fn($x, $y) => 0 < $x && 0 < $y,
+        fn($x, $y) => true,
+    );
+    $verifier = new PropertyVerifier();
+
+    $cases = [
+        'non-satisfying' => [$property->satisfiedBy(['x' => 1, 'y' => -2]), "['x' => 1, 'y' => -2]", 'does not satisfy the assumptions'],
+        'missing' => [$property->satisfiedBy(['x' => 1]), "['x' => 1]", 'Missing assignment for variable y.'],
+        'unknown' => [$property->satisfiedBy(['x' => 1, 'y' => 1, 'z' => 1]), "['x' => 1, 'y' => 1, 'z' => 1]", 'Unknown assignment variable: z'],
+        'wrong type' => [$property->satisfiedBy(['x' => 1.5, 'y' => 1]), "['x' => 1.5, 'y' => 1]", 'Assignment for integer variable x must be an integer or decimal string.'],
+        'malformed integer string' => [$property->satisfiedBy(['x' => 'not-an-integer', 'y' => 1]), "['x' => 'not-an-integer', 'y' => 1]", 'Invalid decimal integer: not-an-integer'],
+    ];
+
+    foreach ($cases as $name => [$invalid, $assignment, $reason]) {
+        $result = $verifier->verify($invalid);
+
+        expect($result->isVerified())->toBeFalse($name);
+        expect($result->status)->toBe(VerificationStatus::InvalidStatement, $name);
+        expect((string) $result->message)->toContain($assignment)->toContain($reason);
+    }
+});
+
 it('reports temporary build failures as process_failure and recomputes when the toolchain recovers', function (): void {
     $base = Tools::buildDirectory('property-temporary-build-failure');
-    $realLake = (new \Pest\Formal\Lean\ProcessRunner)->resolveExecutable('lake', Tools::root());
+    $realLake = (new \Pest\Formal\Lean\ProcessRunner())->resolveExecutable('lake', Tools::root());
     expect($realLake)->not->toBeNull();
 
-    $fakeBin = $base.'/fake-bin';
+    $fakeBin = $base . '/fake-bin';
     Tools::ensureDirectory($fakeBin);
-    $stateFile = $base.'/failed-once';
+    $stateFile = $base . '/failed-once';
     file_put_contents(
-        $fakeBin.'/lake',
+        $fakeBin . '/lake',
         "#!/bin/sh\n"
-        ."if [ \"\$1\" = \"build\" ] && [ ! -f ".escapeshellarg($stateFile)." ]; then\n"
-        ."  touch ".escapeshellarg($stateFile)."\n"
-        ."  echo 'error: no space left on device' >&2\n"
-        ."  exit 1\n"
-        ."fi\n"
-        .'exec '.escapeshellarg((string) $realLake).' "$@"'."\n",
+        . "if [ \"\$1\" = \"build\" ] && [ ! -f " . escapeshellarg($stateFile) . " ]; then\n"
+        . "  touch " . escapeshellarg($stateFile) . "\n"
+        . "  echo 'error: no space left on device' >&2\n"
+        . "  exit 1\n"
+        . "fi\n"
+        . 'exec ' . escapeshellarg((string) $realLake) . ' "$@"' . "\n",
     );
-    chmod($fakeBin.'/lake', 0o755);
+    chmod($fakeBin . '/lake', 0o755);
 
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 < $x;
-    $conclusion = fn ($x) => 0 <= $x;
-    $property = (new PropertyParser)->parse('temporary toolchain failure', $bindings, $assumption, $conclusion);
-    $cache = $base.'/cache';
+    $assumption = fn($x) => 0 < $x;
+    $conclusion = fn($x) => 0 <= $x;
+    $property = (new PropertyParser())->parse('temporary toolchain failure', $bindings, $assumption, $conclusion);
+    $cache = $base . '/cache';
     $previousPath = getenv('PATH');
-    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+    putenv('PATH=' . $fakeBin . PATH_SEPARATOR . (is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
 
     try {
-        $failed = (new PropertyVerifier)->verify(
+        $failed = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/first',
+            temporaryBaseDirectory: $base . '/first',
             cacheDirectory: $cache,
         );
         expect($failed->isVerified())->toBeFalse();
@@ -401,18 +500,18 @@ it('reports temporary build failures as process_failure and recomputes when the 
         expect($failed->isCacheHit())->toBeFalse();
         expect($failed->cacheKey)->toBeNull();
 
-        $recovered = (new PropertyVerifier)->verify(
+        $recovered = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/second',
+            temporaryBaseDirectory: $base . '/second',
             cacheDirectory: $cache,
         );
         expect($recovered->isVerified())->toBeTrue($recovered->describe());
         expect($recovered->status)->toBe(VerificationStatus::Verified);
         expect($recovered->isCacheHit())->toBeFalse();
 
-        $cached = (new PropertyVerifier)->verify(
+        $cached = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/third',
+            temporaryBaseDirectory: $base . '/third',
             cacheDirectory: $cache,
         );
         expect($cached->isVerified())->toBeTrue($cached->describe());
@@ -420,7 +519,7 @@ it('reports temporary build failures as process_failure and recomputes when the 
         expect($cached->cacheKey)->toBe($recovered->cacheKey);
     } finally {
         if (is_string($previousPath)) {
-            putenv('PATH='.$previousPath);
+            putenv('PATH=' . $previousPath);
         } else {
             putenv('PATH');
         }
@@ -430,17 +529,17 @@ it('reports temporary build failures as process_failure and recomputes when the 
 it('preserves cache metadata when a tactic-failed property result is cached', function (): void {
     $base = Tools::buildDirectory('property-proof-failed-cache');
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 <= $x;
-    $conclusion = fn ($x) => $x < 0;
-    $property = (new PropertyParser)->parse('unprovable cached property', $bindings, $assumption, $conclusion);
-    $cache = $base.'/cache';
+    $assumption = fn($x) => 0 <= $x;
+    $conclusion = fn($x) => $x < 0;
+    $property = (new PropertyParser())->parse('unprovable cached property', $bindings, $assumption, $conclusion);
+    $cache = $base . '/cache';
 
-    $cold = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base.'/cold', cacheDirectory: $cache);
+    $cold = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base . '/cold', cacheDirectory: $cache);
     expect($cold->status)->toBe(VerificationStatus::ProofFailed);
     expect($cold->isCacheHit())->toBeFalse();
     expect($cold->cacheKey)->not->toBeNull();
 
-    $warm = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base.'/warm', cacheDirectory: $cache);
+    $warm = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base . '/warm', cacheDirectory: $cache);
     expect($warm->status)->toBe(VerificationStatus::ProofFailed);
     expect($warm->isCacheHit())->toBeTrue();
     expect($warm->cacheKey)->toBe($cold->cacheKey);
@@ -449,7 +548,7 @@ it('preserves cache metadata when a tactic-failed property result is cached', fu
 
 it('reports generated Lean source that does not compile as elaboration_failed instead of proof_failed', function (): void {
     $base = Tools::buildDirectory('property-generated-elaboration-failure');
-    $fakeBin = $base.'/fake-bin';
+    $fakeBin = $base . '/fake-bin';
     Tools::ensureDirectory($fakeBin);
     $script = <<<'SH'
 #!/bin/sh
@@ -459,25 +558,25 @@ if [ "$1" = "build" ]; then
 fi
 exit 0
 SH;
-    file_put_contents($fakeBin.'/lake', $script."\n");
-    chmod($fakeBin.'/lake', 0o755);
+    file_put_contents($fakeBin . '/lake', $script . "\n");
+    chmod($fakeBin . '/lake', 0o755);
 
     $bindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumption = fn ($x) => 0 <= $x;
-    $conclusion = fn ($x) => $x >= 0;
-    $property = (new PropertyParser)->parse('invalid generated source', $bindings, $assumption, $conclusion);
+    $assumption = fn($x) => 0 <= $x;
+    $conclusion = fn($x) => $x >= 0;
+    $property = (new PropertyParser())->parse('invalid generated source', $bindings, $assumption, $conclusion);
     $previousPath = getenv('PATH');
-    putenv('PATH='.$fakeBin.PATH_SEPARATOR.(is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
+    putenv('PATH=' . $fakeBin . PATH_SEPARATOR . (is_string($previousPath) && $previousPath !== '' ? $previousPath : '/usr/bin:/bin'));
 
     try {
-        $result = (new PropertyVerifier)->verify(
+        $result = (new PropertyVerifier())->verify(
             $property,
-            temporaryBaseDirectory: $base.'/project',
+            temporaryBaseDirectory: $base . '/project',
             cacheEnabled: false,
         );
     } finally {
         if (is_string($previousPath)) {
-            putenv('PATH='.$previousPath);
+            putenv('PATH=' . $previousPath);
         } else {
             putenv('PATH');
         }
@@ -494,32 +593,32 @@ SH;
 it('classifies proofs with environment-like variable names without process failures', function (): void {
     $base = Tools::buildDirectory('property-environment-like-variable-names');
     $killedBindings = [new VariableBinding('killed', ExpressionType::Integer)];
-    $assumeZeroKilled = fn ($killed) => 0 <= $killed;
-    $concludeFiveKilled = fn ($killed) => 5 <= $killed;
-    $assumePositiveKilled = fn ($killed) => 1 <= $killed;
-    $concludeNonNegativeKilled = fn ($killed) => 0 <= $killed;
+    $assumeZeroKilled = fn($killed) => 0 <= $killed;
+    $concludeFiveKilled = fn($killed) => 5 <= $killed;
+    $assumePositiveKilled = fn($killed) => 1 <= $killed;
+    $concludeNonNegativeKilled = fn($killed) => 0 <= $killed;
 
-    $proofFailed = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('killed proof failure', $killedBindings, $assumeZeroKilled, $concludeFiveKilled),
-        temporaryBaseDirectory: $base.'/proof-failed',
+    $proofFailed = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('killed proof failure', $killedBindings, $assumeZeroKilled, $concludeFiveKilled),
+        temporaryBaseDirectory: $base . '/proof-failed',
         cacheEnabled: false,
     );
     expect($proofFailed->status)->toBe(VerificationStatus::ProofFailed, $proofFailed->describe());
     expect($proofFailed->message ?? '')->not->toContain('process failed');
 
     $xBindings = [new VariableBinding('x', ExpressionType::Integer)];
-    $assumeZeroX = fn ($x) => 0 <= $x;
-    $concludeFiveX = fn ($x) => 5 <= $x;
-    $controlProofFailed = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('ordinary proof failure', $xBindings, $assumeZeroX, $concludeFiveX),
-        temporaryBaseDirectory: $base.'/control-proof-failed',
+    $assumeZeroX = fn($x) => 0 <= $x;
+    $concludeFiveX = fn($x) => 5 <= $x;
+    $controlProofFailed = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('ordinary proof failure', $xBindings, $assumeZeroX, $concludeFiveX),
+        temporaryBaseDirectory: $base . '/control-proof-failed',
         cacheEnabled: false,
     );
     expect($controlProofFailed->status)->toBe($proofFailed->status);
 
-    $contradiction = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('killed satisfiable assumption', $killedBindings, $assumePositiveKilled, $concludeNonNegativeKilled),
-        temporaryBaseDirectory: $base.'/satisfiable',
+    $contradiction = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('killed satisfiable assumption', $killedBindings, $assumePositiveKilled, $concludeNonNegativeKilled),
+        temporaryBaseDirectory: $base . '/satisfiable',
         cacheEnabled: false,
     );
     expect($contradiction->status)->toBe(VerificationStatus::Verified, $contradiction->describe());
@@ -529,11 +628,11 @@ it('classifies proofs with environment-like variable names without process failu
         new VariableBinding('permission_denied', ExpressionType::Integer),
         new VariableBinding('file_system', ExpressionType::Integer),
     ];
-    $assumeNamed = fn ($permission_denied, $file_system) => 0 <= $permission_denied && 0 <= $file_system;
-    $concludeNamed = fn ($permission_denied, $file_system) => 5 <= $permission_denied;
-    $namedProofFailed = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('underscore environment words', $namedBindings, $assumeNamed, $concludeNamed),
-        temporaryBaseDirectory: $base.'/underscore-names',
+    $assumeNamed = fn($permission_denied, $file_system) => 0 <= $permission_denied && 0 <= $file_system;
+    $concludeNamed = fn($permission_denied, $file_system) => 5 <= $permission_denied;
+    $namedProofFailed = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('underscore environment words', $namedBindings, $assumeNamed, $concludeNamed),
+        temporaryBaseDirectory: $base . '/underscore-names',
         cacheEnabled: false,
     );
     expect($namedProofFailed->status)->toBe(VerificationStatus::ProofFailed, $namedProofFailed->describe());
@@ -543,20 +642,20 @@ it('classifies proofs with environment-like variable names without process failu
 it('classifies enum proof outcomes independently of enum and case names', function (): void {
     $base = Tools::buildDirectory('property-environment-like-enum-names');
     $safeBindings = [new VariableBinding('outcome', ExpressionType::Enum, enumClass: SafeOutcome::class)];
-    $safeAssumption = fn ($outcome) => $outcome === SafeOutcome::first;
-    $safeConclusion = fn ($outcome) => $outcome === SafeOutcome::second;
+    $safeAssumption = fn($outcome) => $outcome === SafeOutcome::first;
+    $safeConclusion = fn($outcome) => $outcome === SafeOutcome::second;
     $dangerBindings = [new VariableBinding('outcome', ExpressionType::Enum, enumClass: KilledFileSystemOutcome::class)];
-    $dangerAssumption = fn ($outcome) => $outcome === KilledFileSystemOutcome::killed;
-    $dangerConclusion = fn ($outcome) => $outcome === KilledFileSystemOutcome::file_system;
+    $dangerAssumption = fn($outcome) => $outcome === KilledFileSystemOutcome::killed;
+    $dangerConclusion = fn($outcome) => $outcome === KilledFileSystemOutcome::file_system;
 
-    $safe = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('safe enum outcome', $safeBindings, $safeAssumption, $safeConclusion),
-        temporaryBaseDirectory: $base.'/safe',
+    $safe = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('safe enum outcome', $safeBindings, $safeAssumption, $safeConclusion),
+        temporaryBaseDirectory: $base . '/safe',
         cacheEnabled: false,
     );
-    $danger = (new PropertyVerifier)->verify(
-        (new PropertyParser)->parse('dangerous enum outcome', $dangerBindings, $dangerAssumption, $dangerConclusion),
-        temporaryBaseDirectory: $base.'/dangerous',
+    $danger = (new PropertyVerifier())->verify(
+        (new PropertyParser())->parse('dangerous enum outcome', $dangerBindings, $dangerAssumption, $dangerConclusion),
+        temporaryBaseDirectory: $base . '/dangerous',
         cacheEnabled: false,
     );
 

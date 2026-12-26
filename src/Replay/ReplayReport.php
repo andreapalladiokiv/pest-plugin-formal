@@ -46,21 +46,21 @@ final readonly class ReplayReport
     public function describe(): string
     {
         $lines = [
-            'Classification: '.$this->classification->value,
-            'Model replay: '.$this->modelReplay->describe(),
-            'Assignments: '.json_encode($this->assignments, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'Classification: ' . $this->classification->value,
+            'Model replay: ' . $this->modelReplay->describe(),
+            'Assignments: ' . json_encode($this->assignments, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
         ];
 
         if ($this->phpValue !== null) {
-            $lines[] = 'PHP predicate: '.($this->phpValue ? 'true' : 'false');
+            $lines[] = 'PHP predicate: ' . ($this->phpValue ? 'true' : 'false');
         }
 
         if ($this->phpError !== null) {
-            $lines[] = 'PHP failure: '.$this->phpError;
+            $lines[] = 'PHP failure: ' . $this->phpError;
         }
 
         if ($this->message !== '') {
-            $lines[] = 'Message: '.$this->message;
+            $lines[] = 'Message: ' . $this->message;
         }
 
         return implode("\n", $lines);

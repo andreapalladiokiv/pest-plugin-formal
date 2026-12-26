@@ -21,7 +21,7 @@ final class ScenarioExporter
     public const int MAX_STEPS = 64;
 
     public function __construct(
-        private readonly ProcessRunner $processes = new ProcessRunner,
+        private readonly ProcessRunner $processes = new ProcessRunner(),
         private readonly ?string $projectDirectory = null,
         private readonly float $timeoutSeconds = 120.0,
     ) {}
@@ -35,7 +35,7 @@ final class ScenarioExporter
     {
         $this->validateArguments($seed, $steps);
         $projectDirectory = $this->projectDirectory ?? dirname(__DIR__, 2);
-        $script = $projectDirectory.'/lean/Formal/Scenarios.lean';
+        $script = $projectDirectory . '/lean/Formal/Scenarios.lean';
 
         if (! is_file($script)) {
             throw new RuntimeException("Lean scenario exporter not found: {$script}");
@@ -52,7 +52,7 @@ final class ScenarioExporter
         if (! $outcome->successful()) {
             $details = $outcome->combinedOutput();
             throw new RuntimeException(
-                'Lean scenario export failed'.($details !== '' ? ": {$details}" : '.'),
+                'Lean scenario export failed' . ($details !== '' ? ": {$details}" : '.'),
             );
         }
 
@@ -70,7 +70,7 @@ final class ScenarioExporter
 
         ScenarioFixture::fromArray($decoded);
 
-        return $json."\n";
+        return $json . "\n";
     }
 
     private function buildModel(string $projectDirectory): void
@@ -85,7 +85,7 @@ final class ScenarioExporter
             $details = $outcome->combinedOutput();
 
             throw new RuntimeException(
-                'Lean refund model build failed'.($details !== '' ? ": {$details}" : '.'),
+                'Lean refund model build failed' . ($details !== '' ? ": {$details}" : '.'),
             );
         }
     }
@@ -97,7 +97,7 @@ final class ScenarioExporter
         }
 
         if ($steps < 1 || $steps > self::MAX_STEPS) {
-            throw new InvalidArgumentException('Steps must be between 1 and '.self::MAX_STEPS.'.');
+            throw new InvalidArgumentException('Steps must be between 1 and ' . self::MAX_STEPS . '.');
         }
     }
 }

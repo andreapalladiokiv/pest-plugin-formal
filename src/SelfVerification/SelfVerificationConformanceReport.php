@@ -41,15 +41,15 @@ final readonly class SelfVerificationConformanceReport
 
         if ($this->isSuccessful()) {
             return "Self-verification conformance: {$this->matchedTranslations}/{$this->translationSamples} translation samples, "
-                ."{$this->matchedAssignments}/{$this->assignmentSamples} assignment samples, "
-                ."{$this->matchedReports}/{$this->reportingSamples} reporting samples matched ({$kind})";
+                . "{$this->matchedAssignments}/{$this->assignmentSamples} assignment samples, "
+                . "{$this->matchedReports}/{$this->reportingSamples} reporting samples matched ({$kind})";
         }
 
         $failed = count($this->failures);
 
         return "Self-verification conformance: {$this->matchedTranslations}/{$this->translationSamples} translation samples, "
-            ."{$this->matchedAssignments}/{$this->assignmentSamples} assignment samples, "
-            ."{$this->matchedReports}/{$this->reportingSamples} reporting samples matched, {$failed} divergence(s) ({$kind})";
+            . "{$this->matchedAssignments}/{$this->assignmentSamples} assignment samples, "
+            . "{$this->matchedReports}/{$this->reportingSamples} reporting samples matched, {$failed} divergence(s) ({$kind})";
     }
 
     public function firstFailure(): ?SelfVerificationConformanceFailure

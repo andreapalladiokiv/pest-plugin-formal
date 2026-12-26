@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Pest\Formal\Contract\ContractRegistry;
-use Pest\Formal\Contract\ContractSource;
 use Pest\Formal\Contract\MethodContractDiscovery;
 use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\ExpressionType;
@@ -36,31 +35,31 @@ use PestFormalFixture\Extraction\SideEffectMethod;
 use PestFormalFixture\PhpSemantics\SubtractionMethod;
 use Review\SourceOther\OtherSub;
 
-require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
-require_once __DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php';
-require_once __DIR__.'/../../fixtures/php-semantics/src/ArithmeticMethods.php';
-require_once __DIR__.'/../../fixtures/source-extraction/OtherSource.php';
+require_once __DIR__ . '/../../fixtures/contracts/ContractMethods.php';
+require_once __DIR__ . '/../../fixtures/source-extraction/ExtractionMethods.php';
+require_once __DIR__ . '/../../fixtures/php-semantics/src/ArithmeticMethods.php';
+require_once __DIR__ . '/../../fixtures/source-extraction/OtherSource.php';
 
 beforeEach(function (): void {
     ContractRegistry::resetDefault();
 });
 
 it('reports contract specification consistency without claiming a method proof', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(ProvableSubtractionContract::class, 'sub');
-    $property = (new PropertyParser)->parse(
+    $contract = (new MethodContractDiscovery())->discover(ProvableSubtractionContract::class, 'sub');
+    $property = (new PropertyParser())->parse(
         'bounded subtraction keeps the declared bound',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
         ],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
     );
     $base = Tools::buildDirectory('contract-evidence-model-proof');
-    $verification = (new PropertyVerifier)->verify($property, temporaryBaseDirectory: $base);
+    $verification = (new PropertyVerifier())->verify($property, temporaryBaseDirectory: $base);
     expect($verification->isVerified())->toBeTrue($verification->describe());
 
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
     $evidence = $reporter->modelProof(
         $contract,
         $property,
@@ -85,15 +84,15 @@ it('reports contract specification consistency without claiming a method proof',
     expect($evidence->details['resultConstrained'])->toBeFalse();
     expect($evidence->describe())->toContain('Evidence: model_proof');
     expect($evidence->describe())->toContain('Status: specification_consistent');
-    expect($evidence->describe())->toContain('Method: '.ProvableSubtractionContract::class.'::sub');
-    expect($evidence->describe())->toContain('Source: '.$contract->source->file.':');
-    expect($evidence->describe())->toContain('Contract: '.$contract->fingerprint());
+    expect($evidence->describe())->toContain('Method: ' . ProvableSubtractionContract::class . '::sub');
+    expect($evidence->describe())->toContain('Source: ' . $contract->source->file . ':');
+    expect($evidence->describe())->toContain('Contract: ' . $contract->fingerprint());
     expect($evidence->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
     expect($evidence->describe())->toContain('Contract specification consistency only');
     expect($evidence->describe())->toContain('NOT evidence about the PHP method body');
     expect($evidence->toArray()['kind'])->toBe('model_proof');
     expect($evidence->toArray()['status'])->toBe('specification_consistent');
-    expect($evidence->toArray()['method'])->toBe(ProvableSubtractionContract::class.'::sub');
+    expect($evidence->toArray()['method'])->toBe(ProvableSubtractionContract::class . '::sub');
     expect($evidence->toArray()['assumptions'])->toContain('(0 <= $b)');
 
     $report = (new ContractReport($contract))->add($evidence);
@@ -102,12 +101,12 @@ it('reports contract specification consistency without claiming a method proof',
     expect($report->describe())->toContain('Contract report')
         ->toContain('Evidence: model_proof')
         ->toContain('Status: specification_consistent');
-    expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
+    expect(fn() => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
 })->group('lean');
 
 function verifiedResultForProperty(PropertySpecification $property): VerificationResult
 {
-    $obligation = (new LeanObligationGenerator)->generate($property);
+    $obligation = (new LeanObligationGenerator())->generate($property);
 
     return new VerificationResult(
         status: VerificationStatus::Verified,
@@ -125,14 +124,14 @@ function verifiedResultForProperty(PropertySpecification $property): Verificatio
 }
 
 it('rejects model proofs whose property bindings or assumptions do not correspond to the contract', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
-    $reporter = new ContractEvidenceReporter;
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $reporter = new ContractEvidenceReporter();
 
-    $unrelated = (new PropertyParser)->parse(
+    $unrelated = (new PropertyParser())->parse(
         'unrelated property',
         [new VariableBinding('x', ExpressionType::Integer)],
-        fn ($x) => $x >= 0,
-        fn ($x) => $x >= 0,
+        fn($x) => $x >= 0,
+        fn($x) => $x >= 0,
     );
     $unrelatedEvidence = $reporter->modelProof($contract, $unrelated, verifiedResultForProperty($unrelated));
     expect($unrelatedEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
@@ -140,30 +139,30 @@ it('rejects model proofs whose property bindings or assumptions do not correspon
     expect($unrelatedEvidence->details['correspondenceProblem'])->toContain('property binding $x is not a parameter of the contract');
     expect($unrelatedEvidence->assumptions)->toContain('($x >= 0)');
 
-    $extraAssumption = (new PropertyParser)->parse(
+    $extraAssumption = (new PropertyParser())->parse(
         'extra assumption',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b && $a >= 0,
-        fn ($a, $b, $result) => $result === $a - $b,
+        fn($a, $b, $result) => 0 <= $b && $a >= 0,
+        fn($a, $b, $result) => $result === $a - $b,
     );
     $extraEvidence = $reporter->modelProof($contract, $extraAssumption, verifiedResultForProperty($extraAssumption));
     expect($extraEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
     expect($extraEvidence->isSuccessful())->toBeFalse();
     expect($extraEvidence->details['correspondenceProblem'])->toContain('does not correspond');
 
-    $wrongResultType = (new PropertyParser)->parse(
+    $wrongResultType = (new PropertyParser())->parse(
         'wrong result type',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Boolean),
         ],
-        fn ($a, $b, $result) => 0 <= $b,
-        fn ($a, $b, $result) => $result,
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => $result,
     );
     $wrongEvidence = $reporter->modelProof($contract, $wrongResultType, verifiedResultForProperty($wrongResultType));
     expect($wrongEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
@@ -172,17 +171,17 @@ it('rejects model proofs whose property bindings or assumptions do not correspon
 });
 
 it('rejects model proofs with unrelated conclusions, missing result bindings or contract Ensures used as assumptions', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
-    $reporter = new ContractEvidenceReporter;
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $reporter = new ContractEvidenceReporter();
 
-    $missingResult = (new PropertyParser)->parse(
+    $missingResult = (new PropertyParser())->parse(
         'tautology without result binding',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
         ],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => $a === $a,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => $a === $a,
     );
     $missingEvidence = $reporter->modelProof($contract, $missingResult, verifiedResultForProperty($missingResult));
     expect($missingEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
@@ -190,15 +189,15 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
     expect($missingEvidence->details['correspondenceProblem'])
         ->toContain('missing contract result binding $result');
 
-    $unrelatedConclusion = (new PropertyParser)->parse(
+    $unrelatedConclusion = (new PropertyParser())->parse(
         'unrelated tautology conclusion',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b,
-        fn ($a, $b, $result) => $a === $a,
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => $a === $a,
     );
     $unrelatedEvidence = $reporter->modelProof($contract, $unrelatedConclusion, verifiedResultForProperty($unrelatedConclusion));
     expect($unrelatedEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
@@ -207,15 +206,15 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
         ->toContain('property conclusion')
         ->toContain('does not correspond to contract Ensures');
 
-    $circularAssumption = (new PropertyParser)->parse(
+    $circularAssumption = (new PropertyParser())->parse(
         'contract Ensures used as assumption',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b && $result === $a - $b,
-        fn ($a, $b, $result) => $result === $a - $b,
+        fn($a, $b, $result) => 0 <= $b && $result === $a - $b,
+        fn($a, $b, $result) => $result === $a - $b,
     );
     $circularEvidence = $reporter->modelProof($contract, $circularAssumption, verifiedResultForProperty($circularAssumption));
     expect($circularEvidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);
@@ -223,15 +222,15 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
     expect($circularEvidence->details['correspondenceProblem'])
         ->toContain('does not correspond to a contract Requires clause');
 
-    $corresponding = (new PropertyParser)->parse(
+    $corresponding = (new PropertyParser())->parse(
         'corresponding subtraction contract property',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b,
-        fn ($a, $b, $result) => $result === $a - $b,
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => $result === $a - $b,
     );
     $correspondingEvidence = $reporter->modelProof($contract, $corresponding, verifiedResultForProperty($corresponding));
     expect($correspondingEvidence->status)->toBe(VerificationOutcomeStatus::Unsupported);
@@ -244,24 +243,24 @@ it('rejects model proofs with unrelated conclusions, missing result bindings or 
 });
 
 it('regresses result-dependent postconditions as non-method evidence', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
-    $property = (new PropertyParser)->parse(
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $property = (new PropertyParser())->parse(
         'result-dependent subtraction postcondition',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b,
-        fn ($a, $b, $result) => $result === $a - $b,
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => $result === $a - $b,
     );
-    $verification = (new PropertyVerifier)->verify(
+    $verification = (new PropertyVerifier())->verify(
         $property,
         temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-result-postcondition'),
     );
     expect($verification->isVerified())->toBeFalse($verification->describe());
 
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
     $evidence = $reporter->modelProof($contract, $property, $verification);
     expect($evidence->status)->toBe(VerificationOutcomeStatus::Unknown);
     expect($evidence->status)->not->toBe(VerificationOutcomeStatus::Proven);
@@ -281,23 +280,23 @@ it('regresses result-dependent postconditions as non-method evidence', function 
 })->group('lean');
 
 it('reports a throwing method with a result-independent postcondition as specification consistency only', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(ThrowingSubtractionContract::class, 'sub');
-    $property = (new PropertyParser)->parse(
+    $contract = (new MethodContractDiscovery())->discover(ThrowingSubtractionContract::class, 'sub');
+    $property = (new PropertyParser())->parse(
         'result-independent postcondition',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
         ],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
     );
-    $verification = (new PropertyVerifier)->verify(
+    $verification = (new PropertyVerifier())->verify(
         $property,
         temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-spec-consistency'),
     );
     expect($verification->isVerified())->toBeTrue($verification->describe());
 
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
     $evidence = $reporter->modelProof($contract, $property, $verification);
     expect($evidence->status)->toBe(VerificationOutcomeStatus::SpecificationConsistent);
     expect($evidence->status)->not->toBe(VerificationOutcomeStatus::Proven);
@@ -310,11 +309,11 @@ it('reports a throwing method with a result-independent postcondition as specifi
     expect($evidence->summary)->toContain('does not constrain $result');
     expect($evidence->summary)->toContain('NOT evidence about the PHP method body');
     expect($evidence->describe())->toContain('Status: specification_consistent');
-    expect($evidence->describe())->toContain(ThrowingSubtractionContract::class.'::sub');
+    expect($evidence->describe())->toContain(ThrowingSubtractionContract::class . '::sub');
 
     $report = (new ContractReport($contract))->add($evidence);
     expect($report->isSuccessful())->toBeFalse();
-    expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
+    expect(fn() => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'specification_consistent');
 
     $typedProperty = $reporter->propertyProof($contract, $property, $verification);
     expect($typedProperty->status)->toBe(VerificationOutcomeStatus::Proven);
@@ -328,28 +327,38 @@ it('reports a throwing method with a result-independent postcondition as specifi
     $propertyOnlyReport = (new ContractReport($contract))->add($typedProperty);
     expect($propertyOnlyReport->isSuccessful())->toBeFalse();
     expect($propertyOnlyReport->firstFailure())->toBeNull();
-    expect(fn () => $propertyOnlyReport->assertPassed())
-        ->toThrow(ContractCheckFailed::class, 'property proof only');
+
+    try {
+        $propertyOnlyReport->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Lean verified typed property');
+    }
 })->group('lean');
 
 it('does not let typed property proofs make a contract report successful for a throwing method (#47)', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(Broken::class, 'sub');
-    $property = (new PropertyParser)->parse(
+    $contract = (new MethodContractDiscovery())->discover(Broken::class, 'sub');
+    $property = (new PropertyParser())->parse(
         'reflexive lower bound property',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
         ],
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => 0 <= $b,
     );
-    $verification = (new PropertyVerifier)->verify(
+    $verification = (new PropertyVerifier())->verify(
         $property,
         temporaryBaseDirectory: Tools::buildDirectory('contract-evidence-issue-47'),
     );
     expect($verification->isVerified())->toBeTrue($verification->describe());
 
-    $evidence = (new ContractEvidenceReporter)->propertyProof($contract, $property, $verification);
+    $evidence = (new ContractEvidenceReporter())->propertyProof($contract, $property, $verification);
     expect($evidence->kind)->toBe(ContractEvidenceKind::ModelProof);
     expect($evidence->status)->toBe(VerificationOutcomeStatus::Proven);
     expect($evidence->details['claim'])->toBe('typed_property');
@@ -359,21 +368,31 @@ it('does not let typed property proofs make a contract report successful for a t
     expect($report->evidence())->toBe([$evidence]);
     expect($report->isSuccessful())->toBeFalse();
     expect($report->firstFailure())->toBeNull();
-    expect(fn () => $report->assertPassed())
-        ->toThrow(ContractCheckFailed::class, 'not method-contract evidence');
+
+    try {
+        $report->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Lean verified typed property');
+    }
 })->group('lean');
 
 it('fails with method, contract, source location and assumptions when a model proof fails', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(SubtractionAttributes::class, 'sub');
-    $property = (new PropertyParser)->parse(
+    $contract = (new MethodContractDiscovery())->discover(SubtractionAttributes::class, 'sub');
+    $property = (new PropertyParser())->parse(
         'failed model proof',
         [
             new VariableBinding('a', ExpressionType::Integer),
             new VariableBinding('b', ExpressionType::Integer),
             new VariableBinding('result', ExpressionType::Integer),
         ],
-        fn ($a, $b, $result) => 0 <= $b,
-        fn ($a, $b, $result) => $result === $a - $b,
+        fn($a, $b, $result) => 0 <= $b,
+        fn($a, $b, $result) => $result === $a - $b,
     );
     $failedVerification = new VerificationResult(
         status: VerificationStatus::ProofFailed,
@@ -381,17 +400,17 @@ it('fails with method, contract, source location and assumptions when a model pr
         declaration: 'PestFormalGenerated.obligation_failed',
         message: 'Lean could not prove the generated obligation.',
     );
-    $evidence = (new ContractEvidenceReporter)->modelProof($contract, $property, $failedVerification);
+    $evidence = (new ContractEvidenceReporter())->modelProof($contract, $property, $failedVerification);
 
     expect($evidence->isSuccessful())->toBeFalse();
     expect($evidence->status)->toBe(VerificationOutcomeStatus::Unknown);
     expect($evidence->failureLocation?->file)->toBe($contract->source->file);
     expect($evidence->failureLocation?->startLine)->toBe($contract->source->span->startLine);
-    expect($evidence->describe())->toContain('Method: '.SubtractionAttributes::class.'::sub');
-    expect($evidence->describe())->toContain('Contract: '.$contract->fingerprint());
-    expect($evidence->describe())->toContain('Source: '.$contract->source->file.':');
+    expect($evidence->describe())->toContain('Method: ' . SubtractionAttributes::class . '::sub');
+    expect($evidence->describe())->toContain('Contract: ' . $contract->fingerprint());
+    expect($evidence->describe())->toContain('Source: ' . $contract->source->file . ':');
     expect($evidence->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
-    expect($evidence->describe())->toContain('Failure location: '.$contract->source->span->format());
+    expect($evidence->describe())->toContain('Failure location: ' . $contract->source->span->format());
 
     $report = (new ContractReport($contract))->add($evidence);
     expect($report->isSuccessful())->toBeFalse();
@@ -401,9 +420,9 @@ it('fails with method, contract, source location and assumptions when a model pr
         $this->fail('Expected a contract check failure.');
     } catch (ContractCheckFailed $exception) {
         expect($exception->evidence)->toBe($evidence);
-        expect($exception->getMessage())->toContain('Method: '.SubtractionAttributes::class.'::sub');
-        expect($exception->getMessage())->toContain('Contract: '.$contract->fingerprint());
-        expect($exception->getMessage())->toContain('Source: '.$contract->source->file.':');
+        expect($exception->getMessage())->toContain('Method: ' . SubtractionAttributes::class . '::sub');
+        expect($exception->getMessage())->toContain('Contract: ' . $contract->fingerprint());
+        expect($exception->getMessage())->toContain('Source: ' . $contract->source->file . ':');
         expect($exception->getMessage())->toContain('  - (0 <= $b)');
         expect($exception->getMessage())->toContain('Failure location: ');
     }
@@ -411,12 +430,12 @@ it('fails with method, contract, source location and assumptions when a model pr
 
 it('distinguishes sampled PHP checks from proofs and maps failures to method source', function (): void {
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($source);
-    $reporter = new ContractEvidenceReporter;
+    $contract = (new SubtractionModelAdapter())->adapt($source);
+    $reporter = new ContractEvidenceReporter();
 
     $passing = $reporter->sampledPhpCheck(
         contract: $contract,
-        method: fn (int $a, int $b): int => $a - $b,
+        method: fn(int $a, int $b): int => $a - $b,
         samples: [
             ['a' => 5, 'b' => 3],
             ['a' => 5, 'b' => -1],
@@ -439,7 +458,7 @@ it('distinguishes sampled PHP checks from proofs and maps failures to method sou
 
     $failing = $reporter->sampledPhpCheck(
         contract: $contract,
-        method: fn (int $a, int $b): int => $a + $b,
+        method: fn(int $a, int $b): int => $a + $b,
         samples: [['a' => 5, 'b' => 3]],
     );
 
@@ -450,17 +469,17 @@ it('distinguishes sampled PHP checks from proofs and maps failures to method sou
     expect($failing->failureLocation?->startLine)->toBe($contract->source->span->startLine);
     expect($failing->details['failure']['kind'])->toBe('postcondition');
     expect($failing->details['failure']['result'])->toBe('8');
-    expect($failing->describe())->toContain('Method: '.SubtractionMethod::class.'::sub');
-    expect($failing->describe())->toContain('Contract: '.$contract->fingerprint());
-    expect($failing->describe())->toContain('Source: '.$contract->source->file.':');
+    expect($failing->describe())->toContain('Method: ' . SubtractionMethod::class . '::sub');
+    expect($failing->describe())->toContain('Contract: ' . $contract->fingerprint());
+    expect($failing->describe())->toContain('Source: ' . $contract->source->file . ':');
     expect($failing->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
-    expect($failing->describe())->toContain('Failure location: '.$contract->source->span->format());
+    expect($failing->describe())->toContain('Failure location: ' . $contract->source->span->format());
     expect($failing->describe())->toContain('Samples: checked=1 passed=0 failed=1 skipped=0');
     expect($failing->describe())->toContain('postcondition');
 
     $throwing = $reporter->sampledPhpCheck(
         contract: $contract,
-        method: fn (int $a, int $b): int => throw new TypeError('simulated strict return failure'),
+        method: fn(int $a, int $b): int => throw new TypeError('simulated strict return failure'),
         samples: [['a' => 5, 'b' => 3]],
     );
     expect($throwing->status)->toBe(VerificationOutcomeStatus::Refuted);
@@ -476,9 +495,9 @@ it('distinguishes sampled PHP checks from proofs and maps failures to method sou
         $report->assertPassed();
         $this->fail('Expected failure.');
     } catch (ContractCheckFailed $exception) {
-        expect($exception->getMessage())->toContain('Method: '.SubtractionMethod::class.'::sub');
-        expect($exception->getMessage())->toContain('Contract: '.$contract->fingerprint());
-        expect($exception->getMessage())->toContain('Source: '.$contract->source->file.':');
+        expect($exception->getMessage())->toContain('Method: ' . SubtractionMethod::class . '::sub');
+        expect($exception->getMessage())->toContain('Contract: ' . $contract->fingerprint());
+        expect($exception->getMessage())->toContain('Source: ' . $contract->source->file . ':');
         expect($exception->getMessage())->toContain('  - (0 <= $b)');
         expect($exception->getMessage())->toContain('Failure location: ');
     }
@@ -486,10 +505,10 @@ it('distinguishes sampled PHP checks from proofs and maps failures to method sou
 
 it('normalizes associative sample keys to zero-based failure indices', function (): void {
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($source);
-    $evidence = (new ContractEvidenceReporter)->sampledPhpCheck(
+    $contract = (new SubtractionModelAdapter())->adapt($source);
+    $evidence = (new ContractEvidenceReporter())->sampledPhpCheck(
         contract: $contract,
-        method: fn (int $a, int $b): int => $a + $b,
+        method: fn(int $a, int $b): int => $a + $b,
         samples: ['first' => ['a' => 5, 'b' => 3]],
     );
 
@@ -501,8 +520,8 @@ it('normalizes associative sample keys to zero-based failure indices', function 
 
 it('keeps unvalidated translated obligations experimental and unsupported', function (): void {
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($source);
-    $extraction = (new StraightLineMethodExtractor)->extract(SubtractionMethod::class, 'sub');
+    $contract = (new SubtractionModelAdapter())->adapt($source);
+    $extraction = (new StraightLineMethodExtractor())->extract(SubtractionMethod::class, 'sub');
     $verifiedResult = new VerificationResult(
         status: VerificationStatus::Verified,
         module: 'GeneratedObligation',
@@ -510,7 +529,7 @@ it('keeps unvalidated translated obligations experimental and unsupported', func
         inspection: null,
         message: 'hypothetical verifier result',
     );
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
     $evidence = $reporter->translatedObligation($contract, $extraction, $verifiedResult);
 
     expect($extraction->isExtracted())->toBeTrue();
@@ -526,16 +545,16 @@ it('keeps unvalidated translated obligations experimental and unsupported', func
     expect($evidence->describe())->toContain('Evidence: translated_obligation');
     expect($evidence->describe())->toContain('Experimental: yes');
     expect($evidence->describe())->toContain('no-go in ADR 0001');
-    expect($evidence->describe())->toContain('Method: '.SubtractionMethod::class.'::sub');
-    expect($evidence->describe())->toContain('Contract: '.$contract->fingerprint());
-    expect($evidence->describe())->toContain('Source: '.$source->file.':');
+    expect($evidence->describe())->toContain('Method: ' . SubtractionMethod::class . '::sub');
+    expect($evidence->describe())->toContain('Contract: ' . $contract->fingerprint());
+    expect($evidence->describe())->toContain('Source: ' . $source->file . ':');
     expect($evidence->describe())->toContain('Assumptions:')->toContain('  - (0 <= $b)');
     expect($evidence->describe())->toContain('Failure location: ');
     expect($evidence->toArray()['experimental'])->toBeTrue();
 
-    $rejectedContract = (new MethodContractDiscovery)->discover(SideEffectMethod::class, 'mutationStatement');
+    $rejectedContract = (new MethodContractDiscovery())->discover(SideEffectMethod::class, 'mutationStatement');
     expect($rejectedContract->isModelOnly())->toBeTrue();
-    $rejectedExtraction = (new StraightLineMethodExtractor)->extract(SideEffectMethod::class, 'mutationStatement');
+    $rejectedExtraction = (new StraightLineMethodExtractor())->extract(SideEffectMethod::class, 'mutationStatement');
     $rejectedEvidence = $reporter->translatedObligation($rejectedContract, $rejectedExtraction);
     expect($rejectedEvidence->status)->toBe(VerificationOutcomeStatus::Unsupported);
     expect($rejectedEvidence->experimental)->toBeTrue();
@@ -546,12 +565,12 @@ it('keeps unvalidated translated obligations experimental and unsupported', func
 
     $report = (new ContractReport($contract))->add($evidence);
     expect($report->isSuccessful())->toBeFalse();
-    expect(fn () => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'translated_obligation');
+    expect(fn() => $report->assertPassed())->toThrow(ContractCheckFailed::class, 'translated_obligation');
 });
 
 it('marks contract evidence stale when class modifiers or contract attributes change', function (): void {
     $directory = Tools::buildDirectory('contract-source-class-changes');
-    $file = $directory.'/ModifierChange.php';
+    $file = $directory . '/ModifierChange.php';
     $initial = <<<'PHP'
 <?php
 
@@ -567,15 +586,15 @@ final class ModifierChange
     }
 }
 PHP;
-    file_put_contents($file, $initial."\n");
+    file_put_contents($file, $initial . "\n");
     require_once $file;
     $class = \PestFormalFixture\EvidenceModifiers\ModifierChange::class;
     $oldSource = MethodSource::resolve($class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($oldSource);
-    $reporter = new ContractEvidenceReporter;
+    $contract = (new SubtractionModelAdapter())->adapt($oldSource);
+    $reporter = new ContractEvidenceReporter();
     $samples = [['a' => 5, 'b' => 3]];
 
-    file_put_contents($file, str_replace('final class ModifierChange', 'class ModifierChange', $initial)."\n");
+    file_put_contents($file, str_replace('final class ModifierChange', 'class ModifierChange', $initial) . "\n");
     $nonFinal = MethodSource::resolve($class, 'sub');
     $modifierChange = $nonFinal->changesFrom($oldSource);
     expect($nonFinal->fingerprint)->not->toBe($oldSource->fingerprint);
@@ -586,7 +605,7 @@ PHP;
 
     $staleModifier = $reporter->sampledPhpCheck(
         $contract,
-        fn (int $a, int $b): int => $a - $b,
+        fn(int $a, int $b): int => $a - $b,
         $samples,
         currentSource: $nonFinal,
     );
@@ -600,7 +619,7 @@ PHP;
         "    #[\\Pest\\Formal\\Contract\\Requires('0 <= \$b')]\n    public function sub(int \$a, int \$b): int",
         $initial,
     );
-    file_put_contents($file, $withAttribute."\n");
+    file_put_contents($file, $withAttribute . "\n");
     $attributed = MethodSource::resolve($class, 'sub');
     expect($attributed->fingerprint)->not->toBe($oldSource->fingerprint);
     expect($attributed->methodAttributesHash)->not->toBe($oldSource->methodAttributesHash);
@@ -608,7 +627,7 @@ PHP;
 
     $staleAttribute = $reporter->sampledPhpCheck(
         $contract,
-        fn (int $a, int $b): int => $a - $b,
+        fn(int $a, int $b): int => $a - $b,
         $samples,
         currentSource: $attributed,
     );
@@ -616,7 +635,7 @@ PHP;
     expect($staleAttribute->isSuccessful())->toBeFalse();
     expect($staleAttribute->details['sourceChange'])->toContain('fingerprintChanged=yes');
 
-    file_put_contents($file, $initial."\n");
+    file_put_contents($file, $initial . "\n");
     $removedAttribute = MethodSource::resolve($class, 'sub');
     expect($removedAttribute->fingerprint)->toBe($oldSource->fingerprint);
     expect($removedAttribute->changesFrom($attributed)->hasChanged())->toBeTrue();
@@ -626,7 +645,7 @@ PHP;
 it('requires approved translated obligations to match the expected generated obligation', function (): void {
     $approved = new SourceTranslationAssessment(decision: TranslationDecision::Go);
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($source);
+    $contract = (new SubtractionModelAdapter())->adapt($source);
     $extraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(SubtractionMethod::class, 'sub');
     expect($extraction->translationApproved)->toBeTrue();
 
@@ -685,17 +704,17 @@ it('requires approved translated obligations to match the expected generated obl
 it('rejects approved translated obligations from another method source or with mismatched bindings', function (): void {
     $approved = new SourceTranslationAssessment(decision: TranslationDecision::Go);
     $source = MethodSource::resolve(SubtractionMethod::class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($source);
+    $contract = (new SubtractionModelAdapter())->adapt($source);
     $reporter = new ContractEvidenceReporter(assessment: $approved);
 
     $wrongExtraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(OtherSub::class, 'sub');
     expect($wrongExtraction->translationApproved)->toBeTrue();
 
-    $wrongProperty = (new PropertyParser)->parse(
+    $wrongProperty = (new PropertyParser())->parse(
         'translated source with wrong target',
         $wrongExtraction->bindings,
-        fn ($a, $b) => 0 <= $b,
-        fn ($a, $b) => $a + $b === $a - $b,
+        fn($a, $b) => 0 <= $b,
+        fn($a, $b) => $a + $b === $a - $b,
     );
     $wrongEvidence = $reporter->translatedObligation(
         $contract,
@@ -708,8 +727,8 @@ it('rejects approved translated obligations from another method source or with m
     expect($wrongEvidence->isSuccessful())->toBeFalse();
     expect($wrongEvidence->details['correspondenceProblem'])
         ->toContain('target')
-        ->toContain(OtherSub::class.'::sub')
-        ->toContain(SubtractionMethod::class.'::sub');
+        ->toContain(OtherSub::class . '::sub')
+        ->toContain(SubtractionMethod::class . '::sub');
     expect($wrongEvidence->summary)->toContain('extracted source does not correspond');
 
     $matchingExtraction = (new StraightLineMethodExtractor(assessment: $approved))->extract(SubtractionMethod::class, 'sub');
@@ -742,7 +761,7 @@ it('rejects approved translated obligations from another method source or with m
 
 it('reports a changed method body without editing the contract as stale or as a changed sampled result', function (): void {
     $directory = Tools::buildDirectory('contract-evidence-change');
-    $file = $directory.'/ChangedSubtraction.php';
+    $file = $directory . '/ChangedSubtraction.php';
     $initial = <<<'PHP'
 <?php
 
@@ -758,46 +777,46 @@ final class ChangedSubtraction
     }
 }
 PHP;
-    file_put_contents($file, $initial."\n");
+    file_put_contents($file, $initial . "\n");
     require_once $file;
     $class = \PestFormalFixture\EvidenceChange\ChangedSubtraction::class;
     $oldSource = MethodSource::resolve($class, 'sub');
-    $contract = (new SubtractionModelAdapter)->adapt($oldSource);
+    $contract = (new SubtractionModelAdapter())->adapt($oldSource);
     $contractFingerprint = $contract->fingerprint();
-    $reporter = new ContractEvidenceReporter;
+    $reporter = new ContractEvidenceReporter();
     $samples = [['a' => 5, 'b' => 3]];
 
-    $before = $reporter->sampledPhpCheck($contract, fn (int $a, int $b): int => $a - $b, $samples);
+    $before = $reporter->sampledPhpCheck($contract, fn(int $a, int $b): int => $a - $b, $samples);
     expect($before->isSuccessful())->toBeTrue();
 
-    file_put_contents($file, str_replace('return $a - $b;', 'return $a + $b;', $initial)."\n");
+    file_put_contents($file, str_replace('return $a - $b;', 'return $a + $b;', $initial) . "\n");
     $newSource = MethodSource::resolve($class, 'sub');
     $change = $newSource->changesFrom($oldSource);
     expect($change->bodyChanged)->toBeTrue();
     expect($change->signatureChanged)->toBeFalse();
     expect($newSource->fingerprint)->not->toBe($oldSource->fingerprint);
 
-    $after = $reporter->sampledPhpCheck($contract, fn (int $a, int $b): int => $a + $b, $samples);
+    $after = $reporter->sampledPhpCheck($contract, fn(int $a, int $b): int => $a + $b, $samples);
     expect($contract->fingerprint())->toBe($contractFingerprint);
     expect($after->isSuccessful())->toBeFalse();
     expect($after->status)->toBe(VerificationOutcomeStatus::Refuted);
-    expect($after->describe())->toContain('Method: '.$class.'::sub');
-    expect($after->describe())->toContain('Contract: '.$contractFingerprint);
+    expect($after->describe())->toContain('Method: ' . $class . '::sub');
+    expect($after->describe())->toContain('Contract: ' . $contractFingerprint);
     expect($after->describe())->toContain('Assumptions:');
-    expect($after->describe())->toContain('Failure location: '.$contract->source->span->format());
+    expect($after->describe())->toContain('Failure location: ' . $contract->source->span->format());
 
-    $stale = $reporter->sampledPhpCheck($contract, fn (int $a, int $b): int => $a + $b, $samples, currentSource: $newSource);
+    $stale = $reporter->sampledPhpCheck($contract, fn(int $a, int $b): int => $a + $b, $samples, currentSource: $newSource);
     expect($stale->status)->toBe(VerificationOutcomeStatus::Unsupported);
     expect($stale->isSuccessful())->toBeFalse();
     expect($stale->details['sourceChange'])->toContain('bodyChanged=yes');
     expect($stale->failureLocation?->file)->toBe($file);
     expect($stale->describe())->toContain('Method source changed since the contract was recorded');
     expect($stale->describe())->toContain('bodyChanged=yes');
-    expect($stale->describe())->toContain('Method: '.$class.'::sub');
-    expect($stale->describe())->toContain('Contract: '.$contractFingerprint);
+    expect($stale->describe())->toContain('Method: ' . $class . '::sub');
+    expect($stale->describe())->toContain('Contract: ' . $contractFingerprint);
     expect($stale->describe())->toContain('Assumptions:');
 
-    $documentation = (string) file_get_contents(Tools::root().'/docs/evidence.md');
+    $documentation = (string) file_get_contents(Tools::root() . '/docs/evidence.md');
     expect($documentation)->toContain('model_proof');
     expect($documentation)->toContain('translated_obligation');
     expect($documentation)->toContain('sampled_php_check');

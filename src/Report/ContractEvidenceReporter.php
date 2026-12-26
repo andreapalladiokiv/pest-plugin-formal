@@ -46,8 +46,8 @@ use Throwable;
 final class ContractEvidenceReporter
 {
     public function __construct(
-        private readonly DeclaredSemantics $semantics = new DeclaredSemantics,
-        private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator,
+        private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
+        private readonly LeanObligationGenerator $obligations = new LeanObligationGenerator(),
         private readonly ?SourceTranslationAssessment $assessment = null,
     ) {}
 
@@ -161,7 +161,7 @@ final class ContractEvidenceReporter
                 $proven => "Lean verified typed property \"{$property->name}\" under the declared assumptions (property proof only; not method-contract evidence and no claim about the PHP method body or return value).",
                 $correspondenceProblem !== null => "Model proof for \"{$property->name}\" did not verify: property does not correspond to contract {$contract->target()}: {$correspondenceProblem}",
                 $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model proof for \"{$property->name}\" did not verify: the verification result declaration or proposition does not match the generated property obligation.",
-                default => "Model proof for \"{$property->name}\" did not verify: ".($result->message ?? $result->status->value),
+                default => "Model proof for \"{$property->name}\" did not verify: " . ($result->message ?? $result->status->value),
             };
 
             return new ContractEvidence(
@@ -195,7 +195,7 @@ final class ContractEvidenceReporter
                 : $status;
             $summary = match (true) {
                 $status === VerificationOutcomeStatus::Proven && ! $matchesProperty => "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: the verification result declaration or proposition does not match the generated property obligation.",
-                default => "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: ".($result->message ?? $result->status->value).' Model-only contract evidence makes no claim about the PHP method body or returned value; explicit result models are unsupported.',
+                default => "Model-only contract evidence for \"{$property->name}\" did not establish specification consistency: " . ($result->message ?? $result->status->value) . ' Model-only contract evidence makes no claim about the PHP method body or returned value; explicit result models are unsupported.',
             };
 
             return new ContractEvidence(
@@ -283,7 +283,7 @@ final class ContractEvidenceReporter
         $assumptions = array_values(array_unique([
             ...$contract->assumptions(),
             ...$extraAssumptions,
-            'arithmetic safety precondition: '.$report->generated->precondition,
+            'arithmetic safety precondition: ' . $report->generated->precondition,
             'model-only arithmetic safety obligations; no PHP source translation claim (ADR 0001 no_go)',
         ]));
         $correspondenceProblem = $this->arithmeticSafetyCorrespondenceProblem($specification, $report);
@@ -397,7 +397,7 @@ final class ContractEvidenceReporter
                     'index' => $index,
                     'kind' => 'php_error',
                     'assignments' => $normalized,
-                    'error' => $exception::class.': '.$exception->getMessage(),
+                    'error' => $exception::class . ': ' . $exception->getMessage(),
                 ];
 
                 break;
@@ -616,7 +616,7 @@ final class ContractEvidenceReporter
         $summary = match (true) {
             $proven => 'Translated obligation verified under the approved translation.',
             $status === VerificationOutcomeStatus::Proven && ! $matchesObligation => 'Translated obligation did not verify: the verification result declaration or proposition does not match the expected translated obligation.',
-            default => 'Translated obligation did not verify: '.($result->message ?? $result->status->value),
+            default => 'Translated obligation did not verify: ' . ($result->message ?? $result->status->value),
         };
 
         return new ContractEvidence(
@@ -735,7 +735,7 @@ final class ContractEvidenceReporter
             return 'report specification precondition does not match the supplied specification';
         }
 
-        $expected = (new ArithmeticSafetyObligationGenerator)->generate($specification);
+        $expected = (new ArithmeticSafetyObligationGenerator())->generate($specification);
 
         if ($report->generated->specificationName !== $expected->specificationName
             || $report->generated->expression !== $expected->expression
@@ -1001,15 +1001,15 @@ final class ContractEvidenceReporter
         }
 
         $requires = array_map(
-            static fn (ContractClause $clause): Expression => $clause->expression,
+            static fn(ContractClause $clause): Expression => $clause->expression,
             $contract->requires,
         );
         $ensures = array_map(
-            fn (ContractClause $clause): Expression => $this->substituteResult($clause->expression, $extraction->expression),
+            fn(ContractClause $clause): Expression => $this->substituteResult($clause->expression, $extraction->expression),
             $contract->ensures,
         );
         $property = new PropertySpecification(
-            name: 'translated '.$contract->target(),
+            name: 'translated ' . $contract->target(),
             bindings: $extraction->bindings,
             assumption: $this->conjunction($requires),
             conclusion: $this->conjunction($ensures),
@@ -1055,7 +1055,7 @@ final class ContractEvidenceReporter
             return new MatchExpression(
                 subject: $this->substituteResult($expression->subject, $replacement),
                 arms: array_map(
-                    fn (MatchArm $arm): MatchArm => new MatchArm(
+                    fn(MatchArm $arm): MatchArm => new MatchArm(
                         cases: $arm->cases,
                         result: $this->substituteResult($arm->result, $replacement),
                         span: $arm->span,
@@ -1072,7 +1072,7 @@ final class ContractEvidenceReporter
             return $expression;
         }
 
-        throw new InvalidArgumentException('Unsupported expression in translated obligation substitution: '.get_class($expression));
+        throw new InvalidArgumentException('Unsupported expression in translated obligation substitution: ' . get_class($expression));
     }
 
     /**
@@ -1109,7 +1109,7 @@ final class ContractEvidenceReporter
             status: VerificationOutcomeStatus::Unsupported,
             contract: $contract,
             assumptions: $assumptions,
-            summary: 'Method source changed since the contract was recorded ('.$change->describe().'); re-discover or revalidate the contract before using this evidence.',
+            summary: 'Method source changed since the contract was recorded (' . $change->describe() . '); re-discover or revalidate the contract before using this evidence.',
             failureLocation: $currentSource->span,
             experimental: $experimental,
             details: [
@@ -1146,7 +1146,7 @@ final class ContractEvidenceReporter
                     try {
                         BigInteger::fromDecimal($value)->toInt($parameter->name);
                     } catch (InvalidArgumentException $exception) {
-                        throw new InvalidArgumentException("Sample parameter \${$parameter->name}: ".$exception->getMessage(), 0, $exception);
+                        throw new InvalidArgumentException("Sample parameter \${$parameter->name}: " . $exception->getMessage(), 0, $exception);
                     }
 
                     continue;
@@ -1220,11 +1220,11 @@ final class ContractEvidenceReporter
     private function resultTypeProblem(MethodContract $contract, mixed $observed): ?string
     {
         if ($contract->result->type === ExpressionType::Integer && ! is_int($observed)) {
-            return 'expected an int result, observed '.get_debug_type($observed);
+            return 'expected an int result, observed ' . get_debug_type($observed);
         }
 
         if ($contract->result->type === ExpressionType::Boolean && ! is_bool($observed)) {
-            return 'expected a bool result, observed '.get_debug_type($observed);
+            return 'expected a bool result, observed ' . get_debug_type($observed);
         }
 
         return null;

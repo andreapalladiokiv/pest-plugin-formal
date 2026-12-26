@@ -12,7 +12,6 @@ use Pest\Formal\Expression\SourceSpan;
 use Pest\Formal\Expression\VariableEnvironment;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
-use PhpParser\Node\Expr;
 use PhpParser\Node\Stmt\Return_;
 use PhpParser\ParserFactory;
 
@@ -28,7 +27,7 @@ final class ContractExpressionParser
     private const string PREFIX = '<?php return ';
 
     public function __construct(
-        private readonly SymbolicExpressionParser $symbolic = new SymbolicExpressionParser,
+        private readonly SymbolicExpressionParser $symbolic = new SymbolicExpressionParser(),
     ) {}
 
     public function parseString(
@@ -49,12 +48,12 @@ final class ContractExpressionParser
             throw new ParseException($fallbackSpan, 'Contract expression must not be empty.');
         }
 
-        $parser = (new ParserFactory)->createForNewestSupportedVersion();
+        $parser = (new ParserFactory())->createForNewestSupportedVersion();
 
         try {
-            $statements = $parser->parse(self::PREFIX.$expression.';');
+            $statements = $parser->parse(self::PREFIX . $expression . ';');
         } catch (PhpParserError $error) {
-            throw new ParseException($fallbackSpan, 'Unable to parse contract expression: '.$error->getRawMessage());
+            throw new ParseException($fallbackSpan, 'Unable to parse contract expression: ' . $error->getRawMessage());
         }
 
         if ($statements === null || count($statements) !== 1 || ! $statements[0] instanceof Return_ || $statements[0]->expr === null) {

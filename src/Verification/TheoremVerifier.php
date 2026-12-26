@@ -18,8 +18,8 @@ use Pest\Formal\Lean\LeanRunStatus;
 final class TheoremVerifier
 {
     public function __construct(
-        private readonly LeanRunner $runner = new LeanRunner,
-        private readonly AxiomPolicy $defaultPolicy = new AxiomPolicy,
+        private readonly LeanRunner $runner = new LeanRunner(),
+        private readonly AxiomPolicy $defaultPolicy = new AxiomPolicy(),
         private readonly ?ProofVerificationCache $cache = null,
     ) {}
 
@@ -77,7 +77,7 @@ final class TheoremVerifier
 
                 $entry = $cache->remember(
                     $fingerprint->fingerprint,
-                    fn (): VerificationResult => $this->verifyUncached($project, $declaration, $expectedProposition, $timeoutSeconds, $policy),
+                    fn(): VerificationResult => $this->verifyUncached($project, $declaration, $expectedProposition, $timeoutSeconds, $policy),
                     $accept,
                 );
 
@@ -181,7 +181,7 @@ final class TheoremVerifier
                 inspection: $inspection,
                 diagnostics: $run->diagnostics,
                 disallowedAxioms: $disallowed,
-                message: "Theorem {$declaration} uses disallowed axioms: ".implode(', ', $disallowed).'.'.$sorryNote,
+                message: "Theorem {$declaration} uses disallowed axioms: " . implode(', ', $disallowed) . '.' . $sorryNote,
             );
         }
 

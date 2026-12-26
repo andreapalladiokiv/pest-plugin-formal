@@ -7,12 +7,17 @@ manual is the adopter guide for the 1.0 surface. The supported API is frozen in
 deprecation commitments are in [support-policy.md](support-policy.md), and
 diagnostic guidance is in [troubleshooting.md](troubleshooting.md).
 
-> **Distribution status.** The 1.0 candidate (`1.0.0`) is validated from a
-> Composer path repository and from a real `composer archive` dist zip archive
-> in clean consumer projects. Branch `agent/pest-formal-1.0` has been pushed
-> to the fork for review; no Packagist/registry publication or `v1.0.0` git
-> tag has been performed. Tagging and publication remain **BLOCKED** pending
-> maintainer authorization; see [release-checklist.md](release-checklist.md).
+> **Distribution status.** The 1.0 candidate (`1.0.0`) is prepared and
+> validated on `main` from a Composer path repository and from a real
+> `composer archive` dist zip archive in clean consumer projects. The
+> canonical source repository is
+> [`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+> (`main` branch); the Composer package/vendor remains
+> `sanchous98/pest-plugin-formal` by explicit decision. No Packagist/registry
+> publication, GitHub release or `v1.0.0` git tag has been performed; tagging
+> and publication remain **BLOCKED** pending maintainer authorization, and
+> GitHub issue #33 was closed prematurely and needs reopening. See
+> [release-checklist.md](release-checklist.md).
 
 ## 1. Requirements and installation
 
@@ -35,11 +40,13 @@ Requirements:
   `composer analyse`); the repository CI also installs pinned Z3 to exercise
   the optional adapter and benchmark.
 
-The package name is `sanchous98/pest-plugin-formal` and the license is MIT. The
-prepared candidate version is `1.0.0`; `composer.json` intentionally omits an
-explicit `version` field, so the candidate version is supplied explicitly by
-path-repository `options.versions` for local installs and by the dist archive
-package metadata for archive installs.
+The package name is `sanchous98/pest-plugin-formal` (vendor retained by
+explicit decision) and the license is MIT. The canonical source repository is
+[`andreapalladiokiv/pest-plugin-formal`](https://github.com/andreapalladiokiv/pest-plugin-formal)
+on `main`. The prepared candidate version is `1.0.0`; `composer.json`
+intentionally omits an explicit `version` field, so the candidate version is
+supplied explicitly by path-repository `options.versions` for local installs
+and by the dist archive package metadata for archive installs.
 
 Install the 1.0 candidate from a local checkout with a Composer path repository:
 
@@ -155,9 +162,13 @@ You can also build the Lean project directly from the directory containing
 `prove()` registers a normal Pest test named `Lean proof Manual.cap`. The
 verifier runs `lake build Manual`, inspects the exact declaration, checks it is
 a theorem, compares its type with the expected proposition when supplied, and
-collects transitive axioms. It accepts only the standard axiom allowlist
-(`propext`, `Classical.choice`, `Quot.sound`) by default; `sorryAx` is always
-rejected. Missing declarations, non-theorems, elaboration failures, statement
+collects transitive axioms. The expected proposition is elaborated with no
+extra namespaces opened by the checker and in the root namespace; use qualified
+names such as `MyNamespace.Expr` for namespaced declarations (see
+[quickstart.md](quickstart.md#verify-a-named-lean-theorem)), and an
+unelaboratable proposition is reported as `invalid_statement`. It accepts only
+the standard axiom allowlist (`propext`, `Classical.choice`, `Quot.sound`) by
+default; `sorryAx` is always rejected. Missing declarations, non-theorems, elaboration failures, statement
 mismatches, timeouts and disallowed axioms fail the test with the theorem name,
 status and source diagnostics. See [axioms.md](axioms.md) and
 [quickstart.md](quickstart.md).
@@ -445,8 +456,9 @@ required for a passing CI run):
 
 - automatic PHP source translation (**no-go**, ADR 0001) — use the typed DSL and
   explicit model adapters;
-- Packagist/registry publication and `v1.0.0` tag (blocked in
-  [release-checklist.md](release-checklist.md));
+- Packagist/registry publication, GitHub release and `v1.0.0` tag (blocked in
+  [release-checklist.md](release-checklist.md); issue #33 was closed
+  prematurely and needs reopening);
 - general SMT solver abstraction; PHP < 8.4; Pest outside 5.4.x; arbitrary
   unpinned Lean toolchains; Windows/non-POSIX.
 

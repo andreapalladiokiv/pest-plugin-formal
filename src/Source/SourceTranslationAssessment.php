@@ -77,14 +77,14 @@ final readonly class SourceTranslationAssessment
     public function __construct(
         public TranslationDecision $decision = TranslationDecision::NoGo,
         public string $rationale = 'Observed PHP 8.4 arithmetic promotes overflowing integers to float, while strict return types raise TypeError and intdiv raises ArithmeticError/DivisionByZeroError; the unbounded expression model cannot faithfully claim proofs about extracted method bodies without a separately reviewed translation and exception model.',
-        public PhpTargetPlatform $platform = new PhpTargetPlatform,
+        public PhpTargetPlatform $platform = new PhpTargetPlatform(),
     ) {
         $this->platform->assertRuntimeMatches();
     }
 
     public static function current(): self
     {
-        return new self;
+        return new self();
     }
 
     public function isApproved(): bool
@@ -110,14 +110,14 @@ final readonly class SourceTranslationAssessment
         $supportedSyntax = $this->supportedSyntax();
         $supportedSummary = $supportedSyntax === [] ? '(none)' : implode('; ', $supportedSyntax);
         $lines = [
-            'Decision: '.$this->decision->value,
-            'Target: '.$this->platform->describe(),
-            'Rationale: '.$this->rationale,
-            'Supported source syntax: '.$supportedSummary,
+            'Decision: ' . $this->decision->value,
+            'Target: ' . $this->platform->describe(),
+            'Rationale: ' . $this->rationale,
+            'Supported source syntax: ' . $supportedSummary,
             'Trusted components:',
-            ...array_map(static fn (string $item): string => "  - {$item}", self::TRUSTED_COMPONENTS),
+            ...array_map(static fn(string $item): string => "  - {$item}", self::TRUSTED_COMPONENTS),
             'Fail-closed rules:',
-            ...array_map(static fn (string $item): string => "  - {$item}", self::FAIL_CLOSED_RULES),
+            ...array_map(static fn(string $item): string => "  - {$item}", self::FAIL_CLOSED_RULES),
         ];
 
         return implode("\n", $lines);

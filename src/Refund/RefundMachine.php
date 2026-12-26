@@ -43,7 +43,7 @@ final class RefundMachine implements RefundImplementation
             initialStates: [new InitialState('initial', $initial)],
             commands: $commands,
             outcomes: $outcomes ?? Outcome::values(),
-            admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
+            admissible: static fn(mixed $state, StatefulCommand $command): bool => $state instanceof RefundState
                 && self::admissible($state, $command),
             eventFor: static function (mixed $state, StatefulCommand $command, string $outcome): array {
                 if (! $state instanceof RefundState) {
@@ -149,7 +149,7 @@ final class RefundMachine implements RefundImplementation
 
     public static function eventType(StepKind $kind): string
     {
-        return self::EVENT_PREFIX.$kind->value;
+        return self::EVENT_PREFIX . $kind->value;
     }
 
     public static function kindFor(RefundState $state, RefundRequest $request, Outcome $outcome): StepKind
@@ -206,7 +206,7 @@ final class RefundMachine implements RefundImplementation
         return [
             new StatefulInvariant(
                 name: 'refunded_equals_sum_processed',
-                predicate: static fn (mixed $state): bool => $state instanceof RefundState
+                predicate: static fn(mixed $state): bool => $state instanceof RefundState
                     && self::processedSumEquals($state->processed, $state->refunded),
                 leanExpression: 's.refunded = sumProcessed s.processed',
                 leanBaseProof: 'simp [initial, sumProcessed]',
@@ -214,7 +214,7 @@ final class RefundMachine implements RefundImplementation
             ),
             new StatefulInvariant(
                 name: 'cap_preserved',
-                predicate: static fn (mixed $state): bool => $state instanceof RefundState
+                predicate: static fn(mixed $state): bool => $state instanceof RefundState
                     && $state->refunded >= 0
                     && $state->refunded <= $state->captured,
                 leanExpression: '0 ≤ s.refunded ∧ s.refunded ≤ s.captured',
@@ -252,7 +252,7 @@ final class RefundMachine implements RefundImplementation
             imports: ['Formal.Stateful'],
             opens: ['Formal.Refund'],
             sourceFiles: ['Formal/Refund.lean', 'Formal/Stateful.lean'],
-            initialStateExpression: static fn (InitialState $initial): string => self::leanInitialStateExpression($initial),
+            initialStateExpression: static fn(InitialState $initial): string => self::leanInitialStateExpression($initial),
         );
     }
 
@@ -273,7 +273,7 @@ final class RefundMachine implements RefundImplementation
         }
 
         if ($state->refunded === 0 && $state->processed === [] && $state->declined === []) {
-            return 'initial '.$state->captured;
+            return 'initial ' . $state->captured;
         }
 
         return sprintf(
@@ -290,14 +290,14 @@ final class RefundMachine implements RefundImplementation
      */
     private static function leanRequests(array $requests): string
     {
-        return '['.implode(', ', array_map(
-            static fn (RefundRequest $request): string => sprintf(
+        return '[' . implode(', ', array_map(
+            static fn(RefundRequest $request): string => sprintf(
                 '{ id := (%d : Int), amount := (%d : Int) }',
                 $request->id,
                 $request->amount,
             ),
             $requests,
-        )).']';
+        )) . ']';
     }
 
     public function submit(RefundState $state, RefundRequest $request, Outcome $outcome): RefundExecution

@@ -17,7 +17,7 @@ use Pest\Formal\Tests\Support\Tools;
 use PestFormalFixture\PhpSemantics\Mutants\BoundMutationModel;
 use PestFormalFixture\PhpSemantics\Mutants\RoundingDivisionModel;
 
-require_once __DIR__.'/../../fixtures/php-semantics/src/ArithmeticModels.php';
+require_once __DIR__ . '/../../fixtures/php-semantics/src/ArithmeticModels.php';
 
 it('generates deterministic edge pairs including zero, negative operands and both extrema', function (): void {
     $values = ArithmeticEdgeCases::boundaryValues();
@@ -39,10 +39,10 @@ it('generates deterministic edge pairs including zero, negative operands and bot
     $second = ArithmeticEdgeCases::generate();
 
     expect($first)->toHaveCount(324);
-    expect(array_map(static fn (ArithmeticBoundaryCase $case): string => $case->id(), $first))
-        ->toBe(array_map(static fn (ArithmeticBoundaryCase $case): string => $case->id(), $second));
-    expect(count(array_unique(array_map(static fn (ArithmeticBoundaryCase $case): string => $case->id(), $first))))->toBe(324);
-    expect(array_values(array_unique(array_map(static fn (ArithmeticBoundaryCase $case): string => $case->operation->value, $first))))
+    expect(array_map(static fn(ArithmeticBoundaryCase $case): string => $case->id(), $first))
+        ->toBe(array_map(static fn(ArithmeticBoundaryCase $case): string => $case->id(), $second));
+    expect(count(array_unique(array_map(static fn(ArithmeticBoundaryCase $case): string => $case->id(), $first))))->toBe(324);
+    expect(array_values(array_unique(array_map(static fn(ArithmeticBoundaryCase $case): string => $case->operation->value, $first))))
         ->toBe(['add', 'subtract', 'multiply', 'intdiv']);
     expect($first[0]->operation)->toBe(ArithmeticOperation::Add);
     expect($first[0]->left)->toBe(PHP_INT_MIN);
@@ -53,7 +53,7 @@ it('generates deterministic edge pairs including zero, negative operands and bot
 });
 
 it('runs the differential suite against a real PHP process with no discrepancies', function (): void {
-    $report = (new ArithmeticDifferentialSuite)->run();
+    $report = (new ArithmeticDifferentialSuite())->run();
 
     expect($report->isClean())->toBeTrue($report->describe());
     expect($report->totalCases)->toBe(324);
@@ -70,7 +70,7 @@ it('runs the differential suite against a real PHP process with no discrepancies
 });
 
 it('distinguishes value, runtime type, exception class and target mismatches', function (): void {
-    $probe = new PhpArithmeticProbe;
+    $probe = new PhpArithmeticProbe();
 
     $valueObservation = $probe->observe(new ArithmeticBoundaryCase(ArithmeticOperation::IntDiv, -7, 2));
     expect($valueObservation->mismatch(PhpArithmeticOutcome::value(-3)))->toBeNull();
@@ -99,7 +99,7 @@ it('distinguishes value, runtime type, exception class and target mismatches', f
 });
 
 it('retains replayable discrepancies and catches intentional rounding and bound mutations', function (): void {
-    $roundingSuite = new ArithmeticDifferentialSuite(new RoundingDivisionModel);
+    $roundingSuite = new ArithmeticDifferentialSuite(new RoundingDivisionModel());
     $roundingReport = $roundingSuite->run();
     $roundingReport->describe();
 
@@ -111,7 +111,7 @@ it('retains replayable discrepancies and catches intentional rounding and bound 
     expect($roundingReport->describe())->toContain('operation=intdiv')->toContain('mismatch=expected value');
 
     $directory = Tools::buildDirectory('arithmetic-differential');
-    $saved = $directory.'/rounding-discrepancies.json';
+    $saved = $directory . '/rounding-discrepancies.json';
     $roundingReport->saveDiscrepancies($saved);
     expect(is_file($saved))->toBeTrue();
     $decoded = json_decode((string) file_get_contents($saved), true, 512, JSON_THROW_ON_ERROR);
@@ -128,7 +128,7 @@ it('retains replayable discrepancies and catches intentional rounding and bound 
 
     $replayed = Tools::run([
         PHP_BINARY,
-        Tools::root().'/fixtures/php-semantics/arithmetic-probe.php',
+        Tools::root() . '/fixtures/php-semantics/arithmetic-probe.php',
         $saved,
     ], Tools::root(), 60);
     expect($replayed->getExitCode())->toBe(0, $replayed->getErrorOutput());
@@ -146,7 +146,7 @@ it('retains replayable discrepancies and catches intentional rounding and bound 
     expect($fresh->toArray()['value'])->toBe($firstDiscrepancy->observed->value);
     expect($firstDiscrepancy->toArray()['reason'])->toContain('expected value');
 
-    $boundSuite = new ArithmeticDifferentialSuite(new BoundMutationModel);
+    $boundSuite = new ArithmeticDifferentialSuite(new BoundMutationModel());
     $boundReport = $boundSuite->run();
     expect($boundReport->isClean())->toBeFalse();
     expect($boundReport->discrepancyCount())->toBe(4);
@@ -158,9 +158,9 @@ it('retains replayable discrepancies and catches intentional rounding and bound 
 });
 
 it('runs the CI differential entry point and catches mutants through environment selection', function (): void {
-    $script = Tools::root().'/fixtures/php-semantics/differential.php';
+    $script = Tools::root() . '/fixtures/php-semantics/differential.php';
     $correct = Tools::run([PHP_BINARY, $script], Tools::root(), 60);
-    expect($correct->getExitCode())->toBe(0, $correct->getOutput().$correct->getErrorOutput());
+    expect($correct->getExitCode())->toBe(0, $correct->getOutput() . $correct->getErrorOutput());
     expect($correct->getOutput())->toContain('324 cases, 324 matched, 0 discrepancies');
 
     $rounding = Tools::run([PHP_BINARY, $script], Tools::root(), 60, ['ARITHMETIC_MUTANT' => 'rounding']);
@@ -170,7 +170,7 @@ it('runs the CI differential entry point and catches mutants through environment
         ->toContain('mismatch=expected value');
 
     $directory = Tools::buildDirectory('arithmetic-differential-ci');
-    $saved = $directory.'/bound.json';
+    $saved = $directory . '/bound.json';
     $bound = Tools::run([PHP_BINARY, $script], Tools::root(), 60, [
         'ARITHMETIC_MUTANT' => 'bound',
         'ARITHMETIC_DISCREPANCY_FILE' => $saved,
@@ -178,13 +178,13 @@ it('runs the CI differential entry point and catches mutants through environment
     expect($bound->getExitCode())->toBe(1);
     expect($bound->getOutput())->toContain('4 discrepancies')
         ->toContain('operation=add')
-        ->toContain('Discrepancies saved: '.$saved)
+        ->toContain('Discrepancies saved: ' . $saved)
         ->toContain('Replay: ');
     expect(is_file($saved))->toBeTrue();
 });
 
 it('documents excluded arithmetic and the differential boundary', function (): void {
-    $documentation = (string) file_get_contents(Tools::root().'/docs/php-semantics.md');
+    $documentation = (string) file_get_contents(Tools::root() . '/docs/php-semantics.md');
 
     expect($documentation)->toContain('Differential suite (#21)')
         ->toContain('excluded arithmetic')
@@ -203,7 +203,7 @@ it('documents excluded arithmetic and the differential boundary', function (): v
 
 it('rejects probe observations whose operation, left or right metadata does not match the requested case', function (): void {
     $directory = Tools::buildDirectory('arithmetic-integrity-probe');
-    $probeScript = $directory.'/misordered-probe.php';
+    $probeScript = $directory . '/misordered-probe.php';
     $observationBody = <<<'PHP_BODY'
 $cases = json_decode((string) file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
 $observations = [];
@@ -225,14 +225,14 @@ foreach ($cases as $case) {
 PHP_BODY;
     $prefix = "<?php\ndeclare(strict_types=1);\n";
     $suffix = "\necho json_encode(\$observations, JSON_THROW_ON_ERROR), \"\\n\";\n";
-    file_put_contents($probeScript, $prefix.$observationBody."\n\$observations = array_reverse(\$observations);".$suffix);
+    file_put_contents($probeScript, $prefix . $observationBody . "\n\$observations = array_reverse(\$observations);" . $suffix);
 
-    $suite = new ArithmeticDifferentialSuite(new PhpArithmeticModel, new PhpArithmeticProbe($probeScript));
-    expect(fn () => $suite->run())
+    $suite = new ArithmeticDifferentialSuite(new PhpArithmeticModel(), new PhpArithmeticProbe($probeScript));
+    expect(fn() => $suite->run())
         ->toThrow(RuntimeException::class, 'does not match requested case');
 
-    file_put_contents($probeScript, $prefix.$observationBody."\n\$observations[0]['operation'] = 'subtract';".$suffix);
-    $wrongSuite = new ArithmeticDifferentialSuite(new PhpArithmeticModel, new PhpArithmeticProbe($probeScript));
-    expect(fn () => $wrongSuite->run())
+    file_put_contents($probeScript, $prefix . $observationBody . "\n\$observations[0]['operation'] = 'subtract';" . $suffix);
+    $wrongSuite = new ArithmeticDifferentialSuite(new PhpArithmeticModel(), new PhpArithmeticProbe($probeScript));
+    expect(fn() => $wrongSuite->run())
         ->toThrow(RuntimeException::class, 'got subtract(');
 });

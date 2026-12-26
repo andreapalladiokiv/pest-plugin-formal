@@ -30,9 +30,9 @@ final class ArithmeticDifferentialSuite
     ];
 
     public function __construct(
-        private readonly ArithmeticModel $model = new PhpArithmeticModel,
+        private readonly ArithmeticModel $model = new PhpArithmeticModel(),
         private readonly ?PhpArithmeticProbe $probe = null,
-        private readonly PhpTargetPlatform $platform = new PhpTargetPlatform,
+        private readonly PhpTargetPlatform $platform = new PhpTargetPlatform(),
     ) {}
 
     /**
@@ -40,7 +40,7 @@ final class ArithmeticDifferentialSuite
      */
     public function run(?array $values = null): ArithmeticDifferentialReport
     {
-        $probe = $this->probe ?? new PhpArithmeticProbe;
+        $probe = $this->probe ?? new PhpArithmeticProbe();
         $cases = ArithmeticEdgeCases::generate($values);
         $observations = $probe->observeBatch($cases);
         $matched = 0;
@@ -88,6 +88,6 @@ final class ArithmeticDifferentialSuite
 
     public function replay(ArithmeticDiscrepancy $discrepancy): PhpArithmeticObservation
     {
-        return ($this->probe ?? new PhpArithmeticProbe)->observe($discrepancy->case);
+        return ($this->probe ?? new PhpArithmeticProbe())->observe($discrepancy->case);
     }
 }

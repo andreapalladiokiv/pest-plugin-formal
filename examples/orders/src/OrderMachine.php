@@ -25,7 +25,7 @@ final class OrderMachine
 
     public static function command(OrderAction $action): StatefulCommand
     {
-        return new StatefulCommand(self::COMMAND_PREFIX.$action->value);
+        return new StatefulCommand(self::COMMAND_PREFIX . $action->value);
     }
 
     public static function actionFromCommand(StatefulCommand $command): OrderAction
@@ -110,7 +110,7 @@ final class OrderMachine
         return [
             new StatefulInvariant(
                 name: 'inventory_units_conserved',
-                predicate: static fn (mixed $state): bool => $state instanceof OrderWorkflowState
+                predicate: static fn(mixed $state): bool => $state instanceof OrderWorkflowState
                     && $state->totalUnits() === $initialStock,
                 leanExpression: "s.stock + s.reserved + s.delivered = {$initialStock}",
                 leanBaseProof: 'simp',
@@ -118,7 +118,7 @@ final class OrderMachine
             ),
             new StatefulInvariant(
                 name: 'delivered_is_terminal_status',
-                predicate: static fn (mixed $state): bool => $state instanceof OrderWorkflowState
+                predicate: static fn(mixed $state): bool => $state instanceof OrderWorkflowState
                     && ($state->delivered === 0 || $state->status === OrderStatus::Delivered),
                 leanExpression: 's.delivered = 0 ∨ s.status = OrderStatus.delivered',
                 leanBaseProof: 'simp',
@@ -126,7 +126,7 @@ final class OrderMachine
             ),
             new StatefulInvariant(
                 name: 'reservation_matches_status',
-                predicate: static fn (mixed $state): bool => $state instanceof OrderWorkflowState
+                predicate: static fn(mixed $state): bool => $state instanceof OrderWorkflowState
                     && match ($state->status) {
                         OrderStatus::Reserved, OrderStatus::Paid, OrderStatus::Shipped => $state->reserved === 1,
                         OrderStatus::Pending, OrderStatus::Delivered, OrderStatus::Cancelled => $state->reserved === 0,
@@ -182,14 +182,14 @@ final class OrderMachine
      */
     public static function specification(OrderWorkflowState $initial, ?array $commands = null): StatefulSpecification
     {
-        $commands ??= array_map(static fn (OrderAction $action): StatefulCommand => self::command($action), OrderAction::cases());
+        $commands ??= array_map(static fn(OrderAction $action): StatefulCommand => self::command($action), OrderAction::cases());
 
         return new StatefulSpecification(
             name: 'orders',
             initialStates: [new InitialState('initial', $initial)],
             commands: array_values($commands),
             outcomes: ['accepted'],
-            admissible: static fn (mixed $state, StatefulCommand $command): bool => $state instanceof OrderWorkflowState
+            admissible: static fn(mixed $state, StatefulCommand $command): bool => $state instanceof OrderWorkflowState
                 && self::admissible($state, $command),
             eventFor: static function (mixed $state, StatefulCommand $command, string $outcome): array {
                 if (! $state instanceof OrderWorkflowState) {

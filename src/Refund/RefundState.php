@@ -81,8 +81,8 @@ final readonly class RefundState
         return [
             'captured' => IntegerCodec::encode($this->captured),
             'refunded' => IntegerCodec::encode($this->refunded),
-            'processed' => array_map(static fn (RefundRequest $request): array => $request->toArray(), $this->processed),
-            'declined' => array_map(static fn (RefundRequest $request): array => $request->toArray(), $this->declined),
+            'processed' => array_map(static fn(RefundRequest $request): array => $request->toArray(), $this->processed),
+            'declined' => array_map(static fn(RefundRequest $request): array => $request->toArray(), $this->declined),
         ];
     }
 

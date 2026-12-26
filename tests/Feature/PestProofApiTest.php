@@ -11,12 +11,12 @@ uses()->group('lean');
 
 function quickstartFixture(string $variant): string
 {
-    return Tools::root().'/fixtures/quickstart/'.$variant;
+    return Tools::root() . '/fixtures/quickstart/' . $variant;
 }
 
 function ensureQuickstartInstalled(string $fixture): void
 {
-    if (is_file($fixture.'/vendor/bin/pest')) {
+    if (is_file($fixture . '/vendor/bin/pest')) {
         return;
     }
 
@@ -28,7 +28,7 @@ function ensureQuickstartInstalled(string $fixture): void
         '--prefer-dist',
     ], $fixture, 300);
 
-    expect($install->getExitCode())->toBe(0, $install->getOutput().$install->getErrorOutput());
+    expect($install->getExitCode())->toBe(0, $install->getOutput() . $install->getErrorOutput());
 }
 
 /**
@@ -40,7 +40,7 @@ function runQuickstartPest(string $fixture, array $arguments = []): Process
 
     return Tools::run([
         PHP_BINARY,
-        $fixture.'/vendor/bin/pest',
+        $fixture . '/vendor/bin/pest',
         '--colors=never',
         ...$arguments,
     ], $fixture, 180);
@@ -48,18 +48,18 @@ function runQuickstartPest(string $fixture, array $arguments = []): Process
 
 it('runs the README quickstart proof example from its documented project directory', function (): void {
     $root = Tools::root();
-    $readme = (string) file_get_contents($root.'/README.md');
+    $readme = (string) file_get_contents($root . '/README.md');
 
     expect(preg_match('/```php\s+(?<snippet>.*?prove\(\'Formal\.smoke\'\).*?)```/s', $readme, $matches))->toBe(1);
     $snippet = $matches['snippet'];
 
     expect(preg_match("/->in\(__DIR__\.'([^']+)'\)/", $snippet, $pathMatch))->toBe(1);
-    $projectDirectory = realpath($root.'/tests/'.$pathMatch[1]);
+    $projectDirectory = realpath($root . '/tests/' . $pathMatch[1]);
 
     expect($projectDirectory)->toBe(realpath($root));
-    expect(is_file($projectDirectory.'/lean-toolchain'))->toBeTrue();
-    expect(is_file($projectDirectory.'/lakefile.toml'))->toBeTrue();
-    expect(is_file($projectDirectory.'/lean/Formal/Basic.lean'))->toBeTrue();
+    expect(is_file($projectDirectory . '/lean-toolchain'))->toBeTrue();
+    expect(is_file($projectDirectory . '/lakefile.toml'))->toBeTrue();
+    expect(is_file($projectDirectory . '/lean/Formal/Basic.lean'))->toBeTrue();
 
     expect(preg_match("/prove\('([^']+)'\)/", $snippet, $declarationMatch))->toBe(1);
     expect(preg_match("/->module\('([^']+)'\)/", $snippet, $moduleMatch))->toBe(1);
@@ -79,7 +79,7 @@ it('runs the README quickstart proof example from its documented project directo
 
 it('verifies named proofs and leaves ordinary tests passing in the green fixture', function (): void {
     $process = runQuickstartPest(quickstartFixture('green'));
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(0, $output);
     expect($output)->toContain('Lean proof Demo.cap');
@@ -91,7 +91,7 @@ it('filters proof tests and ordinary tests with Pest filters', function (): void
     $fixture = quickstartFixture('green');
 
     $proofOnly = runQuickstartPest($fixture, ['--filter=Demo.cap']);
-    $proofOutput = $proofOnly->getOutput().$proofOnly->getErrorOutput();
+    $proofOutput = $proofOnly->getOutput() . $proofOnly->getErrorOutput();
 
     expect($proofOnly->getExitCode())->toBe(0, $proofOutput);
     expect($proofOutput)->toContain('Lean proof Demo.cap');
@@ -99,7 +99,7 @@ it('filters proof tests and ordinary tests with Pest filters', function (): void
     expect($proofOutput)->not->toContain('ordinary Pest tests');
 
     $ordinaryOnly = runQuickstartPest($fixture, ['--filter=ordinary Pest tests']);
-    $ordinaryOutput = $ordinaryOnly->getOutput().$ordinaryOnly->getErrorOutput();
+    $ordinaryOutput = $ordinaryOnly->getOutput() . $ordinaryOnly->getErrorOutput();
 
     expect($ordinaryOnly->getExitCode())->toBe(0, $ordinaryOutput);
     expect($ordinaryOutput)->toContain('ordinary Pest tests alongside proof checks');
@@ -108,7 +108,7 @@ it('filters proof tests and ordinary tests with Pest filters', function (): void
 
 it('fails every required unverified proof and reports diagnostics in the red fixture', function (): void {
     $process = runQuickstartPest(quickstartFixture('red'));
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = $process->getOutput() . $process->getErrorOutput();
 
     expect($process->getExitCode())->toBe(1, $output);
 
@@ -133,8 +133,8 @@ it('fails every required unverified proof and reports diagnostics in the red fix
 });
 
 it('validates proof configuration before invoking Lean', function (): void {
-    expect(fn () => (new ProofDefinition('Demo.cap'))->in(''))->toThrow(InvalidArgumentException::class);
-    expect(fn () => (new ProofDefinition('Demo.cap'))->module(''))->toThrow(InvalidArgumentException::class);
-    expect(fn () => (new ProofDefinition('Demo.cap'))->timeout(0))->toThrow(InvalidArgumentException::class);
-    expect(fn () => (new ProofDefinition('NoDot'))->verify())->toThrow(InvalidArgumentException::class);
+    expect(fn() => (new ProofDefinition('Demo.cap'))->in(''))->toThrow(InvalidArgumentException::class);
+    expect(fn() => (new ProofDefinition('Demo.cap'))->module(''))->toThrow(InvalidArgumentException::class);
+    expect(fn() => (new ProofDefinition('Demo.cap'))->timeout(0))->toThrow(InvalidArgumentException::class);
+    expect(fn() => (new ProofDefinition('NoDot'))->verify())->toThrow(InvalidArgumentException::class);
 });

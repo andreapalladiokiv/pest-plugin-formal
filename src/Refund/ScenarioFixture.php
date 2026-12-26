@@ -72,7 +72,7 @@ final readonly class ScenarioFixture
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidArgumentException('Invalid scenario fixture JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid scenario fixture JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {
@@ -92,7 +92,7 @@ final readonly class ScenarioFixture
             'version' => $this->version,
             'seed' => IntegerCodec::encode($this->seed),
             'bounds' => $this->bounds->toArray(),
-            'scenarios' => array_map(static fn (Scenario $scenario): array => $scenario->toArray(), $this->scenarios),
+            'scenarios' => array_map(static fn(Scenario $scenario): array => $scenario->toArray(), $this->scenarios),
         ];
     }
 
@@ -109,6 +109,6 @@ final readonly class ScenarioFixture
 
     public function toJson(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
+        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
     }
 }

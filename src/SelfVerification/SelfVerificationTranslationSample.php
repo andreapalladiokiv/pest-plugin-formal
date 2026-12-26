@@ -109,7 +109,7 @@ final readonly class SelfVerificationTranslationSample
         $assumption = $this->buildBoolean($this->assumption, $bindings);
         $conclusion = $this->buildBoolean($this->conclusion, $bindings);
 
-        return new PropertySpecification('self-verification '.$this->name, $bindings, $assumption, $conclusion);
+        return new PropertySpecification('self-verification ' . $this->name, $bindings, $assumption, $conclusion);
     }
 
     /**

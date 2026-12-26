@@ -30,9 +30,9 @@ use RuntimeException;
 final class PropertyVerifier
 {
     public function __construct(
-        private readonly TheoremVerifier $verifier = new TheoremVerifier,
-        private readonly LeanObligationGenerator $generator = new LeanObligationGenerator,
-        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier,
+        private readonly TheoremVerifier $verifier = new TheoremVerifier(),
+        private readonly LeanObligationGenerator $generator = new LeanObligationGenerator(),
+        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier(),
     ) {}
 
     public function verify(
@@ -53,6 +53,19 @@ final class PropertyVerifier
                 declaration: '',
                 message: $exception->getMessage(),
             );
+        }
+
+        if ($property->satisfyingAssignment !== null) {
+            $suppliedError = (new SatisfyingAssignmentSearch())->validateSuppliedAssignment($property);
+
+            if ($suppliedError !== null) {
+                return new VerificationResult(
+                    status: VerificationStatus::InvalidStatement,
+                    module: LeanObligationGenerator::DEFAULT_MODULE,
+                    declaration: '',
+                    message: $suppliedError,
+                );
+            }
         }
 
         $result = $this->runObligation(
@@ -196,7 +209,7 @@ final class PropertyVerifier
     private function writeProject(string $directory, string $module, string $source, ?string $leanToolchain): void
     {
         $root = $directory;
-        $leanDirectory = $root.DIRECTORY_SEPARATOR.'lean';
+        $leanDirectory = $root . DIRECTORY_SEPARATOR . 'lean';
 
         if (! mkdir($leanDirectory, 0o777, true) && ! is_dir($leanDirectory)) {
             throw new RuntimeException("Unable to create generated Lean directory: {$leanDirectory}");
@@ -213,9 +226,9 @@ name = "{$module}"
 srcDir = "lean"
 TOML;
 
-        if (file_put_contents($root.DIRECTORY_SEPARATOR.'lean-toolchain', $toolchain."\n") === false
-            || file_put_contents($root.DIRECTORY_SEPARATOR.'lakefile.toml', $lakefile."\n") === false
-            || file_put_contents($leanDirectory.DIRECTORY_SEPARATOR.$module.'.lean', $source) === false) {
+        if (file_put_contents($root . DIRECTORY_SEPARATOR . 'lean-toolchain', $toolchain . "\n") === false
+            || file_put_contents($root . DIRECTORY_SEPARATOR . 'lakefile.toml', $lakefile . "\n") === false
+            || file_put_contents($leanDirectory . DIRECTORY_SEPARATOR . $module . '.lean', $source) === false) {
             throw new RuntimeException("Unable to write generated Lean project in {$root}.");
         }
     }
@@ -223,7 +236,7 @@ TOML;
     private function defaultToolchain(): string
     {
         $packageRoot = dirname(__DIR__, 2);
-        $path = $packageRoot.DIRECTORY_SEPARATOR.'lean-toolchain';
+        $path = $packageRoot . DIRECTORY_SEPARATOR . 'lean-toolchain';
 
         if (is_file($path)) {
             $contents = trim((string) file_get_contents($path));

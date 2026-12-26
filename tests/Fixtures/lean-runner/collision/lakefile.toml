@@ -1,0 +1,7 @@
+name = "collision"
+version = "0.1.0"
+defaultTargets = ["Collision"]
+
+[[lean_lib]]
+name = "Collision"
+srcDir = "lean"

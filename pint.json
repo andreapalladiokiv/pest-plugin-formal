@@ -1,0 +1,10 @@
+{
+    "preset": "per",
+    "exclude": [
+        "vendor",
+        "build",
+        ".lake",
+        ".formal-cache",
+        ".phpunit.cache"
+    ]
+}

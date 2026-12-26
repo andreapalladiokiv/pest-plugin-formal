@@ -12,11 +12,11 @@ prove('an accepted refund preserves the captured amount limit')
         amount: integer(),
     )
     ->assuming(
-        fn ($captured, $refunded, $amount) =>
-            0 <= $refunded && $refunded <= $captured
-            && 0 < $amount && $amount <= $captured - $refunded
+        fn($captured, $refunded, $amount)
+            => 0 <= $refunded && $refunded <= $captured
+            && 0 < $amount && $amount <= $captured - $refunded,
     )
     ->that(
-        fn ($captured, $refunded, $amount) =>
-            $refunded + $amount <= $captured
+        fn($captured, $refunded, $amount)
+            => $refunded + $amount <= $captured,
     );

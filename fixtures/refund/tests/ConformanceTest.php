@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-require_once __DIR__.'/../src/RefundService.php';
-require_once __DIR__.'/../src/OffByOneRefundService.php';
-require_once __DIR__.'/../src/DeclinedAccountingRefundService.php';
-require_once __DIR__.'/../src/FixtureRefundImplementation.php';
+require_once __DIR__ . '/../src/RefundService.php';
+require_once __DIR__ . '/../src/OffByOneRefundService.php';
+require_once __DIR__ . '/../src/DeclinedAccountingRefundService.php';
+require_once __DIR__ . '/../src/FixtureRefundImplementation.php';
 
 use Pest\Formal\Refund\Scenario;
 use Pest\Formal\Refund\ScenarioFixture;
@@ -27,13 +27,13 @@ prove('Formal.Refund.reachable_cap')
 $variant = getenv('REFUND_VARIANT') ?: 'correct';
 
 $service = match ($variant) {
-    'off-by-one' => new OffByOneRefundService,
-    'declined-accounting' => new DeclinedAccountingRefundService,
-    'correct' => new RefundService,
+    'off-by-one' => new OffByOneRefundService(),
+    'declined-accounting' => new DeclinedAccountingRefundService(),
+    'correct' => new RefundService(),
     default => throw new RuntimeException("Unknown REFUND_VARIANT: {$variant}"),
 };
 
-$fixturePath = __DIR__.'/../scenarios/seed-42.json';
+$fixturePath = __DIR__ . '/../scenarios/seed-42.json';
 $fixture = ScenarioFixture::fromJson((string) file_get_contents($fixturePath));
 $implementation = new FixtureRefundImplementation($service);
 
@@ -41,9 +41,9 @@ $replayCommand = function (int $seed, Scenario $scenario, ScenarioStep $step, ?s
     return sprintf(
         '%s %s --variant=%s --fixture=%s --scenario=%s --step=%d',
         escapeshellarg(PHP_BINARY),
-        escapeshellarg(__DIR__.'/../replay.php'),
+        escapeshellarg(__DIR__ . '/../replay.php'),
         escapeshellarg($variant),
-        escapeshellarg($path ?? __DIR__.'/../scenarios/seed-42.json'),
+        escapeshellarg($path ?? __DIR__ . '/../scenarios/seed-42.json'),
         escapeshellarg($scenario->name),
         $step->index,
     );

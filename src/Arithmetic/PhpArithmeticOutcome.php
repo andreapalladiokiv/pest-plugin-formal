@@ -88,7 +88,7 @@ final readonly class PhpArithmeticOutcome
     public function describe(): string
     {
         return match ($this->kind) {
-            ArithmeticOutcomeKind::Value => 'value('.((string) $this->value).')',
+            ArithmeticOutcomeKind::Value => 'value(' . ((string) $this->value) . ')',
             ArithmeticOutcomeKind::Overflow => 'overflow (PHP promotes to float)',
             ArithmeticOutcomeKind::DivisionByZero => 'division_by_zero (DivisionByZeroError)',
             ArithmeticOutcomeKind::ArithmeticError => 'arithmetic_error (ArithmeticError)',

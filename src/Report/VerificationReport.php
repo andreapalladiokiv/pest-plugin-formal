@@ -79,8 +79,8 @@ final readonly class VerificationReport
         foreach ($this->checks as $check) {
             $summary[$check->passed ? 'passed' : 'failed']++;
             $bucket = $check->required ? 'required' : 'optional';
-            $summary[$bucket.'Total']++;
-            $summary[$bucket.($check->passed ? 'Passed' : 'Failed')]++;
+            $summary[$bucket . 'Total']++;
+            $summary[$bucket . ($check->passed ? 'Passed' : 'Failed')]++;
         }
 
         return $summary;
@@ -99,13 +99,13 @@ final readonly class VerificationReport
             'summary' => $this->summary(),
             'selection' => $this->selection,
             'error' => $this->error,
-            'checks' => array_map(static fn (ReportCheck $check): array => $check->toArray(), $this->checks),
+            'checks' => array_map(static fn(ReportCheck $check): array => $check->toArray(), $this->checks),
         ];
     }
 
     public function toJson(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+        return json_encode($this->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     }
 
     public static function fromJson(string $json): self
@@ -113,7 +113,7 @@ final readonly class VerificationReport
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
-            throw new InvalidArgumentException('Invalid report JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid report JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {
@@ -133,7 +133,7 @@ final readonly class VerificationReport
         }
 
         if (($data['version'] ?? null) !== self::VERSION) {
-            throw new InvalidArgumentException('Unsupported report version; expected '.self::VERSION.'.');
+            throw new InvalidArgumentException('Unsupported report version; expected ' . self::VERSION . '.');
         }
 
         $status = $data['status'] ?? null;
@@ -221,9 +221,9 @@ final readonly class VerificationReport
     {
         $summary = $this->summary();
         $lines = [
-            'Report schema: '.self::SCHEMA.' v'.self::VERSION,
-            'Status: '.$this->exitCode->reportStatus(),
-            'Exit code: '.$this->exitCode->value.' ('.$this->exitCode->describe().')',
+            'Report schema: ' . self::SCHEMA . ' v' . self::VERSION,
+            'Status: ' . $this->exitCode->reportStatus(),
+            'Exit code: ' . $this->exitCode->value . ' (' . $this->exitCode->describe() . ')',
             sprintf(
                 'Summary: total=%d passed=%d failed=%d requiredFailed=%d optionalFailed=%d',
                 $summary['total'],
@@ -235,7 +235,7 @@ final readonly class VerificationReport
         ];
 
         if ($this->error !== null) {
-            $lines[] = 'Error: '.$this->error;
+            $lines[] = 'Error: ' . $this->error;
         }
 
         foreach ($this->checks as $check) {

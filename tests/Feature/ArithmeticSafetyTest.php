@@ -18,8 +18,10 @@ use Pest\Formal\Dsl\PropertyParser;
 use Pest\Formal\Expression\BigInteger;
 use Pest\Formal\Expression\ExpressionType;
 use Pest\Formal\Expression\VariableBinding;
+use Pest\Formal\Report\ContractCheckFailed;
 use Pest\Formal\Report\ContractEvidenceKind;
 use Pest\Formal\Report\ContractEvidenceReporter;
+use Pest\Formal\Report\ContractReport;
 use Pest\Formal\Source\StraightLineMethodExtractor;
 use Pest\Formal\Tests\Support\ArithmeticProbeClient;
 use Pest\Formal\Tests\Support\Tools;
@@ -27,11 +29,10 @@ use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationStatus;
 use PestFormalFixture\Contracts\NoAttributes;
 use PestFormalFixture\Extraction\SideEffectMethod;
-use PestFormalFixture\PhpSemantics\AverageCalculation;
 
-require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
-require_once __DIR__.'/../../fixtures/source-extraction/ExtractionMethods.php';
-require_once __DIR__.'/../../fixtures/php-semantics/src/ArithmeticMethods.php';
+require_once __DIR__ . '/../../fixtures/contracts/ContractMethods.php';
+require_once __DIR__ . '/../../fixtures/source-extraction/ExtractionMethods.php';
+require_once __DIR__ . '/../../fixtures/php-semantics/src/ArithmeticMethods.php';
 
 beforeEach(function (): void {
     ContractRegistry::resetDefault();
@@ -64,13 +65,13 @@ function averageBindings(): array
 function safeAverageSpecification(): ArithmeticSafetySpecification
 {
     $bindings = averageBindings();
-    $parsed = (new PropertyParser)->parse(
+    $parsed = (new PropertyParser())->parse(
         'naive average with safe input bounds',
         $bindings,
-        fn ($a, $b) =>
-            0 <= $a && $a <= 4611686018427387903
+        fn($a, $b)
+            => 0 <= $a && $a <= 4611686018427387903
             && 0 <= $b && $b <= 4611686018427387903,
-        fn ($a, $b) => true,
+        fn($a, $b) => true,
     );
 
     return new ArithmeticSafetySpecification(
@@ -84,12 +85,12 @@ function safeAverageSpecification(): ArithmeticSafetySpecification
 function unsafeAverageSpecification(): ArithmeticSafetySpecification
 {
     $bindings = averageBindings();
-    $parsed = (new PropertyParser)->parse(
+    $parsed = (new PropertyParser())->parse(
         'naive average with only non-negative inputs',
         $bindings,
-        fn ($a, $b) =>
-            0 <= $a && 0 <= $b,
-        fn ($a, $b) => true,
+        fn($a, $b)
+            => 0 <= $a && 0 <= $b,
+        fn($a, $b) => true,
     );
 
     return new ArithmeticSafetySpecification(
@@ -105,7 +106,7 @@ function safeAverageReport(): ArithmeticSafetyReport
     static $report = null;
 
     if (! $report instanceof ArithmeticSafetyReport) {
-        $report = (new ArithmeticSafetyVerifier)->verify(
+        $report = (new ArithmeticSafetyVerifier())->verify(
             safeAverageSpecification(),
             temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-safe'),
         );
@@ -119,7 +120,7 @@ function unsafeAverageReport(): ArithmeticSafetyReport
     static $report = null;
 
     if (! $report instanceof ArithmeticSafetyReport) {
-        $report = (new ArithmeticSafetyVerifier)->verify(
+        $report = (new ArithmeticSafetyVerifier())->verify(
             unsafeAverageSpecification(),
             temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-unsafe'),
         );
@@ -130,7 +131,7 @@ function unsafeAverageReport(): ArithmeticSafetyReport
 
 it('generates separate deterministic range and divisor obligations for the naive average', function (): void {
     $spec = safeAverageSpecification();
-    $generator = new ArithmeticSafetyObligationGenerator;
+    $generator = new ArithmeticSafetyObligationGenerator();
     $first = $generator->generate($spec);
     $second = $generator->generate($spec);
 
@@ -184,7 +185,7 @@ it('requires safe preconditions: safe average obligations pass but unbounded sum
 })->group('lean');
 
 it('demonstrates the naive average can overflow even when its mathematical result fits', function (): void {
-    $model = new PhpArithmeticModel;
+    $model = new PhpArithmeticModel();
     $max = BigInteger::fromInt(PHP_INT_MAX);
     $sum = $max->add($max);
     $mathematicalAverage = $sum->truncatedQuotient(BigInteger::fromInt(2));
@@ -202,7 +203,7 @@ it('demonstrates the naive average can overflow even when its mathematical resul
     expect($observation['status'])->toBe('value');
     expect($observation['type'])->toBe('float');
 
-    $process = Tools::run([PHP_BINARY, Tools::root().'/fixtures/php-semantics/observe.php'], Tools::root(), 60);
+    $process = Tools::run([PHP_BINARY, Tools::root() . '/fixtures/php-semantics/observe.php'], Tools::root(), 60);
     expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
     $observed = json_decode($process->getOutput(), true, 512, JSON_THROW_ON_ERROR);
     expect($observed['average_overflow_sum_fits_average']['status'])->toBe('exception');
@@ -212,8 +213,8 @@ it('demonstrates the naive average can overflow even when its mathematical resul
 
 it('preserves model-only contract evidence when extraction is unavailable or rejected', function (): void {
     $report = safeAverageReport();
-    $reporter = new ContractEvidenceReporter;
-    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
+    $reporter = new ContractEvidenceReporter();
+    $contract = (new MethodContractDiscovery())->discover(NoAttributes::class, 'identity');
     expect($contract->isModelOnly())->toBeTrue();
 
     $unavailable = $reporter->arithmeticSafety($contract, safeAverageSpecification(), $report);
@@ -227,13 +228,13 @@ it('preserves model-only contract evidence when extraction is unavailable or rej
     expect($unavailable->details['rangeObligations'])->toBe(1);
     expect($unavailable->details['validDivisorObligations'])->toBe(1);
     expect($unavailable->assumptions)->toContain('model-only arithmetic safety obligations; no PHP source translation claim (ADR 0001 no_go)');
-    expect($unavailable->assumptions)->toContain('arithmetic safety precondition: '.$report->generated->precondition);
+    expect($unavailable->assumptions)->toContain('arithmetic safety precondition: ' . $report->generated->precondition);
     expect($unavailable->describe())->toContain('Evidence: model_proof')
-        ->toContain('Method: '.NoAttributes::class.'::identity')
+        ->toContain('Method: ' . NoAttributes::class . '::identity')
         ->toContain('model-only')
         ->toContain('source extraction unavailable');
 
-    $extraction = (new StraightLineMethodExtractor)->extract(SideEffectMethod::class, 'mutationStatement');
+    $extraction = (new StraightLineMethodExtractor())->extract(SideEffectMethod::class, 'mutationStatement');
     expect($extraction->isRejected())->toBeTrue();
     $rejected = $reporter->arithmeticSafety($contract, safeAverageSpecification(), $report, extraction: $extraction);
     expect($rejected->isSuccessful())->toBeTrue();
@@ -249,10 +250,36 @@ it('preserves model-only contract evidence when extraction is unavailable or rej
     expect($failed->describe())->toContain('Failure location:');
 })->group('lean');
 
+it('reports missing method evidence instead of presenting successful arithmetic safety evidence as a failure (#51)', function (): void {
+    $report = safeAverageReport();
+    $contract = (new MethodContractDiscovery())->discover(NoAttributes::class, 'identity');
+    $evidence = (new ContractEvidenceReporter())->arithmeticSafety($contract, safeAverageSpecification(), $report);
+
+    expect($evidence->status)->toBe(VerificationOutcomeStatus::Proven);
+    expect($evidence->isSuccessful())->toBeTrue();
+    expect($evidence->details['modelOnly'])->toBeTrue();
+
+    $contractReport = (new ContractReport($contract))->add($evidence);
+    expect($contractReport->isSuccessful())->toBeFalse();
+    expect($contractReport->firstFailure())->toBeNull();
+
+    try {
+        $contractReport->assertPassed();
+        $this->fail('Expected an incomplete contract report failure.');
+    } catch (ContractCheckFailed $exception) {
+        expect($exception->evidence)->toBeNull();
+        expect($exception->getMessage())
+            ->toContain('no evidence about the method itself')
+            ->toContain('sampledPhpCheck()')
+            ->not->toContain('Status: proven')
+            ->not->toContain('Model-only arithmetic safety obligations verified');
+    }
+})->group('lean');
+
 it('rejects arithmetic safety reports that do not correspond to the supplied specification', function (): void {
     $report = safeAverageReport();
-    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
-    $reporter = new ContractEvidenceReporter;
+    $contract = (new MethodContractDiscovery())->discover(NoAttributes::class, 'identity');
+    $reporter = new ContractEvidenceReporter();
 
     $renamed = new ArithmeticSafetySpecification(
         'different arithmetic specification',
@@ -303,7 +330,7 @@ it('rejects arithmetic safety reports that do not correspond to the supplied spe
     expect($preconditionMismatch->details['correspondenceProblem'])->toContain('precondition');
 
     $specification = safeAverageSpecification();
-    $generated = (new ArithmeticSafetyObligationGenerator)->generate($specification);
+    $generated = (new ArithmeticSafetyObligationGenerator())->generate($specification);
     $swapped = $reporter->arithmeticSafety(
         $contract,
         $specification,
@@ -318,21 +345,21 @@ it('rejects invalid arithmetic safety specifications', function (): void {
     $bindings = averageBindings();
     $precondition = safeAverageSpecification()->precondition;
 
-    expect(fn () => new ArithmeticSafetySpecification(
+    expect(fn() => new ArithmeticSafetySpecification(
         'unknown variable',
         $bindings,
         new ArithmeticBinary(ArithmeticOperation::Add, new ArithmeticVariable('a'), new ArithmeticVariable('missing')),
         $precondition,
     ))->toThrow(InvalidArgumentException::class, 'unknown variable: missing');
 
-    expect(fn () => new ArithmeticSafetySpecification(
+    expect(fn() => new ArithmeticSafetySpecification(
         'boolean arithmetic',
         [new VariableBinding('flag', ExpressionType::Boolean)],
         new ArithmeticVariable('flag'),
         new \Pest\Formal\Expression\BooleanLiteral(true),
     ))->toThrow(InvalidArgumentException::class, 'must have integer type');
 
-    expect(fn () => new ArithmeticSafetySpecification(
+    expect(fn() => new ArithmeticSafetySpecification(
         'non-boolean precondition',
         $bindings,
         averageExpression(),
@@ -346,13 +373,13 @@ function safeProductSpecification(): ArithmeticSafetySpecification
         new VariableBinding('a', ExpressionType::Integer),
         new VariableBinding('b', ExpressionType::Integer),
     ];
-    $parsed = (new PropertyParser)->parse(
+    $parsed = (new PropertyParser())->parse(
         'bounded multiplication inputs',
         $bindings,
-        fn ($a, $b) =>
-            0 <= $a && $a <= 1000000000
+        fn($a, $b)
+            => 0 <= $a && $a <= 1000000000
             && 0 <= $b && $b <= 10000,
-        fn ($a, $b) => true,
+        fn($a, $b) => true,
     );
 
     return new ArithmeticSafetySpecification(
@@ -373,12 +400,12 @@ function unboundedProductSpecification(): ArithmeticSafetySpecification
         new VariableBinding('a', ExpressionType::Integer),
         new VariableBinding('b', ExpressionType::Integer),
     ];
-    $parsed = (new PropertyParser)->parse(
+    $parsed = (new PropertyParser())->parse(
         'unbounded multiplication inputs',
         $bindings,
-        fn ($a, $b) =>
-            0 <= $a && 0 <= $b,
-        fn ($a, $b) => true,
+        fn($a, $b)
+            => 0 <= $a && 0 <= $b,
+        fn($a, $b) => true,
     );
 
     return new ArithmeticSafetySpecification(
@@ -399,13 +426,13 @@ function negativeProductSpecification(): ArithmeticSafetySpecification
         new VariableBinding('a', ExpressionType::Integer),
         new VariableBinding('b', ExpressionType::Integer),
     ];
-    $parsed = (new PropertyParser)->parse(
+    $parsed = (new PropertyParser())->parse(
         'negative multiplication inputs',
         $bindings,
-        fn ($a, $b) =>
-            -10 <= $a && $a <= 10
+        fn($a, $b)
+            => -10 <= $a && $a <= 10
             && 0 <= $b && $b <= 10,
-        fn ($a, $b) => true,
+        fn($a, $b) => true,
     );
 
     return new ArithmeticSafetySpecification(
@@ -421,14 +448,14 @@ function negativeProductSpecification(): ArithmeticSafetySpecification
 }
 
 it('proves bounded non-negative multiplication range obligations and fails closed otherwise', function (): void {
-    $generated = (new ArithmeticSafetyObligationGenerator)->generate(safeProductSpecification());
+    $generated = (new ArithmeticSafetyObligationGenerator())->generate(safeProductSpecification());
     expect($generated->source)
         ->toContain('Int.mul_le_mul_of_nonneg_right')
         ->toContain('Int.mul_le_mul_of_nonneg_left')
         ->toContain('Int.le_trans')
         ->toContain('omega');
 
-    $safe = (new ArithmeticSafetyVerifier)->verify(
+    $safe = (new ArithmeticSafetyVerifier())->verify(
         safeProductSpecification(),
         temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-safe'),
     );
@@ -436,7 +463,7 @@ it('proves bounded non-negative multiplication range obligations and fails close
     expect($safe->rangeResults())->toHaveCount(1);
     expect($safe->divisorResults())->toHaveCount(1);
 
-    $unsafe = (new ArithmeticSafetyVerifier)->verify(
+    $unsafe = (new ArithmeticSafetyVerifier())->verify(
         unboundedProductSpecification(),
         temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-unsafe'),
     );
@@ -444,7 +471,7 @@ it('proves bounded non-negative multiplication range obligations and fails close
     expect($unsafe->rangeResults()[0]->isVerified())->toBeFalse();
     expect($unsafe->divisorResults()[0]->isVerified())->toBeTrue();
 
-    $negative = (new ArithmeticSafetyVerifier)->verify(
+    $negative = (new ArithmeticSafetyVerifier())->verify(
         negativeProductSpecification(),
         temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-multiply-negative'),
     );
@@ -457,12 +484,12 @@ it('reports contradictory arithmetic preconditions as contradictory_assumptions 
         new VariableBinding('a', ExpressionType::Integer),
         new VariableBinding('b', ExpressionType::Integer),
     ];
-    $precondition = fn ($a, $b) => 0 < $a && $a < 0;
-    $parsed = (new PropertyParser)->parse(
+    $precondition = fn($a, $b) => 0 < $a && $a < 0;
+    $parsed = (new PropertyParser())->parse(
         'contradictory arithmetic precondition',
         $bindings,
         $precondition,
-        fn ($a, $b) => true,
+        fn($a, $b) => true,
     );
     $specification = new ArithmeticSafetySpecification(
         'impossible arithmetic safety precondition',
@@ -475,7 +502,7 @@ it('reports contradictory arithmetic preconditions as contradictory_assumptions 
         $parsed->assumption,
     );
 
-    $report = (new ArithmeticSafetyVerifier)->verify(
+    $report = (new ArithmeticSafetyVerifier())->verify(
         $specification,
         temporaryBaseDirectory: Tools::buildDirectory('arithmetic-safety-contradictory'),
     );
@@ -487,8 +514,8 @@ it('reports contradictory arithmetic preconditions as contradictory_assumptions 
     expect($report->describe())->toContain('contradictory_assumptions');
     expect($report->results[0]->verification->message)->toContain('vacuously');
 
-    $contract = (new MethodContractDiscovery)->discover(NoAttributes::class, 'identity');
-    $evidence = (new ContractEvidenceReporter)->arithmeticSafety($contract, $specification, $report);
+    $contract = (new MethodContractDiscovery())->discover(NoAttributes::class, 'identity');
+    $evidence = (new ContractEvidenceReporter())->arithmeticSafety($contract, $specification, $report);
 
     expect($evidence->isSuccessful())->toBeFalse();
     expect($evidence->status)->toBe(VerificationOutcomeStatus::InvalidSpecification);

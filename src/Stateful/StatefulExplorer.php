@@ -16,7 +16,7 @@ final class StatefulExplorer
         StatefulSpecification $specification,
         ?ExplorationLimits $limits = null,
     ): ExplorationReport {
-        $limits ??= new ExplorationLimits;
+        $limits ??= new ExplorationLimits();
         $states = [];
         $violations = [];
         $visited = [];
@@ -28,7 +28,7 @@ final class StatefulExplorer
 
         foreach ($specification->initialStates as $initial) {
             $trace = new ExploredTrace($initial->name, $initial->state, []);
-            $key = $initial->name.'|'.$this->stateKey($initial->state);
+            $key = $initial->name . '|' . $this->stateKey($initial->state);
             $this->checkInvariants($specification, $initial->state, $trace, $violations);
 
             if (count($states) >= $limits->maxStates) {
@@ -69,7 +69,7 @@ final class StatefulExplorer
 
                     $this->checkInvariants($specification, $transition->state, $nextTrace, $violations);
 
-                    $key = $initialName.'|'.$this->stateKey($transition->state);
+                    $key = $initialName . '|' . $this->stateKey($transition->state);
 
                     if (isset($visited[$key])) {
                         continue;
@@ -124,7 +124,7 @@ final class StatefulExplorer
         try {
             return hash('sha256', serialize($state));
         } catch (\Throwable) {
-            return get_debug_type($state).':'.json_encode($state, JSON_PARTIAL_OUTPUT_ON_ERROR);
+            return get_debug_type($state) . ':' . json_encode($state, JSON_PARTIAL_OUTPUT_ON_ERROR);
         }
     }
 }

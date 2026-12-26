@@ -16,6 +16,6 @@ final class ParseException extends RuntimeException
         public readonly ?SourceSpan $span,
         public readonly string $reason,
     ) {
-        parent::__construct(($span !== null ? $span->format().': ' : '').$reason);
+        parent::__construct(($span !== null ? $span->format() . ': ' : '') . $reason);
     }
 }

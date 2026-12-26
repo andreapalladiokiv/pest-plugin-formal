@@ -26,7 +26,7 @@ use Pest\Formal\Verification\VerificationOutcomeStatus;
 use Pest\Formal\Verification\VerificationResult;
 use Pest\Formal\Verification\VerificationStatus;
 
-require_once __DIR__.'/../../fixtures/contracts/ContractMethods.php';
+require_once __DIR__ . '/../../fixtures/contracts/ContractMethods.php';
 
 it('builds a versioned JSON report with evidence kind, locations, diagnostics and replay hints', function (): void {
     $result = new VerificationResult(
@@ -75,7 +75,7 @@ it('builds a versioned JSON report with evidence kind, locations, diagnostics an
     $decoded = VerificationReport::fromJson($json);
     expect($decoded->toArray())->toBe($array);
     expect($decoded->exitCode)->toBe(ReportExitCode::VerificationFailed);
-    expect(fn () => VerificationReport::fromJson('{"schema":"pest-formal-report","version":2}'))
+    expect(fn() => VerificationReport::fromJson('{"schema":"pest-formal-report","version":2}'))
         ->toThrow(InvalidArgumentException::class, 'Unsupported report version');
 });
 
@@ -152,7 +152,7 @@ it('normalizes associative evidence collections to lists in reports and cache pa
     expect($decoded?->diagnostics)->toHaveCount(1);
     expect($decoded?->disallowedAxioms)->toBe(['sorryAx']);
 
-    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
+    $contract = (new MethodContractDiscovery())->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
     $evidence = new ContractEvidence(
         kind: ContractEvidenceKind::SampledPhpCheck,
         status: VerificationOutcomeStatus::Refuted,
@@ -198,7 +198,7 @@ it('separates required and optional failures and documents empty and error exit 
 });
 
 it('reports contract evidence as a distinct non-proof evidence kind with source locations', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
+    $contract = (new MethodContractDiscovery())->discover(\PestFormalFixture\Contracts\SubtractionAttributes::class, 'sub');
     $evidence = new ContractEvidence(
         kind: ContractEvidenceKind::SampledPhpCheck,
         status: VerificationOutcomeStatus::Refuted,
@@ -214,12 +214,12 @@ it('reports contract evidence as a distinct non-proof evidence kind with source 
     expect($check->evidenceKind)->toBe(ReportEvidenceKind::SampledPhpCheck);
     expect($array['evidenceKind'])->toBe('sampled_php_check');
     expect($array['locations'][0]['file'])->toBe($contract->source->file);
-    expect($array['details']['method'])->toBe(\PestFormalFixture\Contracts\SubtractionAttributes::class.'::sub');
+    expect($array['details']['method'])->toBe(\PestFormalFixture\Contracts\SubtractionAttributes::class . '::sub');
     expect($array['details']['experimental'])->toBeFalse();
 });
 
 it('serializes and parses specification_consistent contract model evidence as non-passing', function (): void {
-    $contract = (new MethodContractDiscovery)->discover(\PestFormalFixture\Contracts\ProvableSubtractionContract::class, 'sub');
+    $contract = (new MethodContractDiscovery())->discover(\PestFormalFixture\Contracts\ProvableSubtractionContract::class, 'sub');
     $evidence = new ContractEvidence(
         kind: ContractEvidenceKind::ModelProof,
         status: VerificationOutcomeStatus::SpecificationConsistent,
@@ -270,14 +270,14 @@ it('rejects a forged passing specification_consistent report check', function ()
         'optionalFailed' => 0,
     ];
 
-    expect(fn () => VerificationReport::fromArray($report))
+    expect(fn() => VerificationReport::fromArray($report))
         ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
 });
 
 it('parses versioned check manifests and rejects malformed manifests with clear errors', function (): void {
     $base = Tools::buildDirectory('report-manifest');
-    $project = Tools::root().'/tests/Fixtures/lean-runner/verify';
-    $spec = Tools::root().'/tests/Fixtures/report/property.php';
+    $project = Tools::root() . '/tests/Fixtures/lean-runner/verify';
+    $spec = Tools::root() . '/tests/Fixtures/report/property.php';
     $valid = [
         'schema' => 'pest-formal-checks',
         'version' => 1,
@@ -302,7 +302,7 @@ it('parses versioned check manifests and rejects malformed manifests with clear 
             ],
         ],
     ];
-    $manifestPath = $base.'/checks.json';
+    $manifestPath = $base . '/checks.json';
     file_put_contents($manifestPath, json_encode($valid, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
     $manifest = CheckManifest::loadFile($manifestPath);
 
@@ -332,16 +332,16 @@ it('parses versioned check manifests and rejects malformed manifests with clear 
     ];
 
     foreach ($invalidSchemas as $invalid) {
-        expect(fn () => CheckManifest::fromJson(json_encode($invalid, JSON_THROW_ON_ERROR), $base))
+        expect(fn() => CheckManifest::fromJson(json_encode($invalid, JSON_THROW_ON_ERROR), $base))
             ->toThrow(InvalidArgumentException::class);
     }
 
-    expect(fn () => CheckManifest::loadFile($base.'/missing.json'))->toThrow(InvalidArgumentException::class, 'not found');
+    expect(fn() => CheckManifest::loadFile($base . '/missing.json'))->toThrow(InvalidArgumentException::class, 'not found');
 });
 
 it('runs checks through the runner API and records optional failures without failing the report', function (): void {
     $runner = new VerificationReportRunner(cacheEnabled: false);
-    $project = Tools::root().'/tests/Fixtures/lean-runner/verify';
+    $project = Tools::root() . '/tests/Fixtures/lean-runner/verify';
     $missingTool = new CheckDefinition(
         id: 'missing-tool',
         name: 'missing lake',
@@ -374,7 +374,7 @@ it('runs checks through the runner API and records optional failures without fai
     expect($required->checks[0]->status)->toBe('missing_toolchain');
     expect($required->checks[0]->message)->toContain('not found');
 
-    $empty = $runner->run([$missingTool], static fn (CheckDefinition $check): bool => $check->id === 'no-match');
+    $empty = $runner->run([$missingTool], static fn(CheckDefinition $check): bool => $check->id === 'no-match');
     expect($empty->exitCode)->toBe(ReportExitCode::EmptySelection);
     expect($empty->checks)->toBe([]);
 });
@@ -436,7 +436,7 @@ it('enforces allowed statuses and counter semantics for every evidence kind', fu
 
     foreach ($valid as [$kind, $status, $passed, $details]) {
         $check = ReportCheck::fromArray(reportCheckPayload($kind, $status, $passed, $details));
-        expect($check)->not->toBeNull("Expected valid {$kind}/{$status}/".($passed ? 'pass' : 'fail'));
+        expect($check)->not->toBeNull("Expected valid {$kind}/{$status}/" . ($passed ? 'pass' : 'fail'));
     }
 
     $invalid = [
@@ -470,7 +470,7 @@ it('enforces allowed statuses and counter semantics for every evidence kind', fu
 
     foreach ($invalid as [$kind, $status, $passed, $details]) {
         expect(ReportCheck::fromArray(reportCheckPayload($kind, $status, $passed, $details)))
-            ->toBeNull("Expected invalid {$kind}/{$status}/".($passed ? 'pass' : 'fail'));
+            ->toBeNull("Expected invalid {$kind}/{$status}/" . ($passed ? 'pass' : 'fail'));
     }
 });
 
@@ -484,7 +484,7 @@ it('rejects forged sampled and counterexample proof verdicts in serialized repor
     $forged['checks'][0]['passed'] = true;
     $forged['checks'][0]['details'] = [];
 
-    expect(fn () => VerificationReport::fromArray($forged))
+    expect(fn() => VerificationReport::fromArray($forged))
         ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
 })->with([
     'sampled verified' => ['sampled_php_check', 'verified'],
@@ -499,22 +499,22 @@ it('rejects malicious or inconsistent parsed report fields', function (): void {
     $inconsistentExit = $valid;
     $inconsistentExit['exitCode'] = 0;
     $inconsistentExit['status'] = 'passed';
-    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentExit, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($inconsistentExit, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'inconsistent with its checks');
 
     $inconsistentStatus = $valid;
     $inconsistentStatus['status'] = 'passed';
-    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentStatus, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($inconsistentStatus, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'status does not match exitCode');
 
     $inconsistentSummary = $valid;
     $inconsistentSummary['summary']['passed'] = 2;
-    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentSummary, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($inconsistentSummary, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'summary is inconsistent');
 
     $inconsistentSummaryTotal = $valid;
     $inconsistentSummaryTotal['summary']['total'] = 99;
-    expect(fn () => VerificationReport::fromJson(json_encode($inconsistentSummaryTotal, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($inconsistentSummaryTotal, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'summary is inconsistent');
 
     $forgedPassed = $valid;
@@ -534,17 +534,17 @@ it('rejects malicious or inconsistent parsed report fields', function (): void {
         'optionalPassed' => 0,
         'optionalFailed' => 0,
     ];
-    expect(fn () => VerificationReport::fromJson(json_encode($forgedPassed, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($forgedPassed, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
 
     $forgedFailed = $valid;
     $forgedFailed['checks'][0]['passed'] = false;
-    expect(fn () => VerificationReport::fromJson(json_encode($forgedFailed, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($forgedFailed, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
 
     $unknownStatus = $valid;
     $unknownStatus['checks'][0]['status'] = 'definitely_verified';
-    expect(fn () => VerificationReport::fromJson(json_encode($unknownStatus, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($unknownStatus, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'Report check is malformed or inconsistent');
 
     $emptySuccess = $valid;
@@ -563,7 +563,7 @@ it('rejects malicious or inconsistent parsed report fields', function (): void {
         'optionalPassed' => 0,
         'optionalFailed' => 0,
     ];
-    expect(fn () => VerificationReport::fromJson(json_encode($emptySuccess, JSON_THROW_ON_ERROR)))
+    expect(fn() => VerificationReport::fromJson(json_encode($emptySuccess, JSON_THROW_ON_ERROR)))
         ->toThrow(InvalidArgumentException::class, 'Empty report must describe');
 
     $empty = VerificationReport::fromChecks([]);

@@ -42,7 +42,7 @@ final readonly class VariableBinding
     public function describeType(): string
     {
         return $this->type === ExpressionType::Enum
-            ? 'enum '.$this->enumClass
+            ? 'enum ' . $this->enumClass
             : $this->type->value;
     }
 }

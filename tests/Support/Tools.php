@@ -20,7 +20,7 @@ final class Tools
 
     public static function buildDirectory(string $name): string
     {
-        $directory = self::root().'/build/tests/'.$name;
+        $directory = self::root() . '/build/tests/' . $name;
 
         self::removeDirectory($directory);
         self::ensureDirectory($directory);
@@ -47,7 +47,7 @@ final class Tools
 
         foreach ($items as $item) {
             $relative = substr($item->getPathname(), strlen(rtrim($source, DIRECTORY_SEPARATOR)) + 1);
-            $target = rtrim($destination, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$relative;
+            $target = rtrim($destination, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $relative;
 
             if ($item->isDir()) {
                 self::ensureDirectory($target);
@@ -90,23 +90,33 @@ final class Tools
     {
         $configured = getenv('FORMAL_COMPOSER');
 
-        if (is_string($configured) && $configured !== '') {
-            return [$configured];
+        if (is_string($configured) && trim($configured) !== '') {
+            return self::composerExecutable($configured);
         }
 
-        $localPhar = '/home/dev/composer.phar';
+        $composerBinary = getenv('COMPOSER_BINARY');
 
-        if (is_file($localPhar)) {
-            return [PHP_BINARY, $localPhar];
+        if (is_string($composerBinary) && trim($composerBinary) !== '') {
+            return self::composerExecutable($composerBinary);
         }
 
-        $composer = new ExecutableFinder()->find('composer');
+        foreach (['composer', 'composer.phar'] as $candidate) {
+            $found = new ExecutableFinder()->find($candidate);
 
-        if ($composer !== null) {
-            return [$composer];
+            if ($found !== null) {
+                return self::composerExecutable($found);
+            }
         }
 
         return ['composer'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function composerExecutable(string $path): array
+    {
+        return str_ends_with(strtolower($path), '.phar') ? [PHP_BINARY, $path] : [$path];
     }
 
     /**

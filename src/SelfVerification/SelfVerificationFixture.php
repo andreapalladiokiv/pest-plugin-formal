@@ -82,7 +82,7 @@ final readonly class SelfVerificationFixture
         try {
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new InvalidArgumentException('Invalid self-verification fixture JSON: '.$exception->getMessage(), 0, $exception);
+            throw new InvalidArgumentException('Invalid self-verification fixture JSON: ' . $exception->getMessage(), 0, $exception);
         }
 
         if (! is_array($decoded)) {

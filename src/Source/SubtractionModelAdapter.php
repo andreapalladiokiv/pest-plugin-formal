@@ -25,8 +25,8 @@ use PhpParser\Node\Identifier;
 final class SubtractionModelAdapter implements MethodModelAdapter
 {
     public function __construct(
-        private readonly SourceMethodLocator $locator = new SourceMethodLocator,
-        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser,
+        private readonly SourceMethodLocator $locator = new SourceMethodLocator(),
+        private readonly SymbolicExpressionParser $expressions = new SymbolicExpressionParser(),
     ) {}
 
     public function adapt(MethodSource $source): MethodContract
@@ -98,8 +98,8 @@ final class SubtractionModelAdapter implements MethodModelAdapter
             new VariableBinding(ContractResult::NAME, ExpressionType::Integer, $resultSpan),
         ]);
 
-        $requiresClosure = fn ($a, $b) => 0 <= $b;
-        $ensuresClosure = fn ($result, $a, $b) => $result === $a - $b;
+        $requiresClosure = fn($a, $b) => 0 <= $b;
+        $ensuresClosure = fn($result, $a, $b) => $result === $a - $b;
         $requires = $this->clause($requiresClosure, $requiresEnvironment, ContractClauseKind::Requires);
         $ensures = $this->clause($ensuresClosure, $ensuresEnvironment, ContractClauseKind::Ensures);
 

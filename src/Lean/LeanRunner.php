@@ -17,9 +17,9 @@ final class LeanRunner
     private const string JSON_MARKER = 'PEST_FORMAL_JSON:';
 
     public function __construct(
-        private readonly ProcessRunner $processes = new ProcessRunner,
-        private readonly DiagnosticParser $diagnostics = new DiagnosticParser,
-        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier,
+        private readonly ProcessRunner $processes = new ProcessRunner(),
+        private readonly DiagnosticParser $diagnostics = new DiagnosticParser(),
+        private readonly DiagnosticClassifier $classifier = new DiagnosticClassifier(),
     ) {}
 
     public function run(
@@ -46,7 +46,7 @@ final class LeanRunner
             return $this->failure($project, $declaration, LeanRunStatus::ProcessFailure, "Lean project directory does not exist: {$project->directory}");
         }
 
-        if (! is_file(rtrim($project->directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'lean-toolchain')) {
+        if (! is_file(rtrim($project->directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'lean-toolchain')) {
             return $this->failure($project, $declaration, LeanRunStatus::MissingToolchain, "Lean project has no lean-toolchain file: {$project->directory}");
         }
 
@@ -65,7 +65,7 @@ final class LeanRunner
         $lake = $binaries['lake'];
         $lean = $binaries['lean'];
 
-        return $this->withProjectLock($project->directory, fn (): LeanRunResult => $this->runToolchain($project, $declaration, $expectedProposition, $timeout, $lake, $lean));
+        return $this->withProjectLock($project->directory, fn(): LeanRunResult => $this->runToolchain($project, $declaration, $expectedProposition, $timeout, $lake, $lean));
     }
 
     /**
@@ -120,10 +120,10 @@ final class LeanRunner
         }
 
         $temporary = TemporaryDirectory::create($project->tempDirectory);
-        $driver = $temporary->path().DIRECTORY_SEPARATOR.'Check.lean';
+        $driver = $temporary->path() . DIRECTORY_SEPARATOR . 'Check.lean';
 
         try {
-            $driverSource = "import {$project->module}\n".(string) file_get_contents(__DIR__.'/driver.lean');
+            $driverSource = "import {$project->module}\n" . (string) file_get_contents(__DIR__ . '/driver.lean');
 
             if (file_put_contents($driver, $driverSource) === false) {
                 return $this->failure($project, $declaration, LeanRunStatus::ProcessFailure, "Unable to write Lean driver: {$driver}");
@@ -135,7 +135,7 @@ final class LeanRunner
             $environment['PEST_FORMAL_EXPECTED_FILE'] = false;
 
             if ($expectedProposition !== null) {
-                $expectedPath = $temporary->path().DIRECTORY_SEPARATOR.'Expected.txt';
+                $expectedPath = $temporary->path() . DIRECTORY_SEPARATOR . 'Expected.txt';
 
                 if (file_put_contents($expectedPath, $expectedProposition) === false) {
                     return $this->failure($project, $declaration, LeanRunStatus::ProcessFailure, "Unable to write expected proposition: {$expectedPath}");
@@ -307,13 +307,13 @@ final class LeanRunner
     {
         $real = realpath($directory);
         $identity = $real === false ? $directory : $real;
-        $lockDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'pest-formal-locks';
+        $lockDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'pest-formal-locks';
 
         if (! is_dir($lockDirectory)) {
             @mkdir($lockDirectory, 0o777, true);
         }
 
-        $lockPath = $lockDirectory.DIRECTORY_SEPARATOR.hash('sha256', $identity).'.lock';
+        $lockPath = $lockDirectory . DIRECTORY_SEPARATOR . hash('sha256', $identity) . '.lock';
         $handle = @fopen($lockPath, 'ce');
 
         if ($handle === false) {
@@ -373,7 +373,7 @@ final class LeanRunner
             $details[] = trim($lines[0]);
         }
 
-        return $details === [] ? $prefix : $prefix.' ('.implode('; ', $details).')';
+        return $details === [] ? $prefix : $prefix . ' (' . implode('; ', $details) . ')';
     }
 
     private function failure(LeanProject $project, string $declaration, LeanRunStatus $status, string $message): LeanRunResult

@@ -64,7 +64,7 @@ final readonly class BigInteger
             return $this;
         }
 
-        return new self($this->isNegative() ? substr($this->decimal, 1) : '-'.$this->decimal);
+        return new self($this->isNegative() ? substr($this->decimal, 1) : '-' . $this->decimal);
     }
 
     public function add(self $other): self
@@ -77,7 +77,7 @@ final readonly class BigInteger
         if ($leftNegative === $rightNegative) {
             $sum = self::addMagnitude($left, $right);
 
-            return new self($leftNegative && $sum !== '0' ? '-'.$sum : $sum);
+            return new self($leftNegative && $sum !== '0' ? '-' . $sum : $sum);
         }
 
         $comparison = self::compareMagnitude($left, $right);
@@ -89,12 +89,12 @@ final readonly class BigInteger
         if ($comparison > 0) {
             $difference = self::subtractMagnitude($left, $right);
 
-            return new self($leftNegative ? '-'.$difference : $difference);
+            return new self($leftNegative ? '-' . $difference : $difference);
         }
 
         $difference = self::subtractMagnitude($right, $left);
 
-        return new self($rightNegative ? '-'.$difference : $difference);
+        return new self($rightNegative ? '-' . $difference : $difference);
     }
 
     public function subtract(self $other): self
@@ -138,7 +138,7 @@ final readonly class BigInteger
             return self::zero();
         }
 
-        return new self($this->isNegative() !== $other->isNegative() ? '-'.$magnitude : $magnitude);
+        return new self($this->isNegative() !== $other->isNegative() ? '-' . $magnitude : $magnitude);
     }
 
     /**
@@ -157,7 +157,7 @@ final readonly class BigInteger
             return self::zero();
         }
 
-        return new self($this->isNegative() !== $divisor->isNegative() ? '-'.$magnitude : $magnitude);
+        return new self($this->isNegative() !== $divisor->isNegative() ? '-' . $magnitude : $magnitude);
     }
 
     public function absDecimal(): string
@@ -220,7 +220,7 @@ final readonly class BigInteger
         $remainder = '0';
 
         for ($index = 0, $length = strlen($dividend); $index < $length; $index++) {
-            $remainder = ltrim($remainder.$dividend[$index], '0');
+            $remainder = ltrim($remainder . $dividend[$index], '0');
 
             if ($remainder === '') {
                 $remainder = '0';
