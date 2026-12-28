@@ -68,28 +68,44 @@ final class ContractValueObjects
         $endLine = max($startLine, $reflection->getEndLine());
         $classSpan = new SourceSpan($file, $startLine, 1, $endLine, 1);
         $fields = [];
+        $seen = [];
+        $declaringClasses = [];
 
-        foreach ($reflection->getProperties() as $property) {
-            if ($property->isStatic()) {
-                continue;
+        for ($current = $reflection; $current !== false; $current = $current->getParentClass()) {
+            $declaringClasses[] = $current;
+        }
+
+        foreach ($declaringClasses as $declaring) {
+            foreach ($declaring->getProperties() as $property) {
+                if ($property->isStatic() || $property->getDeclaringClass()->getName() !== $declaring->getName()) {
+                    continue;
+                }
+
+                $name = $property->getName();
+
+                if (isset($seen[$name])) {
+                    continue;
+                }
+
+                $type = self::mappedTypeForProperty($property);
+
+                if ($type === null) {
+                    continue;
+                }
+
+                $seen[$name] = true;
+                $fields[] = new ValueObjectField(
+                    name: $name,
+                    property: $name,
+                    type: $type,
+                    span: $classSpan,
+                    mappingSpan: $classSpan,
+                    declaredPhpType: $property->getType() instanceof ReflectionNamedType
+                        ? $property->getType()->getName()
+                        : 'mixed',
+                    propertyClass: $property->getDeclaringClass()->getName(),
+                );
             }
-
-            $type = self::mappedTypeForProperty($property);
-
-            if ($type === null) {
-                continue;
-            }
-
-            $fields[] = new ValueObjectField(
-                name: $property->getName(),
-                property: $property->getName(),
-                type: $type,
-                span: $classSpan,
-                mappingSpan: $classSpan,
-                declaredPhpType: $property->getType() instanceof ReflectionNamedType
-                    ? $property->getType()->getName()
-                    : 'mixed',
-            );
         }
 
         $mapping = ValueObjectMapping::fromValidated(

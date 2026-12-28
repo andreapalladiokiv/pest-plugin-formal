@@ -42,6 +42,23 @@ final class ContractCallNotation
             return '$this in a contract() closure would be the test object in PHP, not the method receiver; declare a receiver parameter with ->receiver(\'subject\') and use that name in the closure, or use an attribute for $this.';
         }
 
+
+        if ($kind === ContractClauseKind::Invariant) {
+            return sprintf(
+                'Contract Invariant cannot call %s: method calls are not allowed in invariant conditions; an invariant may read $this->field and class constants only.',
+                self::callDescription($call),
+            );
+        }
+
+        if (strcasecmp($methodName, '__construct') === 0) {
+            return sprintf(
+                'Contract %s for constructor %s cannot call %s: a constructor has no result value and cannot be called in a condition.',
+                ucfirst($kind->value),
+                $methodName,
+                self::callDescription($call),
+            );
+        }
+
         if ($kind === ContractClauseKind::Requires) {
             $description = self::callDescription($call);
 

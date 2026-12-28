@@ -8,11 +8,13 @@ use Pest\Formal\Contract\ContractCallNotation;
 use Pest\Formal\Contract\ContractClauseKind;
 use Pest\Formal\Contract\ContractMemberResolver;
 use Pest\Formal\Contract\Ensures;
+use Pest\Formal\Contract\InvariantSourceCollector;
 use Pest\Formal\Contract\Requires;
 use Pest\Formal\Domain\ClassSourceLocator;
 use Pest\Formal\Domain\FiniteEnum;
 use Pest\Formal\Domain\LocatedClass;
 use Pest\Formal\Domain\ValueObjectMappingRegistry;
+use Pest\Formal\Dsl\ParseException;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
 use PhpParser\Node;
@@ -54,7 +56,7 @@ final class DomainContractResolver
         $this->registry = $registry ?? new ValueObjectMappingRegistry();
     }
 
-    public function validateMethod(string $class, string $method): DomainContractReport
+    public function validateMethod(string $class, string $method, bool $includeClassInvariants = true): DomainContractReport
     {
         $located = $this->locator->locate($class);
         $methodNode = $this->findMethodNode($located, $method);
@@ -69,17 +71,25 @@ final class DomainContractResolver
         }
 
         if (! $methodNode instanceof ClassMethod) {
+            $missingDiagnostics = [new DomainDiagnostic(
+                'unknown_method',
+                "Method {$class}::{$method} was not found in {$located->file}.",
+                $located->span,
+            )];
+
+            if ($includeClassInvariants) {
+                $invariantReport = $this->validateInvariants($class);
+                $missingDiagnostics = [...$missingDiagnostics, ...$invariantReport->diagnostics];
+            }
+
             return new DomainContractReport(
                 class: $class,
                 method: $method,
-                diagnostics: [new DomainDiagnostic(
-                    'unknown_method',
-                    "Method {$class}::{$method} was not found in {$located->file}.",
-                    $located->span,
-                )],
+                diagnostics: $missingDiagnostics,
             );
         }
 
+        $isConstructor = strcasecmp($methodNode->name->toString(), '__construct') === 0;
         $diagnostics = [];
         $parameters = [];
         $variables = [];
@@ -132,7 +142,15 @@ final class DomainContractResolver
         $methodSpan = $this->locator->nodeSpan($located, $methodNode);
         $resultType = null;
 
-        if ($methodNode->returnType === null) {
+        if ($isConstructor) {
+            if ($methodNode->returnType !== null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'unsupported_type',
+                    "Constructor {$class}::__construct() must not declare a return type.",
+                    $this->locator->nodeSpan($located, $methodNode->returnType),
+                );
+            }
+        } elseif ($methodNode->returnType === null) {
             $diagnostics[] = new DomainDiagnostic(
                 'unsupported_type',
                 "Method {$class}::{$method} must declare an explicit return type for domain contract validation.",
@@ -211,6 +229,7 @@ final class DomainContractResolver
                     isStatic: $methodNode->isStatic(),
                     contractClass: $located->class,
                     contractIsEnum: enum_exists($located->class),
+                    constantClass: $located->class,
                 );
                 $before = count($diagnostics);
                 $type = $this->resolveExpression(
@@ -241,12 +260,142 @@ final class DomainContractResolver
             }
         }
 
+        if ($includeClassInvariants) {
+            $invariantReport = $this->validateInvariants($class);
+
+            if (! $invariantReport->isValid()) {
+                $diagnostics = [...$diagnostics, ...$invariantReport->diagnostics];
+            }
+        }
+
         return new DomainContractReport(
             class: $located->class,
             method: $methodNode->name->toString(),
             diagnostics: $diagnostics,
             parameters: $parameters,
             result: $resultType,
+            clauseCount: $clauseCount,
+        );
+    }
+
+    public function validateInvariants(string $class): DomainContractReport
+    {
+        $target = ltrim(trim($class), '\\');
+        $normalized = class_exists($target) || enum_exists($target) || interface_exists($target)
+            ? (new \ReflectionClass($target))->getName()
+            : $target;
+
+        try {
+            $declarations = (new InvariantSourceCollector($this->locator))->collect($normalized);
+        } catch (ParseException $exception) {
+            $message = $exception->reason;
+            $code = str_contains($message, 'enum')
+                ? 'invariant_on_enum'
+                : (str_contains($message, 'interface') ? 'invariant_on_interface' : 'invalid_invariant');
+
+            return new DomainContractReport(
+                class: $normalized,
+                method: '__invariant',
+                diagnostics: [new DomainDiagnostic(
+                    $code,
+                    $message,
+                    $exception->span ?? new SourceSpan($normalized, 1, 1, 1, 1),
+                )],
+            );
+        } catch (\InvalidArgumentException $exception) {
+            return new DomainContractReport(
+                class: $normalized,
+                method: '__invariant',
+                diagnostics: [new DomainDiagnostic(
+                    'unknown_class',
+                    $exception->getMessage(),
+                    new SourceSpan($normalized, 1, 1, 1, 1),
+                )],
+            );
+        }
+
+        $diagnostics = [];
+        $clauseCount = 0;
+
+        foreach ($declarations as $declaration) {
+            $attribute = $declaration['attribute'];
+            $located = $declaration['located'];
+            $extracted = $this->attributeString($attribute, $located, $diagnostics);
+
+            if ($extracted === null) {
+                continue;
+            }
+
+            $clauseCount++;
+            [$expression, $contentStartOffset, $valueSpan] = $extracted;
+            $parser = (new ParserFactory())->createForNewestSupportedVersion();
+
+            try {
+                $statements = $parser->parse(self::EXPRESSION_PREFIX . $expression . ';');
+            } catch (PhpParserError $error) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'invalid_expression',
+                    'Unable to parse invariant expression: ' . $error->getRawMessage(),
+                    $valueSpan,
+                );
+
+                continue;
+            }
+
+            if ($statements === null || count($statements) !== 1 || ! $statements[0] instanceof Return_ || $statements[0]->expr === null) {
+                $diagnostics[] = new DomainDiagnostic(
+                    'invalid_expression',
+                    'Invariant expression must be a single PHP expression.',
+                    $valueSpan,
+                );
+
+                continue;
+            }
+
+            $expressionNode = $statements[0]->expr;
+            $callContext = new DomainContractCallContext(
+                kind: ContractClauseKind::Invariant,
+                methodName: '__invariant',
+                parameterNames: [],
+                resultType: null,
+                parameterTypes: [],
+                isStatic: false,
+                contractClass: $declaration['receiver'],
+                contractIsEnum: false,
+                constantClass: $declaration['constantClass'],
+            );
+            $before = count($diagnostics);
+            $type = $this->resolveExpression(
+                $expressionNode,
+                [],
+                $located,
+                $contentStartOffset,
+                strlen(self::EXPRESSION_PREFIX),
+                $diagnostics,
+                $callContext,
+            );
+
+            if (count($diagnostics) === $before) {
+                if ($type === null) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'invalid_clause_type',
+                        'Invariant clause did not resolve to a Boolean expression.',
+                        $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                    );
+                } elseif (! $type->equals(ResolvedType::boolean())) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'non_boolean_clause',
+                        "Invariant clause must evaluate to a Boolean expression; got {$type->describe()}.",
+                        $this->expressionSpan($expressionNode, $located, $contentStartOffset, strlen(self::EXPRESSION_PREFIX)),
+                    );
+                }
+            }
+        }
+
+        return new DomainContractReport(
+            class: $normalized,
+            method: '__invariant',
+            diagnostics: $diagnostics,
             clauseCount: $clauseCount,
         );
     }
@@ -456,6 +605,16 @@ final class DomainContractResolver
             }
 
             if ($expression->name === 'this') {
+                if ($callContext->kind === ContractClauseKind::Requires && $callContext->isConstructor()) {
+                    $diagnostics[] = new DomainDiagnostic(
+                        'constructor_requires_receiver',
+                        "\$this is not available in Requires of constructor {$callContext->contractClass}::__construct(): constructor Requires is a condition on the arguments; use parameters only, and state properties of every object in #[Invariant] or Ensures.",
+                        $span,
+                    );
+
+                    return null;
+                }
+
                 if ($callContext->isStatic) {
                     $diagnostics[] = new DomainDiagnostic(
                         'static_receiver',
@@ -484,7 +643,9 @@ final class DomainContractResolver
             if (! array_key_exists($expression->name, $variables)) {
                 $diagnostics[] = new DomainDiagnostic(
                     'unknown_variable',
-                    "Unknown contract variable \${$expression->name}; available variables: " . ($variables === [] ? '(none)' : implode(', ', array_keys($variables))) . '.',
+                    $callContext->isInvariant()
+                        ? "Unknown contract variable \${$expression->name}: an invariant has no parameters; it may read \$this->field, class constants and enum cases only."
+                        : "Unknown contract variable \${$expression->name}; available variables: " . ($variables === [] ? '(none)' : implode(', ', array_keys($variables))) . '.',
                     $span,
                 );
 
@@ -516,7 +677,7 @@ final class DomainContractResolver
             $staticSyntax = false;
 
             if ($lower === 'self' || $lower === 'static') {
-                $class = $callContext->contractClass;
+                $class = $callContext->constantClass ?? $callContext->contractClass;
                 $staticSyntax = $lower === 'static';
             } else {
                 $class = $this->resolveClassName($rawClass, $located);
@@ -583,7 +744,7 @@ final class DomainContractResolver
                 $objectType->className,
                 $fieldName,
                 $this->registry,
-                requireReadonly: $isReceiverThis && $isEnsures,
+                requireReadonly: $isReceiverThis && $isEnsures && ! $callContext->isConstructor(),
                 isReceiver: $isReceiverThis,
                 clauseIsEnsures: $isEnsures,
             );

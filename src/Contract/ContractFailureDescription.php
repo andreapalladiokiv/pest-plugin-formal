@@ -29,6 +29,9 @@ final class ContractFailureDescription
                 json_encode($failure['assignments'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
             ),
             'call_error' => (string) ($failure['error'] ?? 'extra method call failed'),
+            'invariant' => (string) ($failure['problem'] ?? 'invariant violation')
+                . (isset($failure['clause']) ? '; invariant ' . (string) $failure['clause'] : '')
+                . (isset($failure['clauseLocation']) ? ' at ' . (string) $failure['clauseLocation'] : ''),
             default => 'unknown sample failure',
         };
 

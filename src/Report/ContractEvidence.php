@@ -185,6 +185,14 @@ final readonly class ContractEvidence
             $lines[] = 'Seed: ' . (string) $this->details['seed'];
         }
 
+        if (isset($this->details['notes']) && is_array($this->details['notes'])) {
+            foreach ($this->details['notes'] as $note) {
+                if (is_string($note) && $note !== '') {
+                    $lines[] = 'Note: ' . $note;
+                }
+            }
+        }
+
         if (isset($this->details['failure']) && is_array($this->details['failure'])) {
             $failure = $this->details['failure'];
 

@@ -41,11 +41,18 @@ final class ContractInputGenerator
 
     private const int MAX_CARTESIAN_CANDIDATES = 1024;
 
+    private ?ContractInvariants $contractInvariants = null;
+
     public function __construct(
         private readonly SatisfyingAssignmentSearch $search = new SatisfyingAssignmentSearch(),
         private readonly DeclaredSemantics $semantics = new DeclaredSemantics(),
         private readonly ?ValueObjectMappingRegistry $mappings = null,
     ) {}
+
+    private function contractInvariants(): ContractInvariants
+    {
+        return $this->contractInvariants ??= new ContractInvariants($this->mappings, $this->semantics);
+    }
 
     /**
      * @return list<array<string, mixed>>
@@ -60,6 +67,7 @@ final class ContractInputGenerator
         }
 
         $receiver = ContractReceiver::forContract($contract, $this->mappings);
+        $invariantInfo = $this->invariantConstraints($contract, $receiver);
 
         if ($this->contractHasValueObjects($contract) || ($receiver !== null && $receiver->hasFields())) {
             return $this->generateWithValueObjects($contract, $seed, $randomSamples, $receiver);
@@ -85,10 +93,13 @@ final class ContractInputGenerator
             );
         }
 
-        $assumption = $this->conjunction(array_map(
-            static fn(ContractClause $clause): Expression => $clause->expression,
-            $contract->requires,
-        ));
+        $assumption = $this->conjunction([
+            ...array_map(
+                static fn(ContractClause $clause): Expression => $clause->expression,
+                $contract->requires,
+            ),
+            ...$invariantInfo['flattened'],
+        ]);
         $property = new PropertySpecification(
             name: 'contract inputs for ' . $contract->target(),
             bindings: $bindings,
@@ -103,11 +114,21 @@ final class ContractInputGenerator
             $this->collectIntegerLiterals($clause->expression, $literals);
         }
 
+        foreach ($contract->invariants as $invariant) {
+            $this->collectIntegerLiterals($invariant->expression, $literals);
+        }
+
+        foreach ($invariantInfo['literals'] as $literalExpression) {
+            $this->collectIntegerLiterals($literalExpression, $literals);
+        }
+
         $pools = [];
 
         foreach ($bindings as $binding) {
             $pools[$binding->name] = $this->candidatePool($binding, $literals);
         }
+
+        $this->expandSmallIntegerRanges($property, $pools);
 
         $results = [];
         $seen = [];
@@ -154,6 +175,160 @@ final class ContractInputGenerator
         return $results;
     }
 
+
+    /**
+     * Builds flattened invariant constraints (receiver, parameters, nested
+     * value objects) and constructor Requires constraints (for objects built
+     * through the constructor) for deterministic generation.
+     *
+     * @return array{flattened: list<Expression>, literals: list<Expression>}
+     */
+    private function invariantConstraints(MethodContract $contract, ?ContractReceiver $receiver): array
+    {
+        $roots = [];
+
+        if (! $contract->isConstructor && $receiver !== null && ! $receiver->isEnum && $receiver->mapping !== null) {
+            $roots[] = ['class' => $receiver->class, 'path' => ThisExpression::ASSIGNMENT_KEY];
+        }
+
+        foreach ($contract->parameters as $parameter) {
+            if ($parameter->type === ExpressionType::ValueObject && $parameter->valueObjectClass !== null) {
+                $roots[] = ['class' => $parameter->valueObjectClass, 'path' => $parameter->name];
+            }
+        }
+
+        $expanded = [];
+        $queue = $roots;
+        $seenPaths = [];
+
+        while ($queue !== []) {
+            $root = array_shift($queue);
+            $pathKey = $root['path'];
+
+            if (isset($seenPaths[$pathKey])) {
+                continue;
+            }
+
+            $seenPaths[$pathKey] = true;
+            $expanded[] = $root;
+            $mapping = ContractValueObjects::mappingFor($root['class'], $this->mappings);
+
+            if ($mapping === null) {
+                continue;
+            }
+
+            foreach ($mapping->fields as $field) {
+                if ($field->type->kind !== MappedTypeKind::ValueObject || $field->type->className === null) {
+                    continue;
+                }
+
+                $queue[] = [
+                    'class' => $field->type->className,
+                    'path' => $root['path'] . '.' . $field->name,
+                ];
+            }
+        }
+
+        $flattened = [];
+        $literals = [];
+        $helper = $this->contractInvariants();
+
+        foreach ($expanded as $root) {
+            $class = $root['class'];
+            $path = $root['path'];
+            $mapping = ContractValueObjects::mappingFor($class, $this->mappings);
+
+            foreach ($helper->forClass($class) as $invariant) {
+                $literals[] = $invariant->expression;
+                $rebound = $helper->rebindThis($invariant->expression, $path, $class);
+                $flattened[] = $this->flattenExpression($rebound);
+            }
+
+            if ($mapping !== null && $mapping->hasFactory()) {
+                continue;
+            }
+
+            foreach ($this->constructorRequires($class) as $require) {
+                $fieldMap = $helper->constructorFieldMap($class);
+                $parameterToLeaf = [];
+
+                foreach ($fieldMap['parameterToField'] as $parameterName => $fieldName) {
+                    $parameterToLeaf[$parameterName] = $path . '.' . $fieldName;
+                }
+
+                $known = true;
+                $rewritten = $helper->rewriteParametersToLeaves($require->expression, $parameterToLeaf, $known);
+
+                if (! $known) {
+                    throw new InvalidArgumentException(
+                        "Constructor Requires for {$class} references a constructor parameter that is not mapped to a field; use promoted parameters or an explicit ValueObjectMapping so generated objects can satisfy it.",
+                    );
+                }
+
+                $literals[] = $rewritten;
+                $flattened[] = $this->flattenExpression($rewritten);
+            }
+
+            foreach ($this->constructorEnsures($class) as $ensure) {
+                $literals[] = $ensure->expression;
+            }
+        }
+
+        return ['flattened' => $flattened, 'literals' => $literals];
+    }
+
+    /**
+     * @return list<ContractClause>
+     */
+    private function constructorRequires(string $class): array
+    {
+        $contract = $this->discoverConstructorContract($class);
+
+        return $contract === null ? [] : $contract->requires;
+    }
+
+    /**
+     * @return list<ContractClause>
+     */
+    private function constructorEnsures(string $class): array
+    {
+        $contract = $this->discoverConstructorContract($class);
+
+        return $contract === null ? [] : $contract->ensures;
+    }
+
+    private function discoverConstructorContract(string $class): ?MethodContract
+    {
+        if (! class_exists($class) || enum_exists($class)) {
+            return null;
+        }
+
+        $reflection = new \ReflectionClass($class);
+        $constructor = $reflection->getConstructor();
+
+        if ($constructor === null) {
+            return null;
+        }
+
+        $hasContractAttribute = false;
+
+        foreach ($constructor->getAttributes() as $attribute) {
+            $name = ltrim($attribute->getName(), '\\');
+
+            if (strcasecmp($name, Requires::class) === 0 || strcasecmp($name, Ensures::class) === 0) {
+                $hasContractAttribute = true;
+
+                break;
+            }
+        }
+
+        if (! $hasContractAttribute) {
+            return null;
+        }
+
+        return (new MethodContractDiscovery(mappings: $this->mappings))->discover($class, '__construct');
+    }
+
     /**
      * Returns the size of the conservative finite cartesian domain described
      * by Requires for leaf bindings, or null when any leaf is unbounded. Used
@@ -165,10 +340,14 @@ final class ContractInputGenerator
         $receiver = ContractReceiver::forContract($contract, $this->mappings);
         $registry = $this->mappings ?? new ValueObjectMappingRegistry();
         $leafBindings = [];
-        $assumptionExpression = $this->conjunction(array_map(
-            static fn(ContractClause $clause): Expression => $clause->expression,
-            $contract->requires,
-        ));
+        $invariantInfo = $this->invariantConstraints($contract, $receiver);
+        $assumptionExpression = $this->conjunction([
+            ...array_map(
+                static fn(ContractClause $clause): Expression => $clause->expression,
+                $contract->requires,
+            ),
+            ...$invariantInfo['flattened'],
+        ]);
 
         if ($receiver !== null) {
             if ($receiver->isEnum) {
@@ -407,6 +586,7 @@ final class ContractInputGenerator
             );
         }
 
+        $invariantInfo = $this->invariantConstraints($contract, $receiver);
         $assumption = $this->conjunction(array_map(
             static fn(ContractClause $clause): Expression => $clause->expression,
             $contract->requires,
@@ -417,7 +597,11 @@ final class ContractInputGenerator
             assumption: $assumption,
             conclusion: new BooleanLiteral(true),
         );
-        $flattenedAssumption = $this->flattenExpression($assumption);
+        $flattenedRequires = $this->flattenExpression($assumption);
+        $flattenedAssumption = $this->conjunction([
+            $flattenedRequires,
+            ...$invariantInfo['flattened'],
+        ]);
         $searchProperty = new PropertySpecification(
             name: 'contract inputs for ' . $contract->target(),
             bindings: $leafBindings,
@@ -431,11 +615,21 @@ final class ContractInputGenerator
             $this->collectIntegerLiterals($clause->expression, $literals);
         }
 
+        foreach ($contract->invariants as $invariant) {
+            $this->collectIntegerLiterals($invariant->expression, $literals);
+        }
+
+        foreach ($invariantInfo['literals'] as $literalExpression) {
+            $this->collectIntegerLiterals($literalExpression, $literals);
+        }
+
         $pools = [];
 
         foreach ($leafBindings as $leaf) {
             $pools[$leaf->name] = $this->candidatePool($leaf, $literals);
         }
+
+        $this->expandSmallIntegerRanges($searchProperty, $pools);
 
         $foundFlat = [];
 
@@ -461,7 +655,7 @@ final class ContractInputGenerator
         $seen = [];
 
         foreach ($this->systematicCandidates($leafBindings, $pools, $baseline) as $flat) {
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
+            $this->acceptFlatIfSatisfies($contract, $property, $searchProperty, $flat, $registry, $results, $seen, $receiver);
         }
 
         for ($index = 0; $index < $randomSamples; $index++) {
@@ -476,11 +670,11 @@ final class ContractInputGenerator
                 );
             }
 
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
+            $this->acceptFlatIfSatisfies($contract, $property, $searchProperty, $flat, $registry, $results, $seen, $receiver);
         }
 
         foreach ($foundFlat as $flat) {
-            $this->acceptFlatIfSatisfies($contract, $property, $flat, $registry, $results, $seen, $receiver);
+            $this->acceptFlatIfSatisfies($contract, $property, $searchProperty, $flat, $registry, $results, $seen, $receiver);
         }
 
         return $results;
@@ -628,12 +822,19 @@ final class ContractInputGenerator
     private function acceptFlatIfSatisfies(
         MethodContract $contract,
         PropertySpecification $property,
+        PropertySpecification $flatProperty,
         array $flat,
         ValueObjectMappingRegistry $mappings,
         array &$results,
         array &$seen,
         ?ContractReceiver $receiver = null,
     ): void {
+        $flatReplay = $this->semantics->tryReplay($flatProperty, $flat);
+
+        if ($flatReplay->error !== null || ! $flatReplay->assumptionSatisfied) {
+            return;
+        }
+
         $sample = [];
 
         if ($receiver !== null) {
@@ -750,6 +951,62 @@ final class ContractInputGenerator
         }
 
         return $fields;
+    }
+
+    /**
+     * Enumerates small bounded integer ranges derived from the assumption so
+     * exhaustive finite domains and constructor/Requires bounds are covered.
+     *
+     * @param  array<string, list<int|bool|\UnitEnum>>  $pools
+     */
+    private function expandSmallIntegerRanges(PropertySpecification $property, array &$pools): void
+    {
+        $bounds = $this->search->finiteIntegerBounds($property);
+
+        if ($bounds === null) {
+            return;
+        }
+
+        foreach ($property->bindings as $binding) {
+            if ($binding->type !== ExpressionType::Integer) {
+                continue;
+            }
+
+            $range = $bounds[$binding->name] ?? null;
+
+            if ($range === null) {
+                continue;
+            }
+
+            $span = BigInteger::fromInt($range['upper'])
+                ->subtract(BigInteger::fromInt($range['lower']))
+                ->add(BigInteger::fromInt(1));
+
+            if ($span->compareTo(BigInteger::fromInt(256)) > 0) {
+                continue;
+            }
+
+            $existing = [];
+
+            foreach ($pools[$binding->name] as $value) {
+                if (is_int($value)) {
+                    $existing[$value] = true;
+                }
+            }
+
+            $count = $span->toInt();
+
+            for ($offset = 0; $offset < $count; $offset++) {
+                $value = BigInteger::fromInt($range['lower'])
+                    ->add(BigInteger::fromInt($offset))
+                    ->toInt();
+
+                if (! isset($existing[$value])) {
+                    $existing[$value] = true;
+                    $pools[$binding->name][] = $value;
+                }
+            }
+        }
     }
 
     /**

@@ -102,10 +102,17 @@ methods need no receiver. A contract without `Ensures`
 is refused (`ContractCheckRefused`); fewer than eight checked inputs (including
 zero) fail with a "Too few inputs" diagnostic as `unsupported` rather than
 passing silently unless a finite boolean/enum/bounded-integer domain from
-`Requires` was exhaustively tried; constructor/factory refusals generate bounded
-deterministic neighbours near accepted/rejected values; exceptions, PHP
-`Error`s from construction and wrong result types (such as a `float` after
-overflow) are failures. Value-object and nested fields receive the same
+`Requires` was exhaustively tried; constructor/factory refusals on classes or
+constructors without `#[Invariant]`/`#[Requires]` trigger a deterministic
+halving search over each integer field with accepted and refused values,
+keeping other fields at accepted values and trying both ends, then adding the
+last accepted/first refused values and accepted-value neighbours to the checked
+inputs (at most 64 constructor calls per end, about 63 from `PHP_INT_MAX`; only
+edges of one continuous range are found, so a constructor accepting only
+even numbers needs an attribute, and attribute-stated bounds are used as they are
+without a search; `details.boundSearch` records calls and boundaries);
+exceptions, PHP `Error`s from construction and wrong result types (such as a
+`float` after overflow) are failures. Value-object and nested fields receive the same
 integer boundaries (`PHP_INT_MIN`/`PHP_INT_MAX` and contract literals) as
 scalars. A failing
 run is minimized while preserving the same failure and shows the smallest

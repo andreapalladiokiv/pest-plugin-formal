@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Pest\Formal\Integration\PHPStan;
 
 use Pest\Formal\Contract\Ensures;
+use Pest\Formal\Contract\Invariant;
 use Pest\Formal\Contract\Requires;
 use Pest\Formal\Domain\Contract\DomainContractResolver;
 use Pest\Formal\Domain\DomainDefinitionException;
@@ -84,6 +85,20 @@ final class DomainContractRule implements Rule
         $reflection = $classReflection->getNativeReflection();
         $errors = [];
 
+        $invariantVisited = [];
+
+        if (! $reflection->isTrait() && self::hasInvariant($reflection, $invariantVisited)) {
+            $invariantReport = $resolver->validateInvariants($className);
+
+            foreach ($invariantReport->diagnostics as $diagnostic) {
+                $errors[] = RuleErrorBuilder::message($diagnostic->describe())
+                    ->identifier('pestFormal.' . str_replace('_', '.', $diagnostic->code))
+                    ->file($diagnostic->span->file)
+                    ->line($diagnostic->span->startLine)
+                    ->build();
+            }
+        }
+
         foreach ($reflection->getMethods() as $method) {
             if ($method->getDeclaringClass()->getName() !== $className) {
                 continue;
@@ -106,7 +121,7 @@ final class DomainContractRule implements Rule
                 continue;
             }
 
-            $report = $resolver->validateMethod($className, $method->getName());
+            $report = $resolver->validateMethod($className, $method->getName(), includeClassInvariants: false);
 
             foreach ($report->diagnostics as $diagnostic) {
                 $errors[] = RuleErrorBuilder::message($diagnostic->describe())
@@ -118,5 +133,40 @@ final class DomainContractRule implements Rule
         }
 
         return $errors;
+    }
+
+    /**
+     * @param  \ReflectionClass<object>|\PHPStan\BetterReflection\Reflection\Adapter\ReflectionClass|\PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum  $reflection
+     * @param  array<string, true>  $visited
+     */
+    private static function hasInvariant(object $reflection, array &$visited): bool
+    {
+        $key = strtolower($reflection->getName());
+
+        if (isset($visited[$key])) {
+            return false;
+        }
+
+        $visited[$key] = true;
+
+        foreach ($reflection->getAttributes() as $attribute) {
+            if (strcasecmp(ltrim($attribute->getName(), '\\'), Invariant::class) === 0) {
+                return true;
+            }
+        }
+
+        for ($parent = $reflection->getParentClass(); $parent !== false; $parent = $parent->getParentClass()) {
+            if (self::hasInvariant($parent, $visited)) {
+                return true;
+            }
+        }
+
+        foreach ($reflection->getTraits() as $trait) {
+            if (self::hasInvariant($trait, $visited)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

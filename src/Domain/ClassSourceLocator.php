@@ -7,9 +7,7 @@ namespace Pest\Formal\Domain;
 use InvalidArgumentException;
 use Pest\Formal\Expression\SourceSpan;
 use PhpParser\Error as PhpParserError;
-use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
-use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Use_;
@@ -41,7 +39,7 @@ final class ClassSourceLocator
             return $this->cache[$normalized];
         }
 
-        if (! class_exists($normalized) && ! enum_exists($normalized)) {
+        if (! class_exists($normalized) && ! enum_exists($normalized) && ! interface_exists($normalized) && ! trait_exists($normalized)) {
             throw new InvalidArgumentException("Class not found: {$normalized}");
         }
 
@@ -76,10 +74,6 @@ final class ClassSourceLocator
         $classNode = null;
 
         foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $candidate) {
-            if (! $candidate instanceof Class_ && ! $candidate instanceof Enum_) {
-                continue;
-            }
-
             if ($candidate->namespacedName !== null
                 && strcasecmp($candidate->namespacedName->toString(), $normalized) === 0) {
                 $classNode = $candidate;
@@ -88,7 +82,7 @@ final class ClassSourceLocator
             }
         }
 
-        if (! $classNode instanceof Class_ && ! $classNode instanceof Enum_) {
+        if (! $classNode instanceof ClassLike) {
             throw new InvalidArgumentException("Unable to locate class declaration {$normalized} in {$file}.");
         }
 
@@ -111,7 +105,7 @@ final class ClassSourceLocator
     {
         $normalized = ltrim(trim($class), '\\');
 
-        if ($normalized === '' || ! class_exists($normalized)) {
+        if ($normalized === '' || (! class_exists($normalized) && ! trait_exists($normalized))) {
             return null;
         }
 

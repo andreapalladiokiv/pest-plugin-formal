@@ -19,6 +19,7 @@ final readonly class ValueObjectField
         public SourceSpan $mappingSpan,
         public string $declaredPhpType,
         public ?string $accessor = null,
+        public ?string $propertyClass = null,
     ) {}
 
     public function describe(): string

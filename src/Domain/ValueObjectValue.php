@@ -10,6 +10,7 @@ use ReflectionFunction;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
+use ReflectionProperty;
 use ReflectionType;
 
 /**
@@ -106,14 +107,15 @@ final readonly class ValueObjectValue
                 continue;
             }
 
-            if (! $reflection->hasProperty($field->property)) {
+            $property = self::findProperty($reflection, $field->property, $field->propertyClass);
+
+            if ($property === null) {
                 throw new DomainDefinitionException(
                     $mapping->span,
                     "Mapped field {$field->name} on {$mapping->class} refers to unknown property \${$field->property} and no accessor method.",
                 );
             }
 
-            $property = $reflection->getProperty($field->property);
             $property->setAccessible(true);
             $values[$field->name] = self::normalizeReadValue($field, $property->getValue($object), $mapping);
         }
@@ -198,14 +200,15 @@ final readonly class ValueObjectValue
                 $object = $reflection->newInstanceWithoutConstructor();
 
                 foreach ($this->mapping->fields as $field) {
-                    if (! $reflection->hasProperty($field->property)) {
+                    $property = self::findProperty($reflection, $field->property, $field->propertyClass);
+
+                    if ($property === null) {
                         throw new DomainDefinitionException(
                             $this->mapping->span,
                             "Mapped field {$field->name} on {$this->mapping->class} refers to unknown property \${$field->property}.",
                         );
                     }
 
-                    $property = $reflection->getProperty($field->property);
                     $property->setAccessible(true);
 
                     if ($property->isReadOnly() && $property->isInitialized($object)) {
@@ -358,6 +361,33 @@ final readonly class ValueObjectValue
         }
 
         return false;
+    }
+
+
+    /**
+     * @param  ReflectionClass<object>  $reflection
+     */
+    private static function findProperty(ReflectionClass $reflection, string $name, ?string $declaringClass = null): ?ReflectionProperty
+    {
+        if ($declaringClass !== null && class_exists($declaringClass) && $reflection->getName() !== $declaringClass) {
+            $candidate = new ReflectionClass($declaringClass);
+
+            if ($candidate->hasProperty($name)) {
+                return $candidate->getProperty($name);
+            }
+        }
+
+        if ($reflection->hasProperty($name)) {
+            return $reflection->getProperty($name);
+        }
+
+        for ($parent = $reflection->getParentClass(); $parent !== false; $parent = $parent->getParentClass()) {
+            if ($parent->hasProperty($name)) {
+                return $parent->getProperty($name);
+            }
+        }
+
+        return null;
     }
 
     private static function normalizeReadValue(
@@ -530,7 +560,20 @@ final readonly class ValueObjectValue
                 );
             }
 
-            return self::fromObject($value, $registry);
+            $mapping = $registry->mapping($targetClass);
+
+            if ($mapping === null) {
+                $mapping = \Pest\Formal\Contract\ContractValueObjects::syntheticMapping($targetClass);
+            }
+
+            if ($mapping === null) {
+                throw new DomainDefinitionException(
+                    $field->span,
+                    "Nested value object {$targetClass} for field {$field->name} requires an explicit mapping registry or a class with typed fields.",
+                );
+            }
+
+            return self::fromObject($value, $registry, $mapping);
         }
 
         throw new DomainDefinitionException(

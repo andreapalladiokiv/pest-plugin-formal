@@ -1,0 +1,11 @@
+parameters:
+    level: 0
+    paths:
+        - Issue66Valid.php
+    bootstrapFiles:
+        - Issue66Valid.php
+services:
+    -
+        class: Pest\Formal\Integration\PHPStan\DomainContractRule
+        tags:
+            - phpstan.rules.rule

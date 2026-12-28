@@ -145,8 +145,10 @@ final class ContractMemberResolver
             $field = $mapping->field($fieldName);
             $readonly = true;
 
-            if ($reflection->hasProperty($field->property)) {
-                $readonly = $reflection->getProperty($field->property)->isReadOnly();
+            $mappedProperty = self::findProperty($reflection, $field->property);
+
+            if ($mappedProperty !== null) {
+                $readonly = $mappedProperty->isReadOnly();
             } else {
                 $readonly = false;
             }
@@ -166,9 +168,7 @@ final class ContractMemberResolver
                     continue;
                 }
 
-                $property = $reflection->hasProperty($mappedField->property)
-                    ? $reflection->getProperty($mappedField->property)
-                    : null;
+                $property = self::findProperty($reflection, $mappedField->property);
                 $readonly = $property?->isReadOnly() ?? false;
 
                 if ($requireReadonly && ! $readonly) {
@@ -181,7 +181,9 @@ final class ContractMemberResolver
             }
         }
 
-        if (! $reflection->hasProperty($fieldName)) {
+        $property = self::findProperty($reflection, $fieldName);
+
+        if ($property === null) {
             if ($mapping !== null) {
                 return ContractFieldResult::error(
                     'unknown_field',
@@ -199,8 +201,6 @@ final class ContractMemberResolver
             );
         }
 
-        $property = $reflection->getProperty($fieldName);
-
         if ($property->isStatic()) {
             return ContractFieldResult::error(
                 'unsupported_field_access',
@@ -216,10 +216,8 @@ final class ContractMemberResolver
 
         $readonly = $property->isReadOnly();
 
-        if ($requireReadonly || ($clauseIsEnsures && $isReceiver)) {
-            if (! $readonly) {
-                return self::nonReadonlyError($class, $fieldName);
-            }
+        if ($requireReadonly && ! $readonly) {
+            return self::nonReadonlyError($class, $fieldName);
         }
 
         return ContractFieldResult::ok($resolved[0], $resolved[1], $resolved[2], $readonly, $fieldName);
@@ -244,12 +242,27 @@ final class ContractMemberResolver
         }
 
         $reflection = new ReflectionClass($class);
+        $resolved = self::findProperty($reflection, $property);
 
-        if (! $reflection->hasProperty($property)) {
-            return null;
+        return $resolved?->isReadOnly();
+    }
+
+    /**
+     * @param  ReflectionClass<object>  $reflection
+     */
+    private static function findProperty(ReflectionClass $reflection, string $name): ?ReflectionProperty
+    {
+        if ($reflection->hasProperty($name)) {
+            return $reflection->getProperty($name);
         }
 
-        return $reflection->getProperty($property)->isReadOnly();
+        for ($parent = $reflection->getParentClass(); $parent !== false; $parent = $parent->getParentClass()) {
+            if ($parent->hasProperty($name)) {
+                return $parent->getProperty($name);
+            }
+        }
+
+        return null;
     }
 
     private static function nonReadonlyError(string $class, string $fieldName): ContractFieldResult

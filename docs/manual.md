@@ -445,7 +445,14 @@ checkContract(Subtraction::class, 'sub')
 arguments. Generated inputs are deterministic for a seed and include `0`, `1`,
 `-1`, `PHP_INT_MIN`, `PHP_INT_MAX`, literals/bounds named in `Requires` or
 `Ensures`, seeded combinations and bounded-search assignments (including for
-value-object receiver/parameter/nested fields). For instance methods it also
+value-object receiver/parameter/nested fields). For constructors without
+`#[Invariant]`/`#[Requires]`, accepted integer bounds are found by a
+deterministic halving fallback (about 63 constructor calls per end from
+`PHP_INT_MAX`, at most 64 per end and 128 per field, keeping other fields at
+accepted values) and the last accepted/first refused values and neighbours are
+checked; only edges of one continuous range are found, so a non-contiguous
+domain such as even numbers needs an attribute, and attribute bounds are used
+as they are without a search. For instance methods it also
 generates the receiver object that the method is called on (every enum case
 for an enum method, mapped objects through the mapping constructor or factory,
 reflected fields or reflection for no-constructor private/default fields
@@ -505,7 +512,10 @@ multiplication is rejected everywhere. See
 Limits: the method must be free of side effects because it is called many
 times; a contract that repeats the body repeats its mistakes, and conditions
 simpler than the code find more; proving the method body is out of scope
-(ADR 0001). See [contracts.md](contracts.md) and [evidence.md](evidence.md).
+(ADR 0001). Attribute-free constructor bound search finds only the edges of
+one continuous range (a constructor accepting only even numbers needs an
+attribute); attribute bounds are used without a search. See
+[contracts.md](contracts.md) and [evidence.md](evidence.md).
 
 ## 6. Feature status: stable, experimental and deferred
 

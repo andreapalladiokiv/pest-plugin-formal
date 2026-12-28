@@ -164,6 +164,10 @@ final class SymbolicExpressionParser
                 );
             }
 
+            if ($context->resultType === null) {
+                throw new ParseException($paramSpan, 'Contract Ensures requires a declared result type.');
+            }
+
             $resultParamName = $candidate;
             $binding = new VariableBinding(
                 $candidate,
@@ -470,6 +474,13 @@ final class SymbolicExpressionParser
                 return $context->resultExpression($span);
             }
 
+            if ($context !== null && $context->kind === ContractClauseKind::Invariant) {
+                throw new ParseException(
+                    $span,
+                    "Unknown variable \${$node->name}: an invariant has no parameters; it may read \$this->field, class constants and enum cases only.",
+                );
+            }
+
             try {
                 return $environment->reference($node->name, $span);
             } catch (UnknownVariableException) {
@@ -628,7 +639,7 @@ final class SymbolicExpressionParser
             $class,
             $fieldName,
             $context->mappings,
-            requireReadonly: $isReceiver && $isEnsures,
+            requireReadonly: $isReceiver && $isEnsures && ! $context->isConstructor(),
             isReceiver: $isReceiver,
             clauseIsEnsures: $isEnsures,
         );
@@ -663,6 +674,11 @@ final class SymbolicExpressionParser
             throw new ParseException($span, 'Unsupported contract method call.');
         }
 
+        if ($context->resultType === null) {
+            throw new ParseException($span, 'Contract condition has no result value to call.');
+        }
+
+        $resultType = $context->resultType;
         $rawArgs = $node->getRawArgs();
         $parameters = $context->parameters;
         $expectedCount = count($parameters);
@@ -731,7 +747,7 @@ final class SymbolicExpressionParser
         return new MethodCallExpression(
             methodName: $context->methodName,
             arguments: $arguments,
-            type: $context->resultType,
+            type: $resultType,
             enumClass: $context->resultEnumClass,
             span: $span,
             valueObjectClass: $context->resultValueObjectClass,
@@ -779,7 +795,7 @@ final class SymbolicExpressionParser
         $staticSyntax = false;
 
         if ($lower === 'self' || $lower === 'static') {
-            $class = $context->contractClass;
+            $class = $context->constantClass ?? $context->contractClass;
 
             if ($class === null || $class === '') {
                 throw new ParseException($span, "self::{$node->name->toString()} requires a known method class.");
